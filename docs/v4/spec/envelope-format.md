@@ -220,21 +220,27 @@ or plaintext. A provider that detects a binding mismatch SHOULD raise
 1. Validate caller types, plaintext and context sizes, required context keys,
    and the provider allowlist from the policy. No provider call occurs before
    these checks pass.
-2. `describe_key` resolves the primary key to an immutable, enabled version
-   with the wrap capability.
+2. `describe_key` resolves the primary key, then each additional recipient
+   key, to an immutable, enabled version with the wrap capability. A sealer
+   MUST NOT emit an envelope when any configured recipient fails to resolve
+   or wrap: a silently missing escrow recipient is a recovery failure that
+   surfaces only during an incident.
 3. Generate `DEK` and `message_id`; derive the key schedule.
 4. Build the protected header and `protected_bytes`.
-5. `wrap_data_key(DEK, binding = protected_bytes)`; build the recipient
-   section with its MAC.
+5. `wrap_data_key(DEK, binding = protected_bytes)` once per recipient key,
+   each through the provider that owns it, primary first; build the
+   recipient section with its MAC.
 6. Emit the preamble, header, recipient section, and records.
 
 ### 8.2 Open
 
 1. Parse the preamble, header, and recipient section within policy limits.
-2. For each recipient whose provider identifier matches the configured
-   provider, in order: unwrap with `binding = protected_bytes`, derive the key
-   schedule, and verify the key commitment. The first recipient that passes
-   is used; if none does, the last failure is reported.
+2. For each recipient whose provider identifier matches a configured
+   provider, in envelope order: unwrap with `binding = protected_bytes`,
+   derive the key schedule, and verify the key commitment. An authentication
+   failure, a provider failure, or `KEY_STATE_DENIED` moves on to the next
+   recipient; any other policy refusal is final. The first recipient that
+   passes is used; if none does, the last failure is reported.
 3. Verify the recipient-manifest MAC, then the context commitment against the
    caller's context (`CONTEXT_MISMATCH` on failure, without naming any field).
 4. Authenticate and decrypt records in order. One-shot open returns nothing
@@ -253,11 +259,15 @@ and exposes only an opaque context-commitment identifier,
 ### 8.4 Rewrap
 
 Rewrap opens the recipient section as in 8.2 steps 1–3 (except the context
-commitment), wraps the same DEK to the resolved destination version with the
-same binding, replaces the recipient that was used, recomputes the MAC, and
-copies every record byte unchanged. Content authentication is preserved, not
-reverified. Rewrapping to the version already in use returns the envelope
-unchanged.
+commitment) and wraps the same DEK to the resolved destination version with
+the same binding. The replaced recipient is the one with the destination's
+provider and key identifier (rotation to a new version of the same logical
+key) when the envelope has one, and otherwise the recipient that unwrapped
+(migration to another key). Every other recipient is kept in place, so a
+rotation never drops an escrow recipient even when the escrow key performed
+the unwrap. Rewrap recomputes the MAC and copies every record byte
+unchanged. Content authentication is preserved, not reverified. Rewrapping to
+the version already present returns the envelope unchanged.
 
 ## 9. Limits
 
@@ -287,7 +297,7 @@ Policy values may only lower these hard ceilings.
 | Bytes after the final record | `TRAILING_DATA` |
 | Key commitment, recipient MAC, record tag, or provider binding failure | `AUTHENTICATION_FAILED` |
 | Context commitment mismatch | `CONTEXT_MISMATCH` |
-| No recipient for the configured provider | `KEY_NOT_FOUND` |
+| No recipient for any configured provider | `KEY_NOT_FOUND` |
 
 Default messages for `AUTHENTICATION_FAILED` and `CONTEXT_MISMATCH` are
 identical so the human-readable text is not an oracle.

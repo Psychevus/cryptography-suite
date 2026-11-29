@@ -1,8 +1,9 @@
 """v4 orchestration: seal, open, inspect, rewrap, and transactional streams.
 
 ``Protector`` is the only stable entry point for protecting data. Callers
-never choose algorithms, nonces, data keys, or KDF parameters; they supply an
-explicit provider, an immutable policy, a primary key reference, and the
+never choose algorithms, nonces, data keys, or KDF parameters; they supply
+explicit providers, an immutable policy, a primary key reference (plus any
+additional recipient keys, such as a disaster-recovery escrow key), and the
 application context. Every failure is a typed, redacted
 ``CryptographySuiteError``, and no plaintext is released before the data it
 came from has been authenticated.
@@ -15,7 +16,7 @@ import contextlib
 import hashlib
 import secrets
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -81,7 +82,7 @@ class _Operation:
 class _SealState:
     """Per-envelope sealing state; wipes derived keys when closed."""
 
-    __slots__ = ("_index", "header", "header_digest", "key", "keys", "prefix")
+    __slots__ = ("_index", "header", "header_digest", "keys", "prefix", "recipients")
 
     def __init__(
         self,
@@ -90,13 +91,13 @@ class _SealState:
         header: codec.ProtectedHeader,
         header_digest: bytes,
         prefix: bytes,
-        key: KeyRef,
+        recipients: tuple[KeyRef, ...],
     ) -> None:
         self.keys = keys
         self.header = header
         self.header_digest = header_digest
         self.prefix = prefix
-        self.key = key
+        self.recipients = recipients
         self._index = 0
 
     @property
@@ -173,16 +174,80 @@ def _validate_cancel(cancel: object) -> Callable[[], bool] | None:
     return cast(Callable[[], bool], cancel)
 
 
+def _collect_providers(
+    provider: object,
+    providers: object,
+) -> Mapping[str, KeyProvider]:
+    """Return the configured providers keyed by their unique identifiers."""
+    if (provider is None) == (providers is None):
+        raise TypeError("pass exactly one of provider or providers")
+    if provider is not None:
+        candidates: list[object] = [provider]
+    else:
+        if not isinstance(providers, Iterable):
+            raise TypeError("providers must be an iterable of KeyProvider")
+        candidates = list(providers)
+        if not candidates:
+            raise ValueError("providers must not be empty")
+    configured: dict[str, KeyProvider] = {}
+    for candidate in candidates:
+        if not isinstance(candidate, KeyProvider):
+            raise TypeError("provider must implement KeyProvider")
+        provider_id = validate_provider_id(candidate.provider_id)
+        if provider_id in configured:
+            raise ValueError("provider identifiers must be unique")
+        configured[provider_id] = candidate
+    return configured
+
+
+def _collect_recipient_keys(
+    primary_key: object,
+    additional_keys: object,
+    providers: Mapping[str, KeyProvider],
+) -> tuple[KeyRef, ...]:
+    """Return the primary key followed by distinct additional keys."""
+    if not isinstance(primary_key, KeyRef):
+        raise TypeError("primary_key must be a KeyRef")
+    if isinstance(additional_keys, KeyRef) or not isinstance(additional_keys, Iterable):
+        raise TypeError("additional_keys must be an iterable of KeyRef")
+    keys = [primary_key, *additional_keys]
+    logical: set[tuple[str, str]] = set()
+    for key in keys:
+        if not isinstance(key, KeyRef):
+            raise TypeError("additional_keys must contain only KeyRef values")
+        if key.provider_id not in providers:
+            raise ValueError("every recipient key must belong to a configured provider")
+        identity = (key.provider_id, key.key_id)
+        if identity in logical:
+            raise ValueError("recipient keys must name distinct logical keys")
+        logical.add(identity)
+    return tuple(keys)
+
+
+def _rotation_target(
+    recipients: tuple[codec.Recipient, ...],
+    destination: KeyRef,
+) -> codec.Recipient | None:
+    """Return the recipient holding another version of ``destination``."""
+    for recipient in recipients:
+        if (
+            recipient.provider_id == destination.provider_id
+            and recipient.key_id == destination.key_id
+        ):
+            return recipient
+    return None
+
+
 def _replace_recipient(
     recipients: tuple[codec.Recipient, ...],
-    used: codec.Recipient,
+    replaced: codec.Recipient,
     replacement: codec.Recipient,
 ) -> tuple[codec.Recipient, ...]:
-    """Swap the unwrapped recipient for its replacement, keeping the rest."""
+    """Swap one recipient for its replacement, keeping the rest in order."""
     result: list[codec.Recipient] = []
     seen: set[tuple[str, str, str]] = set()
     for recipient in recipients:
-        candidate = replacement if recipient is used else recipient
+        candidate = replacement if recipient is replaced else recipient
         identity = (candidate.provider_id, candidate.key_id, candidate.key_version)
         if identity not in seen:
             seen.add(identity)
@@ -204,40 +269,46 @@ def _abort_quietly(destination: TransactionalSink) -> None:
 
 
 class Protector:
-    """Seal and open envelopes with an explicit provider and policy."""
+    """Seal and open envelopes with explicit providers and a policy.
+
+    Every sealed envelope carries one recipient per configured recipient key:
+    the ``primary_key`` first, then each of ``additional_keys`` (for example a
+    second region's KMS key or an offline recovery key). Opening succeeds with
+    any configured provider that holds one of the envelope's recipients.
+    """
 
     def __init__(
         self,
         *,
-        provider: KeyProvider,
         policy: Policy,
         primary_key: KeyRef,
+        provider: KeyProvider | None = None,
+        providers: Iterable[KeyProvider] | None = None,
+        additional_keys: Iterable[KeyRef] = (),
         audit_sink: AuditSink | None = None,
     ) -> None:
         if not isinstance(policy, Policy):
             raise TypeError("policy must be a Policy")
-        if not isinstance(primary_key, KeyRef):
-            raise TypeError("primary_key must be a KeyRef")
-        if not isinstance(provider, KeyProvider):
-            raise TypeError("provider must implement KeyProvider")
+        configured = _collect_providers(provider, providers)
+        recipient_keys = _collect_recipient_keys(
+            primary_key, additional_keys, configured
+        )
         if audit_sink is not None and not isinstance(audit_sink, AuditSink):
             raise TypeError("audit_sink must implement AuditSink")
-        provider_id = validate_provider_id(provider.provider_id)
-        if primary_key.provider_id != provider_id:
-            raise ValueError("primary_key must belong to the configured provider")
-        if not policy.permits_provider(provider_id):
+        if not all(policy.permits_provider(item) for item in configured):
+            raise PolicyError(ErrorCode.POLICY_DENIED)
+        if len(recipient_keys) > policy.max_recipients:
             raise PolicyError(ErrorCode.POLICY_DENIED)
         if policy.audit_required and audit_sink is None:
             raise PolicyError(ErrorCode.POLICY_INVALID)
-        self._provider = provider
-        self._provider_id = provider_id
+        self._providers = configured
         self._policy = policy
-        self._primary_key = primary_key
+        self._recipient_keys = recipient_keys
         self._audit_sink = audit_sink
 
     def __repr__(self) -> str:
         return (
-            f"Protector(provider_id={self._provider_id!r}, "
+            f"Protector(provider_ids={tuple(self._providers)!r}, "
             f"policy_id={self._policy.policy_id!r})"
         )
 
@@ -327,7 +398,7 @@ class Protector:
         data = _envelope_bytes(envelope)
         if not isinstance(destination_key, KeyRef):
             raise TypeError("destination_key must be a KeyRef")
-        if destination_key.provider_id != self._provider_id:
+        if destination_key.provider_id not in self._providers:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
 
         def body(operation: _Operation) -> Envelope:
@@ -342,13 +413,24 @@ class Protector:
             operation.key = target
             with dek, keys:
                 self._verify_recipients(keys, prefix)
-                if used.key_id == target.key_id and used.key_version == target.version:
+                # Rotation replaces the entry for the same logical key, so an
+                # unrelated recipient (such as an escrow key) is never lost
+                # just because it was the one that unwrapped. Otherwise the
+                # recipient that unwrapped is migrated to the destination.
+                replaced = _rotation_target(prefix.recipients, target) or used
+                if (
+                    replaced.provider_id == target.provider_id
+                    and replaced.key_id == target.key_id
+                    and replaced.key_version == target.version
+                ):
                     # Same immutable version: rewrap is idempotent.
                     return Envelope(data)
                 replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
                 # Replacement never adds an entry, so the parsed count bound
                 # still holds.
-                recipients = _replace_recipient(prefix.recipients, used, replacement)
+                recipients = _replace_recipient(
+                    prefix.recipients, replaced, replacement
+                )
                 mac = keys.recipients_mac(
                     prefix.header_digest, codec.encode_recipient_list(recipients)
                 )
@@ -415,7 +497,7 @@ class Protector:
                         ciphertext_size=written,
                         chunk_count=state.records,
                         status=AuthenticationStatus.NOT_VERIFIED,
-                        keys=(state.key,),
+                        keys=state.recipients,
                     )
             except BaseException:
                 _abort_quietly(sink)
@@ -535,7 +617,11 @@ class Protector:
                 policy_id=self._policy.policy_id,
                 error_code=None if error is None else error.code,
                 component_id=_COMPONENT_ID,
-                provider_id=self._provider_id,
+                provider_id=(
+                    self._recipient_keys[0].provider_id
+                    if operation.key is None
+                    else operation.key.provider_id
+                ),
                 key_identifier_hash=(
                     None
                     if operation.key is None
@@ -596,14 +682,15 @@ class Protector:
         )
 
     def _resolve_wrap_key(self, key: KeyRef, operation: _Operation) -> KeyRef:
+        provider = self._providers[key.provider_id]
         description = self._call(
             operation,
-            lambda: self._provider.describe_key(key, request=operation.request),
+            lambda: provider.describe_key(key, request=operation.request),
         )
         if not isinstance(description, KeyDescription):
             raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
         resolved = description.key
-        if resolved.provider_id != self._provider_id or resolved.version is None:
+        if resolved.provider_id != key.provider_id or resolved.version is None:
             raise ProviderError(ErrorCode.KEY_VERSION_STALE)
         if key.version is not None and resolved.version != key.version:
             raise ProviderError(ErrorCode.KEY_VERSION_STALE)
@@ -620,9 +707,10 @@ class Protector:
         binding: bytes,
         operation: _Operation,
     ) -> codec.Recipient:
+        provider = self._providers[key.provider_id]
         wrapped = self._call(
             operation,
-            lambda: self._provider.wrap_data_key(
+            lambda: provider.wrap_data_key(
                 dek,
                 key=key,
                 binding=binding,
@@ -631,7 +719,7 @@ class Protector:
         )
         if (
             not isinstance(wrapped, WrappedKey)
-            or wrapped.provider_id != self._provider_id
+            or wrapped.provider_id != key.provider_id
             or wrapped.key_id != key.key_id
             or wrapped.version != key.version
         ):
@@ -655,7 +743,7 @@ class Protector:
         candidates = [
             recipient
             for recipient in prefix.recipients
-            if recipient.provider_id == self._provider_id
+            if recipient.provider_id in self._providers
         ]
         if not candidates:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
@@ -671,13 +759,21 @@ class Protector:
                 secret = self._call(
                     operation,
                     partial(
-                        self._provider.unwrap_data_key,
+                        self._providers[recipient.provider_id].unwrap_data_key,
                         wrapped,
                         binding=prefix.protected_bytes,
                         request=operation.request,
                     ),
                 )
             except (AuthenticationError, ProviderError) as error:
+                failure = error
+                continue
+            except PolicyError as error:
+                # A disabled or destroyed key version is exactly the disaster
+                # an escrow recipient exists for; any other policy refusal is
+                # final.
+                if error.code is not ErrorCode.KEY_STATE_DENIED:
+                    raise
                 failure = error
                 continue
             dek = self._adopt_secret(secret)
@@ -722,8 +818,10 @@ class Protector:
         profile: int,
         plaintext_length: int | None,
     ) -> _SealState:
-        key = self._resolve_wrap_key(self._primary_key, operation)
-        operation.key = key
+        targets = tuple(
+            self._resolve_wrap_key(key, operation) for key in self._recipient_keys
+        )
+        operation.key = targets[0]
         message_id = secrets.token_bytes(MESSAGE_ID_LENGTH)
         operation.message_id = message_id
         with SecretBytes.adopt(bytearray(secrets.token_bytes(DEK_LENGTH))) as dek:
@@ -752,8 +850,9 @@ class Protector:
                 header_bytes = codec.encode_header(header)
                 protected = codec.protected_bytes(profile, header_bytes)
                 digest = codec.header_digest(protected)
-                recipient = self._wrap(dek, key, protected, operation)
-                recipients = (recipient,)
+                recipients = tuple(
+                    self._wrap(dek, target, protected, operation) for target in targets
+                )
                 mac = keys.recipients_mac(
                     digest, codec.encode_recipient_list(recipients)
                 )
@@ -767,7 +866,7 @@ class Protector:
             header=header,
             header_digest=digest,
             prefix=prefix,
-            key=key,
+            recipients=targets,
         )
 
     @staticmethod

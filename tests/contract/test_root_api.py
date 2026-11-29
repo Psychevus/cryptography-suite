@@ -25,8 +25,11 @@ EXPECTED_ROOT = [
 
 EXPECTED_SIGNATURES = {
     "__init__": (
-        "(self, *, provider: 'KeyProvider', policy: 'Policy', "
-        "primary_key: 'KeyRef', audit_sink: 'AuditSink | None' = None) -> 'None'"
+        "(self, *, policy: 'Policy', primary_key: 'KeyRef', "
+        "provider: 'KeyProvider | None' = None, "
+        "providers: 'Iterable[KeyProvider] | None' = None, "
+        "additional_keys: 'Iterable[KeyRef]' = (), "
+        "audit_sink: 'AuditSink | None' = None) -> 'None'"
     ),
     "seal": (
         "(self, plaintext: 'bytes', *, context: 'EncryptionContext') -> 'Envelope'"
