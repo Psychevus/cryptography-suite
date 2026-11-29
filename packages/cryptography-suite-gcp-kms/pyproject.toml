@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cryptography-suite-gcp-kms"
+version = "4.0.0.dev0"
+description = "Google Cloud KMS key provider for cryptography-suite v4 (pre-release; not independently audited)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["cryptography-suite==4.0.0.dev0"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+google = ["google-cloud-kms>=3.0"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["cryptography_suite_gcp_kms*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+cryptography_suite_gcp_kms = ["py.typed"]

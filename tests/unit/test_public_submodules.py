@@ -26,6 +26,7 @@ EXPECTED_SUBMODULE_EXPORTS = {
         "ProviderRequest",
         "ReadOnlySecret",
         "SecretBuffer",
+        "SecretBytes",
         "WrappedKey",
     ],
     "streaming": [

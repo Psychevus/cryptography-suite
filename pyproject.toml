@@ -105,7 +105,11 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source_pkgs = ["cryptography_suite"]
+source_pkgs = [
+    "cryptography_suite",
+    "cryptography_suite_aws_kms",
+    "cryptography_suite_gcp_kms",
+]
 relative_files = true
 parallel = true
 
@@ -116,6 +120,17 @@ source = [
     "src/cryptography_suite",
     "*/src/cryptography_suite",
     "*\\src\\cryptography_suite",
+]
+# Provider distributions live under packages/ in this repository.
+aws_kms = [
+    "packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*/packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*\\packages\\cryptography-suite-aws-kms\\src\\cryptography_suite_aws_kms",
+]
+gcp_kms = [
+    "packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*/packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*\\packages\\cryptography-suite-gcp-kms\\src\\cryptography_suite_gcp_kms",
 ]
 
 [tool.coverage.report]

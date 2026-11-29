@@ -35,19 +35,19 @@ jobs:
       - name: Install
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
+          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
 
       - name: Ruff lint
-        run: python -m ruff check src tests tools
+        run: python -m ruff check src tests tools packages
 
       - name: Ruff format
-        run: python -m ruff format --check src tests tools
+        run: python -m ruff format --check src tests tools packages
 
       - name: Strict mypy (package, tests, tools)
-        run: python -m mypy src/cryptography_suite tests tools
+        run: python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src tests tools
 
       - name: Bandit (no suppressions)
-        run: python -m bandit -q -r src/cryptography_suite
+        run: python -m bandit -q -r src/cryptography_suite packages
 
       - name: Dependency vulnerabilities
         run: python -m pip_audit -r requirements.txt --strict
@@ -86,7 +86,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
+          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
 
       # Coverage is gated at 100% on the combined Linux, macOS, and Windows
       # data in the Platform Matrix workflow.
