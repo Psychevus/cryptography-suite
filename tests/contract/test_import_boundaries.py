@@ -177,7 +177,7 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.providers": {"_internal", "errors"},
-        "cryptography_suite.streaming": {"_internal", "errors"},
+        "cryptography_suite.streaming": {"_internal", "errors", "policy"},
     }
     violations: list[str] = []
     for path in sorted(SOURCE.rglob("*.py")):

@@ -36,6 +36,7 @@ RUNTIME_FILES = {
     "cryptography_suite/py.typed",
     "cryptography_suite/streaming/__init__.py",
     "cryptography_suite/streaming/atomic.py",
+    "cryptography_suite/streaming/files.py",
     "cryptography_suite/streaming/sinks.py",
 }
 

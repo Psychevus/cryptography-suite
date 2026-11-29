@@ -26,7 +26,9 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
 - `OperationalError` for I/O, existing-output, cancellation, and internal
   failures.
 - A strict deterministic-CBOR codec for envelope headers.
-- An internal failure-atomic filesystem sink (`TransactionalSink`).
+- A failure-atomic filesystem sink and the public `streaming.file_sink`
+  factory, which applies the policy's overwrite authority and resource bounds
+  and refuses to write over the open input.
 
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004

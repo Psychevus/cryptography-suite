@@ -41,9 +41,10 @@ specification.
 from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
 
 provider = MyKmsProvider(...)          # any object implementing KeyProvider
+policy = Policy.enterprise(approved_providers=[provider.provider_id])
 protector = Protector(
     provider=provider,
-    policy=Policy.enterprise(approved_providers=[provider.provider_id]),
+    policy=policy,
     primary_key=KeyRef(provider.provider_id, "orders-data-key"),
     audit_sink=my_audit_sink,          # required by the enterprise policy
 )
@@ -59,11 +60,25 @@ rotated = protector.rewrap(envelope, destination_key=new_version)
 ```
 
 Streams use the same envelope family and write through a
-`cryptography_suite.streaming.TransactionalSink`:
+`TransactionalSink`. `file_sink` stages output under an owned temporary name
+and publishes it atomically only after the last record verifies; a failure
+leaves no file, an existing file is replaced only if both the policy and the
+caller allow it, and output can never be the open input:
 
 ```python
-with open("ledger.csv", "rb") as source:
-    protector.seal_stream(source, sink, context=context)
+from cryptography_suite.streaming import file_sink
+
+with open("/data/ledger.csv", "rb") as source:
+    protector.seal_stream(
+        source,
+        file_sink(
+            output_root="/data",
+            relative_destination="ledger.csv.cse",
+            policy=policy,
+            source=source,
+        ),
+        context=context,
+    )
 ```
 
 ### Providers
@@ -83,7 +98,7 @@ for cloud KMS and Vault are planned (see the roadmap below).
 | Envelope format, suite 1, vectors | Implemented; awaiting independent cryptographic review and freeze |
 | `Protector` seal/open/inspect/rewrap and streams | Implemented |
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
-| Transactional filesystem sink | Implemented (internal); public file-path convenience pending |
+| Transactional filesystem sink (`streaming.file_sink`) | Implemented and tested on Linux, Windows, and macOS |
 | Provider packages (AWS, Google Cloud, Azure Key Vault, HashiCorp Vault) | Planned as separate distributions, with a shared conformance kit |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | `cryptosuite` CLI (RFC-0009) | Planned |
