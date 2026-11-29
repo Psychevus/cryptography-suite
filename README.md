@@ -96,6 +96,12 @@ Add the hybrid key as an additional recipient next to an existing primary
 key, then `rewrap` older envelopes to it; nothing in the envelope format
 changes. See [RFC-0017](docs/v4/rfcs/RFC-0017-post-quantum-hybrid-recipients.md).
 
+The key service can hold the post-quantum key as well: Google Cloud KMS
+`ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` keys work as primary keys
+through `cryptography-suite-gcp-kms`, which writes standard RFC 9180 HPKE
+ciphertexts whose private key never leaves Cloud KMS
+([RFC-0022](docs/v4/rfcs/RFC-0022-cloud-kms-post-quantum-kem.md)).
+
 ## Quorum recovery: no single person holds the keys
 
 ```python
@@ -215,7 +221,7 @@ selected implicitly.
 | --- | --- | --- |
 | HPKE public-key recipients, classical and post-quantum hybrid | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
 | AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
-| Google Cloud KMS | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
+| Google Cloud KMS, including post-quantum ML-KEM and X-Wing keys | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
 | Azure Key Vault and Managed HSM (RSA keys) | `cryptography-suite-azure-keyvault` | Key name and version |
 
 `cryptography_suite.providers.conformance.verify_provider(provider, key)` runs

@@ -68,6 +68,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   custodians (classical or post-quantum) so that recovery needs any
   `threshold` of them; shares are bound to the envelope, quorum version,
   and position.
+- Post-quantum Cloud KMS keys (RFC-0022): the Google Cloud KMS provider
+  wraps to `ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` key-encapsulation
+  keys as standard RFC 9180 HPKE ciphertexts (verified against
+  pyca/cryptography's HPKE); only `Decapsulate` reaches Cloud KMS.
 - `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
   Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
   envelope header with an encrypted digest checked in constant time.

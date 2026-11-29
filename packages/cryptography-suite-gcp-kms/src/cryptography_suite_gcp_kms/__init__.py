@@ -16,14 +16,32 @@ Google libraries itself.
   SHA-256(binding)``, where ``binding`` is the envelope's protected header.
 * Every request and response is protected end to end with CRC32C checksums,
   as Google recommends; a mismatch is reported as a retryable failure.
+
+Post-quantum key encapsulation (RFC-0022): CryptoKeys with purpose
+``KEY_ENCAPSULATION`` and algorithm ``ML_KEM_768``, ``ML_KEM_1024``, or
+``KEM_XWING`` wrap the data key as a standard RFC 9180 HPKE base-mode
+ciphertext whose KEM private key never leaves Cloud KMS. Encapsulation runs
+locally against the version's public key (fetched once, CRC32C-checked, and
+cached, since versions are immutable); unwrap calls ``Decapsulate`` and runs
+the HPKE key schedule and AES-256-GCM locally, so recovery does not even need
+a client with ML-KEM support.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
+import struct
+import threading
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Final
+
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
+from cryptography.hazmat.backends.openssl.backend import backend as _backend
+from cryptography.hazmat.primitives.asymmetric import mlkem, x25519
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from cryptography_suite.errors import (
     AuthenticationError,
@@ -52,6 +70,57 @@ PROVIDER_ID: Final = "com.google.cloud.kms"
 WRAPPING_ALGORITHM: Final = "gcp-kms-google-symmetric-encryption"
 _AAD_LABEL: Final = b"cryptography-suite/v4 binding\x00"
 _VERSION_SEPARATOR: Final = "/cryptoKeyVersions/"
+_SYMMETRIC: Final = "GOOGLE_SYMMETRIC_ENCRYPTION"
+
+
+@dataclass(frozen=True)
+class _KemSuite:
+    """An RFC 9180 HPKE suite whose KEM private key lives in Cloud KMS."""
+
+    wrapping_algorithm: str
+    public_key_format: str
+    kem_id: int
+    kdf_id: int
+    hash: Callable[..., Any]
+    enc_length: int
+
+
+#: Cloud KMS algorithm -> HPKE suite. KEM identifiers are the IANA HPKE
+#: registry's (ML-KEM-768 0x0041, ML-KEM-1024 0x0042, X-Wing 0x647A).
+_KEM_SUITES: Final = {
+    "ML_KEM_768": _KemSuite(
+        "gcp-kms-ml-kem-768-hpke-sha256-aes-256-gcm",
+        "NIST_PQC",
+        0x0041,
+        0x0001,
+        hashlib.sha256,
+        1088,
+    ),
+    "ML_KEM_1024": _KemSuite(
+        "gcp-kms-ml-kem-1024-hpke-sha384-aes-256-gcm",
+        "NIST_PQC",
+        0x0042,
+        0x0002,
+        hashlib.sha384,
+        1568,
+    ),
+    "KEM_XWING": _KemSuite(
+        "gcp-kms-xwing-hpke-sha256-aes-256-gcm",
+        "XWING_RAW_BYTES",
+        0x647A,
+        0x0001,
+        hashlib.sha256,
+        1120,
+    ),
+}
+_KEM_BY_WRAPPING: Final = {
+    suite.wrapping_algorithm: name for name, suite in _KEM_SUITES.items()
+}
+WRAPPING_ALGORITHMS: Final = frozenset({WRAPPING_ALGORITHM, *_KEM_BY_WRAPPING})
+_AEAD_ID: Final = 0x0002  # AES-256-GCM
+_KEM_INFO_LABEL: Final = b"cryptography-suite/v4 gcp kms kem wrap\x00"
+_XWING_LABEL: Final = bytes.fromhex("5c2e2f2f5e5c")  # "\\.//^\\"
+_MLKEM768_PUBLIC_LENGTH: Final = 1184
 
 _STATES: Final = {
     "ENABLED": ProviderKeyState.ENABLED,
@@ -105,6 +174,89 @@ def binding_aad(binding: bytes) -> bytes:
     return _AAD_LABEL + hashlib.sha256(binding).digest()
 
 
+def kem_info(algorithm: str, key_id: str, version: str, binding: bytes) -> bytes:
+    """The HPKE ``info`` that binds a KEM wrap to one key version and header."""
+    digest = hashlib.sha256(_KEM_INFO_LABEL)
+    for part in (
+        algorithm.encode("ascii"),
+        key_id.encode("utf-8"),
+        version.encode("utf-8"),
+        hashlib.sha256(binding).digest(),
+    ):
+        digest.update(struct.pack(">I", len(part)) + part)
+    return _KEM_INFO_LABEL + digest.digest()
+
+
+def _labeled_extract(
+    suite: _KemSuite, suite_id: bytes, salt: bytes, label: bytes, ikm: bytes
+) -> bytes:
+    return hmac.new(salt, b"HPKE-v1" + suite_id + label + ikm, suite.hash).digest()
+
+
+def _labeled_expand(
+    suite: _KemSuite,
+    suite_id: bytes,
+    prk: bytes,
+    label: bytes,
+    info: bytes,
+    length: int,
+) -> bytes:
+    labeled = struct.pack(">H", length) + b"HPKE-v1" + suite_id + label + info
+    output = b""
+    block = b""
+    counter = 1
+    while len(output) < length:
+        block = hmac.new(prk, block + labeled + bytes([counter]), suite.hash).digest()
+        output += block
+        counter += 1
+    return output[:length]
+
+
+def _key_schedule(
+    suite: _KemSuite, shared_secret: bytes, info: bytes
+) -> tuple[bytes, bytes]:
+    """RFC 9180 base-mode KeySchedule: the AEAD key and base nonce."""
+    suite_id = b"HPKE" + struct.pack(">HHH", suite.kem_id, suite.kdf_id, _AEAD_ID)
+    psk_id_hash = _labeled_extract(suite, suite_id, b"", b"psk_id_hash", b"")
+    info_hash = _labeled_extract(suite, suite_id, b"", b"info_hash", info)
+    context = b"\x00" + psk_id_hash + info_hash
+    secret = _labeled_extract(suite, suite_id, shared_secret, b"secret", b"")
+    return (
+        _labeled_expand(suite, suite_id, secret, b"key", context, 32),
+        _labeled_expand(suite, suite_id, secret, b"base_nonce", context, 12),
+    )
+
+
+def _encapsulate(algorithm: str, public_key: bytes) -> tuple[bytes, bytes]:
+    """``(shared_secret, enc)`` for a Cloud KMS KEM public key."""
+    if algorithm == "KEM_XWING":
+        mlkem_part = public_key[:_MLKEM768_PUBLIC_LENGTH]
+        x25519_part = public_key[_MLKEM768_PUBLIC_LENGTH:]
+        shared_m, ciphertext_m = mlkem.MLKEM768PublicKey.from_public_bytes(
+            mlkem_part
+        ).encapsulate()
+        ephemeral = x25519.X25519PrivateKey.generate()
+        ciphertext_x = ephemeral.public_key().public_bytes_raw()
+        shared_x = ephemeral.exchange(
+            x25519.X25519PublicKey.from_public_bytes(x25519_part)
+        )
+        shared = hashlib.sha3_256(
+            shared_m + shared_x + ciphertext_x + x25519_part + _XWING_LABEL
+        ).digest()
+        return shared, ciphertext_m + ciphertext_x
+    public_type: type[mlkem.MLKEM768PublicKey] | type[mlkem.MLKEM1024PublicKey] = (
+        mlkem.MLKEM768PublicKey
+        if algorithm == "ML_KEM_768"
+        else mlkem.MLKEM1024PublicKey
+    )
+    return public_type.from_public_bytes(public_key).encapsulate()
+
+
+def post_quantum_available() -> bool:
+    """Whether this client can wrap to Cloud KMS KEM keys (local ML-KEM)."""
+    return bool(_backend.mlkem_supported())
+
+
 def _name(value: object) -> str:
     """The name of a proto-plus enum value (or the value as text)."""
     return str(getattr(value, "name", value))
@@ -153,6 +305,10 @@ class GcpKmsProvider:
         self._client = client
         self._provider_id = provider_id
         self._health_key = health_key
+        # Versions are immutable, so their algorithm and public key are too.
+        self._lock = threading.Lock()
+        self._algorithms: dict[str, str] = {}
+        self._public_keys: dict[str, bytes] = {}
 
     def __repr__(self) -> str:
         return f"GcpKmsProvider(provider_id={self._provider_id!r})"
@@ -184,13 +340,20 @@ class GcpKmsProvider:
         version_name = getattr(version, "name", None)
         if type(version_name) is not str or not version_name:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        purpose = _name(getattr(crypto_key, "purpose", None))
+        algorithm = _name(getattr(version, "algorithm", None))
+        with self._lock:
+            self._algorithms[version_name] = algorithm
         capabilities: frozenset[KeyCapability] = frozenset()
-        if (
-            _name(getattr(crypto_key, "purpose", None)) == "ENCRYPT_DECRYPT"
-            and _name(getattr(version, "algorithm", None))
-            == "GOOGLE_SYMMETRIC_ENCRYPTION"
-        ):
+        if purpose == "ENCRYPT_DECRYPT" and algorithm == _SYMMETRIC:
             capabilities = frozenset({KeyCapability.WRAP, KeyCapability.UNWRAP})
+        elif purpose == "KEY_ENCAPSULATION" and algorithm in _KEM_SUITES:
+            # Unwrap needs only Decapsulate; wrap needs ML-KEM locally.
+            capabilities = frozenset(
+                {KeyCapability.WRAP, KeyCapability.UNWRAP}
+                if post_quantum_available()
+                else {KeyCapability.UNWRAP}
+            )
         return KeyDescription(
             key=KeyRef(self._provider_id, key.key_id, version_name),
             capabilities=capabilities,
@@ -211,6 +374,9 @@ class GcpKmsProvider:
         del request
         if key.provider_id != self._provider_id or key.version is None:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        algorithm = self._algorithm(key.version)
+        if algorithm in _KEM_SUITES:
+            return self._wrap_kem(data_key, key, key.version, algorithm, binding)
         aad = binding_aad(binding)
         view = data_key.readonly_view()
         try:
@@ -248,6 +414,123 @@ class GcpKmsProvider:
             metadata={},
         )
 
+    def _algorithm(self, version: str) -> str:
+        with self._lock:
+            known = self._algorithms.get(version)
+        if known is not None:
+            return known
+        described = self._call("get_crypto_key_version", {"name": version})
+        algorithm = _name(getattr(described, "algorithm", None))
+        with self._lock:
+            self._algorithms[version] = algorithm
+        return algorithm
+
+    def _public_key(self, version: str, algorithm: str) -> bytes:
+        with self._lock:
+            cached = self._public_keys.get(version)
+        if cached is not None:
+            return cached
+        response = self._call(
+            "get_public_key",
+            {
+                "name": version,
+                "public_key_format": _KEM_SUITES[algorithm].public_key_format,
+            },
+        )
+        checksummed = getattr(response, "public_key", None)
+        data = getattr(checksummed, "data", None)
+        if (
+            not isinstance(data, bytes)
+            or not data
+            or getattr(checksummed, "crc32c_checksum", None) != crc32c(data)
+        ):
+            raise _corrupted()
+        if (
+            getattr(response, "name", None) != version
+            or _name(getattr(response, "algorithm", None)) != algorithm
+        ):
+            raise ProviderError(ErrorCode.KEY_VERSION_STALE)
+        with self._lock:
+            self._public_keys[version] = data
+        return data
+
+    def _wrap_kem(
+        self,
+        data_key: ReadOnlySecret,
+        key: KeyRef,
+        version: str,
+        algorithm: str,
+        binding: bytes,
+    ) -> WrappedKey:
+        suite = _KEM_SUITES[algorithm]
+        public_key = self._public_key(version, algorithm)
+        try:
+            shared, enc = _encapsulate(algorithm, public_key)
+        except UnsupportedAlgorithm:
+            raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED) from None
+        except ValueError:
+            # The checksummed key is not a valid key of its algorithm.
+            raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE) from None
+        aead_key, nonce = _key_schedule(
+            suite,
+            shared,
+            kem_info(suite.wrapping_algorithm, key.key_id, version, binding),
+        )
+        view = data_key.readonly_view()
+        try:
+            sealed = AESGCM(aead_key).encrypt(nonce, bytes(view), b"")
+        finally:
+            view.release()
+        return WrappedKey(
+            provider_id=self._provider_id,
+            key_id=key.key_id,
+            version=version,
+            wrapping_algorithm=suite.wrapping_algorithm,
+            opaque_bytes=enc + sealed,
+            metadata={},
+        )
+
+    def _unwrap_kem(
+        self, wrapped_key: WrappedKey, algorithm: str, binding: bytes
+    ) -> SecretBuffer:
+        suite = _KEM_SUITES[algorithm]
+        opaque = wrapped_key.opaque_bytes
+        if len(opaque) <= suite.enc_length:
+            raise AuthenticationError()
+        enc, sealed = opaque[: suite.enc_length], opaque[suite.enc_length :]
+        response = self._call(
+            "decapsulate",
+            {
+                "name": wrapped_key.version,
+                "ciphertext": enc,
+                "ciphertext_crc32c": crc32c(enc),
+            },
+            decrypting=True,
+        )
+        shared = getattr(response, "shared_secret", None)
+        if (
+            not isinstance(shared, bytes)
+            or getattr(response, "verified_ciphertext_crc32c", False) is not True
+            or getattr(response, "shared_secret_crc32c", None) != crc32c(shared)
+        ):
+            raise _corrupted()
+        if getattr(response, "name", None) != wrapped_key.version:
+            raise AuthenticationError()
+        aead_key, nonce = _key_schedule(
+            suite,
+            shared,
+            kem_info(
+                suite.wrapping_algorithm,
+                wrapped_key.key_id,
+                wrapped_key.version,
+                binding,
+            ),
+        )
+        try:
+            return SecretBytes(AESGCM(aead_key).decrypt(nonce, sealed, b""))
+        except InvalidTag:
+            raise AuthenticationError() from None
+
     def unwrap_data_key(
         self,
         wrapped_key: WrappedKey,
@@ -258,6 +541,9 @@ class GcpKmsProvider:
         del request
         if wrapped_key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        kem_algorithm = _KEM_BY_WRAPPING.get(wrapped_key.wrapping_algorithm)
+        if kem_algorithm is not None:
+            return self._unwrap_kem(wrapped_key, kem_algorithm, binding)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
         aad = binding_aad(binding)
@@ -302,7 +588,10 @@ class GcpKmsProvider:
 __all__ = [
     "PROVIDER_ID",
     "WRAPPING_ALGORITHM",
+    "WRAPPING_ALGORITHMS",
     "GcpKmsProvider",
     "binding_aad",
     "crc32c",
+    "kem_info",
+    "post_quantum_available",
 ]

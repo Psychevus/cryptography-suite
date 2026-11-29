@@ -28,6 +28,12 @@ envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
   After rotating the CryptoKey, `Protector.rewrap` (or `rewrap_stream`) moves
   envelopes to the new primary version without touching their records.
 - Every request and response is checked end to end with CRC32C.
+- Post-quantum keys: CryptoKeys with purpose `KEY_ENCAPSULATION` and
+  algorithm `ML_KEM_768`, `ML_KEM_1024`, or `KEM_XWING` (hybrid) wrap the
+  data key as a standard RFC 9180 HPKE ciphertext; encapsulation runs
+  locally on the cached public key and only `Decapsulate` reaches Cloud
+  KMS, so the private key never leaves it. Unwrapping does not need
+  ML-KEM on the client.
 - Cloud KMS errors map to the stable error codes; quota and transient service
   errors are retryable within the policy's bounded retry budget.
 - `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
