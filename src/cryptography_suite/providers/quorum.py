@@ -13,9 +13,16 @@ whole wrapped structure, so after recovery every share, including the ones
 recovery did not need, is authenticated, and a wrong reconstruction is
 detected.
 
-Sealing needs only the custodians' public keys. Recovery registers at least
-``threshold`` custodian private keys (for example in a recovery ceremony
-where each custodian unlocks their own key) with :meth:`add_custodian_identity`.
+Sealing needs only the custodians' public keys. Recovery works either way:
+
+* in one process, by registering at least ``threshold`` custodian private
+  keys with :meth:`QuorumRecipientProvider.add_custodian_identity`; or
+* as a distributed ceremony (RFC-0025), where no private key ever leaves its
+  custodian: a :class:`RecoveryCeremony` attached to the provider turns the
+  first open attempt into one :class:`ShareRequest` per custodian, each
+  custodian runs :func:`release_share` on their own machine, which decrypts
+  only their share and re-encrypts it to the ceremony's ephemeral key, and
+  the coordinator's next open succeeds once ``threshold`` releases arrived.
 A quorum version names its threshold and custodian set; changing either is a
 new version under the same ``key_id``, and ``rewrap`` moves envelopes to it.
 
@@ -26,13 +33,17 @@ use where an attacker can time those operations at fine grain.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
+import json
+import re
 import secrets
 import struct
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 
@@ -42,12 +53,17 @@ from ..errors import AuthenticationError, ErrorCode, ProviderError
 from .base import ReadOnlySecret, SecretBuffer
 from .hpke import (
     _SPECS,
+    HpkeKem,
     HpkeRecipientProvider,
     PrivateKey,
     PublicKey,
     _private_kem,
     _public_kem,
+    generate_private_key,
     key_version,
+    load_public_key_text,
+    post_quantum_available,
+    public_key_text,
 )
 from .models import (
     KeyCapability,
@@ -69,6 +85,15 @@ _SHARE_PROVIDER_ID: Final = "cryptography-suite.quorum-share"
 _VERSION_LABEL: Final = b"cryptography-suite/v4 quorum key\x00"
 _SHARE_LABEL: Final = b"cryptography-suite/v4 quorum share\x00"
 _INTEGRITY_LABEL: Final = b"cryptography-suite/v4 quorum integrity\x00"
+_RELEASE_PROVIDER_ID: Final = "cryptography-suite.quorum-release"
+_RELEASE_LABEL: Final = b"cryptography-suite/v4 quorum share release\x00"
+REQUEST_SCHEMA: Final = "cs-quorum-share-request/1"
+RESPONSE_SCHEMA: Final = "cs-quorum-share-response/1"
+_MAX_MESSAGE_BYTES: Final = 64 * 1024
+_HEX_ID: Final = re.compile(r"[0-9a-f]{32}")
+_HEX_DIGEST: Final = re.compile(r"[0-9a-f]{64}")
+_HPKE_ALGORITHMS: Final = frozenset(spec.algorithm for spec in _SPECS.values())
+_LOCAL: Final = ProviderRequest(deadline=None, cancel=None, operation_id="op_quorum")
 _TAG_LENGTH: Final = 32
 _MAX_SHARE_BYTES: Final = 8 * 1024
 
@@ -169,18 +194,331 @@ def _quorum_version(threshold: int, custodians: Sequence[str]) -> str:
 
 
 def _share_binding(
-    provider_id: str, key: KeyRef, version: str, index: int, binding: bytes
+    provider_id: str, key_id: str, version: str, index: int, binding_digest: bytes
 ) -> bytes:
+    """Share ``index``'s HPKE binding; ``binding_digest`` is SHA-256(header)."""
     parts = (
         provider_id.encode("ascii"),
-        key.key_id.encode("utf-8"),
+        key_id.encode("utf-8"),
         version.encode("ascii"),
         struct.pack(">B", index + 1),
-        hashlib.sha256(binding).digest(),
+        binding_digest,
     )
     return _SHARE_LABEL + b"".join(
         struct.pack(">I", len(part)) + part for part in parts
     )
+
+
+# ---------------------------------------------------------------------------
+# Distributed recovery (RFC-0025)
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def _unb64(value: object, maximum: int) -> bytes:
+    if type(value) is not str or len(value) > maximum * 2:
+        raise ValueError("not a share message")
+    try:
+        data = base64.b64decode(value, validate=True)
+    except binascii.Error:
+        raise ValueError("not a share message") from None
+    if not 1 <= len(data) <= maximum:
+        raise ValueError("not a share message")
+    return data
+
+
+def _message(text: object, schema: str, keys: set[str]) -> dict[str, object]:
+    if type(text) is not str:
+        raise TypeError("share messages are JSON text")
+    if len(text) > _MAX_MESSAGE_BYTES:
+        raise ValueError("not a share message")
+    try:
+        document = json.loads(text)
+    except ValueError:
+        raise ValueError("not a share message") from None
+    if (
+        not isinstance(document, dict)
+        or set(document) != keys
+        or document.get("schema") != schema
+    ):
+        raise ValueError("not a share message")
+    return document
+
+
+@dataclass(frozen=True)
+class ShareRequest:
+    """What one custodian needs to release one share, and nothing secret.
+
+    ``binding_digest`` is the SHA-256 of the envelope's protected bytes, so a
+    custodian can record exactly which envelope a release was for.
+    """
+
+    request_id: str
+    provider_id: str
+    key_id: str
+    version: str
+    index: int
+    custodian: str
+    algorithm: str
+    binding_digest: str
+    coordinator_key: str
+    share_ciphertext: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        KeyRef(self.provider_id, self.key_id, self.version)
+        if (
+            type(self.request_id) is not str
+            or _HEX_ID.fullmatch(self.request_id) is None
+            or type(self.binding_digest) is not str
+            or _HEX_DIGEST.fullmatch(self.binding_digest) is None
+            or type(self.index) is not int
+            or not 1 <= self.index <= MAX_CUSTODIANS
+            or self.algorithm not in _HPKE_ALGORITHMS
+            or type(self.custodian) is not str
+            or not 1 <= len(self.custodian) <= 256
+            or type(self.coordinator_key) is not str
+            or type(self.share_ciphertext) is not bytes
+            or not 1 <= len(self.share_ciphertext) <= _MAX_SHARE_BYTES
+        ):
+            raise ValueError("not a valid share request")
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "schema": REQUEST_SCHEMA,
+                "request_id": self.request_id,
+                "provider_id": self.provider_id,
+                "key_id": self.key_id,
+                "version": self.version,
+                "index": self.index,
+                "custodian": self.custodian,
+                "algorithm": self.algorithm,
+                "binding_digest": self.binding_digest,
+                "coordinator_key": self.coordinator_key,
+                "share_ciphertext": _b64(self.share_ciphertext),
+            },
+            sort_keys=True,
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> ShareRequest:
+        document = _message(
+            text,
+            REQUEST_SCHEMA,
+            {
+                "schema",
+                "request_id",
+                "provider_id",
+                "key_id",
+                "version",
+                "index",
+                "custodian",
+                "algorithm",
+                "binding_digest",
+                "coordinator_key",
+                "share_ciphertext",
+            },
+        )
+        try:
+            return cls(
+                request_id=document["request_id"],  # type: ignore[arg-type]
+                provider_id=document["provider_id"],  # type: ignore[arg-type]
+                key_id=document["key_id"],  # type: ignore[arg-type]
+                version=document["version"],  # type: ignore[arg-type]
+                index=document["index"],  # type: ignore[arg-type]
+                custodian=document["custodian"],  # type: ignore[arg-type]
+                algorithm=document["algorithm"],  # type: ignore[arg-type]
+                binding_digest=document["binding_digest"],  # type: ignore[arg-type]
+                coordinator_key=document["coordinator_key"],  # type: ignore[arg-type]
+                share_ciphertext=_unb64(document["share_ciphertext"], _MAX_SHARE_BYTES),
+            )
+        except TypeError:
+            raise ValueError("not a valid share request") from None
+
+    def _share_binding(self) -> bytes:
+        return _share_binding(
+            self.provider_id,
+            self.key_id,
+            self.version,
+            self.index - 1,
+            bytes.fromhex(self.binding_digest),
+        )
+
+    def _release_binding(self) -> bytes:
+        return _RELEASE_LABEL + self.request_id.encode("ascii") + self._share_binding()
+
+
+def release_share(request: str, identity: PrivateKey) -> str:
+    """Custodian side: decrypt only this custodian's share for the coordinator.
+
+    The share is re-encrypted with HPKE to the ceremony's ephemeral key and
+    bound to the request, so it is never in the clear outside this call. A
+    request for another custodian is refused with ``ValueError``; a share
+    that does not authenticate raises ``AuthenticationError``.
+    """
+    parsed = ShareRequest.from_json(request)
+    _private_kem(identity)
+    fingerprint = key_version(identity.public_key())
+    if fingerprint != parsed.custodian:
+        raise ValueError("the request is for another custodian")
+    coordinator = load_public_key_text(parsed.coordinator_key)
+    shares = HpkeRecipientProvider(provider_id=_SHARE_PROVIDER_ID)
+    shares.add_identity(fingerprint, identity)
+    secret = shares.unwrap_data_key(
+        WrappedKey(
+            provider_id=_SHARE_PROVIDER_ID,
+            key_id=fingerprint,
+            version=fingerprint,
+            wrapping_algorithm=parsed.algorithm,
+            opaque_bytes=parsed.share_ciphertext,
+            metadata={},
+        ),
+        binding=parsed._share_binding(),
+        request=_LOCAL,
+    )
+    try:
+        releases = HpkeRecipientProvider(provider_id=_RELEASE_PROVIDER_ID)
+        reference = releases.add_recipient("coordinator", coordinator)
+        released = releases.wrap_data_key(
+            secret,
+            key=reference,
+            binding=parsed._release_binding(),
+            request=_LOCAL,
+        )
+    finally:
+        secret.close()
+    return json.dumps(
+        {
+            "schema": RESPONSE_SCHEMA,
+            "request_id": parsed.request_id,
+            "release": _b64(released.opaque_bytes),
+        },
+        sort_keys=True,
+    )
+
+
+_Slot = tuple[str, str, str, str]  # provider, key, version, binding digest
+
+
+class RecoveryCeremony:
+    """Coordinator side of a distributed recovery.
+
+    It holds an ephemeral HPKE identity (post-quantum hybrid when the backend
+    supports ML-KEM) that custodians release shares to. Attach it to a
+    :class:`QuorumRecipientProvider`; an open that lacks shares then records
+    the :meth:`requests` to send, and succeeds once :meth:`accept` has
+    received ``threshold`` releases. Call :meth:`close` afterwards.
+    """
+
+    def __init__(self) -> None:
+        kem = HpkeKem.MLKEM768_X25519 if post_quantum_available() else HpkeKem.X25519
+        identity = generate_private_key(kem)
+        self._releases = HpkeRecipientProvider(provider_id=_RELEASE_PROVIDER_ID)
+        self._reference = self._releases.add_identity("coordinator", identity)
+        self._algorithm = _SPECS[kem].algorithm
+        self._public_key = public_key_text(identity.public_key())
+        self._lock = threading.Lock()
+        self._requests: dict[str, ShareRequest] = {}
+        self._asked: set[tuple[_Slot, int]] = set()
+        self._shares: dict[_Slot, dict[int, bytearray]] = {}
+
+    def __repr__(self) -> str:
+        with self._lock:
+            pending = len(self._requests)
+            released = sum(len(shares) for shares in self._shares.values())
+        return f"RecoveryCeremony(requests={pending}, released_shares={released})"
+
+    @property
+    def public_key(self) -> str:
+        """The ephemeral key custodians release to, as shareable text."""
+        return self._public_key
+
+    def requests(self) -> tuple[ShareRequest, ...]:
+        with self._lock:
+            return tuple(self._requests.values())
+
+    def accept(self, response: str) -> ShareRequest:
+        """Store one custodian's release; returns the request it answers."""
+        document = _message(
+            response, RESPONSE_SCHEMA, {"schema", "request_id", "release"}
+        )
+        with self._lock:
+            request = self._requests.get(str(document["request_id"]))
+        if request is None:
+            raise ValueError("the response answers no open request")
+        secret = self._releases.unwrap_data_key(
+            WrappedKey(
+                provider_id=_RELEASE_PROVIDER_ID,
+                key_id="coordinator",
+                version=str(self._reference.version),
+                wrapping_algorithm=self._algorithm,
+                opaque_bytes=_unb64(document["release"], _MAX_SHARE_BYTES),
+                metadata={},
+            ),
+            binding=request._release_binding(),
+            request=_LOCAL,
+        )
+        view = secret.readonly_view()
+        try:
+            share = bytearray(view)
+        finally:
+            view.release()
+            secret.close()
+        slot = (
+            request.provider_id,
+            request.key_id,
+            request.version,
+            request.binding_digest,
+        )
+        with self._lock:
+            self._shares.setdefault(slot, {})[request.index - 1] = share
+        return request
+
+    def close(self) -> None:
+        """Wipe every released share and forget the requests."""
+        with self._lock:
+            for shares in self._shares.values():
+                for share in shares.values():
+                    share[:] = bytes(len(share))
+            self._shares.clear()
+            self._requests.clear()
+            self._asked.clear()
+
+    def _released(self, slot: _Slot) -> dict[int, bytes]:
+        with self._lock:
+            return {
+                index: bytes(share)
+                for index, share in self._shares.get(slot, {}).items()
+            }
+
+    def _ask(
+        self,
+        slot: _Slot,
+        quorum: _Quorum,
+        entries: Sequence[bytes],
+        missing: Sequence[int],
+    ) -> None:
+        provider_id, key_id, version, digest = slot
+        with self._lock:
+            for index in missing:
+                if (slot, index) in self._asked:
+                    continue
+                self._asked.add((slot, index))
+                request = ShareRequest(
+                    request_id=secrets.token_hex(16),
+                    provider_id=provider_id,
+                    key_id=key_id,
+                    version=version,
+                    index=index + 1,
+                    custodian=quorum.custodians[index],
+                    algorithm=quorum.algorithms[index],
+                    binding_digest=digest,
+                    coordinator_key=self._public_key,
+                    share_ciphertext=entries[index],
+                )
+                self._requests[request.request_id] = request
 
 
 def _integrity_tag(data_key: bytes | bytearray, body: bytes, binding: bytes) -> bytes:
@@ -194,7 +532,15 @@ def _integrity_tag(data_key: bytes | bytearray, body: bytes, binding: bytes) -> 
 class QuorumRecipientProvider:
     """A thread-safe ``KeyProvider`` that needs ``threshold`` of ``n`` custodians."""
 
-    def __init__(self, *, provider_id: str = DEFAULT_PROVIDER_ID) -> None:
+    def __init__(
+        self,
+        *,
+        provider_id: str = DEFAULT_PROVIDER_ID,
+        ceremony: RecoveryCeremony | None = None,
+    ) -> None:
+        if ceremony is not None and not isinstance(ceremony, RecoveryCeremony):
+            raise TypeError("ceremony must be a RecoveryCeremony")
+        self._ceremony = ceremony
         self._provider_id = validate_provider_id(provider_id)
         self._shares = HpkeRecipientProvider(provider_id=_SHARE_PROVIDER_ID)
         self._lock = threading.Lock()
@@ -320,7 +666,11 @@ class QuorumRecipientProvider:
                         secret,
                         key=KeyRef(_SHARE_PROVIDER_ID, fingerprint, fingerprint),
                         binding=_share_binding(
-                            self._provider_id, key, version, index, binding
+                            self._provider_id,
+                            key.key_id,
+                            version,
+                            index,
+                            hashlib.sha256(binding).digest(),
                         ),
                         request=request,
                     )
@@ -383,11 +733,21 @@ class QuorumRecipientProvider:
         body = wrapped_key.opaque_bytes[:-_TAG_LENGTH]
         tag = wrapped_key.opaque_bytes[-_TAG_LENGTH:]
         entries = self._parse(body, quorum)
+        digest = hashlib.sha256(binding).digest()
         available = self._available(quorum)[: quorum.threshold]
-        if len(available) < quorum.threshold:
+        slot = (self._provider_id, wrapped_key.key_id, version, digest.hex())
+        released = self._ceremony._released(slot) if self._ceremony is not None else {}
+        usable = [index for index in released if index not in available]
+        usable = usable[: max(0, quorum.threshold - len(available))]
+        if len(available) + len(usable) < quorum.threshold:
+            if self._ceremony is not None:
+                have = set(available) | set(released)
+                missing = [i for i in range(len(entries)) if i not in have]
+                self._ceremony._ask(slot, quorum, entries, missing)
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
-        key = KeyRef(self._provider_id, wrapped_key.key_id, version)
-        points: list[tuple[int, bytearray]] = []
+        points: list[tuple[int, bytearray]] = [
+            (index + 1, bytearray(released[index])) for index in usable
+        ]
         try:
             for index in available:
                 fingerprint = quorum.custodians[index]
@@ -401,7 +761,7 @@ class QuorumRecipientProvider:
                         metadata={},
                     ),
                     binding=_share_binding(
-                        self._provider_id, key, version, index, binding
+                        self._provider_id, wrapped_key.key_id, version, index, digest
                     ),
                     request=request,
                 )
@@ -434,8 +794,13 @@ class QuorumRecipientProvider:
 __all__ = [
     "DEFAULT_PROVIDER_ID",
     "MAX_CUSTODIANS",
+    "REQUEST_SCHEMA",
+    "RESPONSE_SCHEMA",
     "WRAPPING_ALGORITHM",
     "QuorumRecipientProvider",
+    "RecoveryCeremony",
+    "ShareRequest",
     "combine_shares",
+    "release_share",
     "split_secret",
 ]

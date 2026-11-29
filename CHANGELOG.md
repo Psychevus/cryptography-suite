@@ -80,6 +80,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- Distributed quorum recovery (RFC-0025): `RecoveryCeremony`,
+  `ShareRequest`, and `release_share` let custodians release their shares
+  from their own machines, re-encrypted to an ephemeral (post-quantum when
+  available) coordinator key, so no custodian private key ever moves.
 - `cryptography-suite-hashicorp-vault` (RFC-0024): Vault Transit AEAD keys
   wrap with the envelope header's digest as Transit `associated_data`, pin
   the exact key version, and report versions below

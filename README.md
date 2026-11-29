@@ -119,8 +119,11 @@ recovery = board.add_quorum(
 Added as an additional recipient, the quorum key lets any two of the three
 custodians recover an envelope together, and no one alone. Custodian keys
 can be post-quantum hybrids, and each share is bound to its envelope,
-quorum version, and position. See
-[RFC-0021](docs/v4/rfcs/RFC-0021-quorum-recipients.md).
+quorum version, and position. Recovery can be a distributed ceremony in
+which no private key moves: each custodian runs `release_share` on their
+own machine and returns only their share, encrypted to the coordinator's
+ephemeral key. See [RFC-0021](docs/v4/rfcs/RFC-0021-quorum-recipients.md)
+and [RFC-0025](docs/v4/rfcs/RFC-0025-distributed-quorum-recovery.md).
 
 ## A production shape: KMS primary, offline escrow
 

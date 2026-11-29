@@ -61,10 +61,10 @@ needs several custodians.
 
 - No single custodian, and no group smaller than the threshold, can recover
   the data key from the quorum recipient.
-- In this version the custodians' private keys meet in the recovering
-  process. A distributed ceremony, in which each custodian decrypts only
-  their own share and re-encrypts it to the coordinator, is future work and
-  needs no format change.
+- With `add_custodian_identity`, the custodians' private keys meet in the
+  recovering process. RFC-0025 adds a distributed ceremony in which each
+  custodian decrypts only their own share and re-encrypts it to the
+  coordinator, with no format change.
 - GF(2^8) arithmetic uses table lookups over secret values; it runs when
   sealing and during recovery and is not intended for environments where an
   attacker can time those operations at fine grain.
