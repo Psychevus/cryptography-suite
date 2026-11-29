@@ -53,6 +53,11 @@ EXPECTED_SIGNATURES = {
         "context: 'EncryptionContext', cancel: 'Callable[[], bool] | None' = "
         "None) -> 'EnvelopeMetadata'"
     ),
+    "rewrap_stream": (
+        "(self, source: 'BinaryIO', destination: 'TransactionalSink', *, "
+        "destination_key: 'KeyRef', cancel: 'Callable[[], bool] | None' = "
+        "None) -> 'EnvelopeMetadata'"
+    ),
     "open_range": (
         "(self, source: 'Envelope | bytes | BinaryIO', *, offset: 'int', "
         "length: 'int', context: 'EncryptionContext') -> 'bytes'"

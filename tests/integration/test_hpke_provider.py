@@ -219,6 +219,10 @@ def test_public_key_text_round_trips(kem: HpkeKem) -> None:
 def test_public_key_text_rejections() -> None:
     valid = public_key_text(generate_private_key().public_key())
     payload = valid.split(":", 1)[1]
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    # The last character of a 32-byte key carries two unused bits; flipping
+    # one decodes to the same key under a second spelling.
+    respelled = payload[:-1] + alphabet[alphabet.index(payload[-1]) ^ 1]
     with pytest.raises(TypeError):
         load_public_key_text(b"cs4hpke1-x25519:AA")  # type: ignore[arg-type]
     for text in (
@@ -229,6 +233,7 @@ def test_public_key_text_rejections() -> None:
         "cs4hpke1-x25519:é" + payload,
         "cs4hpke1-x25519:A",
         "cs4hpke1-x25519:" + payload + "!",
+        "cs4hpke1-x25519:" + respelled,
         "cs4hpke1-x25519:" + payload[:-4],
         "cs4hpke1-p384:" + payload,
     ):

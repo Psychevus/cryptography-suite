@@ -274,6 +274,107 @@ def _range_source(value: object) -> codec.RangeSource:
     return codec.StreamRangeSource(cast(BinaryIO, value))
 
 
+def _framed_records(
+    source: codec.ByteSource | codec.StreamSource,
+    header: codec.ProtectedHeader,
+    limit: int,
+    cancel: Callable[[], bool] | None,
+) -> Iterator[tuple[bytes, bool, int]]:
+    """Yield ``(record_header, final, ciphertext_length)`` for every record.
+
+    This is the one place the record framing rules of specification 6.5 are
+    enforced for sequential readers. The caller consumes exactly
+    ``ciphertext_length`` bytes before asking for the next record; the end of
+    input is checked only after the final record has been consumed.
+    """
+    index = 0
+    total = 0
+    while True:
+        if cancel is not None and cancel():
+            raise OperationalError(ErrorCode.CANCELLED)
+        if index >= hard.MAX_CHUNK_COUNT:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        raw = source.read_exact(codec.RECORD_HEADER.size)
+        record_type, length = codec.RECORD_HEADER.unpack(raw)
+        final, length = codec.validate_record_header(
+            record_type, length, header.chunk_size
+        )
+        plaintext_length = length - TAG_LENGTH
+        if final and plaintext_length == 0 and index > 0:
+            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        total += plaintext_length
+        if total > limit:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        if header.plaintext_length is not None and total > header.plaintext_length:
+            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        yield raw, final, length
+        if final:
+            break
+        index += 1
+    if header.plaintext_length is not None and total != header.plaintext_length:
+        raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+    if not source.at_end():
+        raise EnvelopeError(ErrorCode.TRAILING_DATA)
+
+
+def _parse_limits(policy: Policy, max_plaintext: int) -> codec.ParseLimits:
+    return codec.ParseLimits(
+        max_header_bytes=policy.max_header_bytes,
+        max_recipients=policy.max_recipients,
+        max_recipient_entry_bytes=policy.max_recipient_entry_bytes,
+        max_chunk_size=policy.max_chunk_size,
+        max_plaintext_bytes=min(max_plaintext, hard.MAX_ONE_SHOT_PLAINTEXT),
+    )
+
+
+def _inspect(
+    source: codec.ByteSource | codec.StreamSource,
+    policy: Policy,
+    on_prefix: Callable[[codec.EnvelopePrefix], None],
+) -> tuple[codec.EnvelopePrefix, int, int]:
+    prefix = codec.read_prefix(source, _parse_limits(policy, policy.max_stream_bytes))
+    on_prefix(prefix)
+    chunks, plaintext_size = Protector._walk_records(
+        source, prefix, policy.max_stream_bytes
+    )
+    return prefix, chunks, plaintext_size
+
+
+def inspect_envelope(
+    source: Envelope | bytes | BinaryIO,
+    *,
+    policy: Policy | None = None,
+) -> EnvelopeMetadata:
+    """Return structural metadata without keys, providers, or authentication.
+
+    The result is always ``not_verified``. ``source`` may be an envelope,
+    bytes, or a readable binary stream, which is read once in bounded pieces
+    so that inspecting a large envelope does not load it into memory. The
+    policy (default ``Policy()``) bounds what is parsed.
+    """
+    effective = Policy() if policy is None else policy
+    if not isinstance(effective, Policy):
+        raise TypeError("policy must be a Policy")
+    if isinstance(source, Envelope | bytes | bytearray | memoryview):
+        data = _envelope_bytes(source)
+        prefix, chunks, plaintext_size = _inspect(
+            codec.ByteSource(data), effective, lambda _: None
+        )
+        ciphertext_size = len(data)
+    else:
+        reader = codec.StreamSource(_validate_source(source))
+        prefix, chunks, plaintext_size = _inspect(reader, effective, lambda _: None)
+        ciphertext_size = reader.offset
+    return Protector._metadata(
+        prefix.header,
+        prefix.recipients,
+        plaintext_size=plaintext_size,
+        ciphertext_size=ciphertext_size,
+        chunk_count=chunks,
+        status=AuthenticationStatus.NOT_VERIFIED,
+    )
+
+
 def _write_all(destination: TransactionalSink, data: bytes) -> None:
     limit = destination.max_write_size
     for offset in range(0, len(data), limit):
@@ -391,12 +492,12 @@ class Protector:
         data = _envelope_bytes(envelope)
 
         def body(operation: _Operation) -> EnvelopeMetadata:
-            source = codec.ByteSource(data)
-            prefix = codec.read_prefix(
-                source, self._limits(self._policy.max_stream_bytes)
+            def on_prefix(prefix: codec.EnvelopePrefix) -> None:
+                operation.message_id = prefix.header.message_id
+
+            prefix, chunks, plaintext_size = _inspect(
+                codec.ByteSource(data), self._policy, on_prefix
             )
-            operation.message_id = prefix.header.message_id
-            chunks, plaintext_size = self._walk_records(source, prefix)
             return self._metadata(
                 prefix.header,
                 prefix.recipients,
@@ -415,10 +516,7 @@ class Protector:
         destination_key: KeyRef,
     ) -> Envelope:
         data = _envelope_bytes(envelope)
-        if not isinstance(destination_key, KeyRef):
-            raise TypeError("destination_key must be a KeyRef")
-        if destination_key.provider_id not in self._providers:
-            raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+        self._check_destination(destination_key)
 
         def body(operation: _Operation) -> Envelope:
             source = codec.ByteSource(data)
@@ -426,33 +524,11 @@ class Protector:
                 source, self._limits(self._policy.max_stream_bytes)
             )
             operation.message_id = prefix.header.message_id
-            self._walk_records(source, prefix)
+            self._walk_records(source, prefix, self._policy.max_stream_bytes)
             target = self._resolve_wrap_key(destination_key, operation)
-            dek, keys, used = self._unwrap_with_dek(prefix, operation)
-            operation.key = target
-            with dek, keys:
-                self._verify_recipients(keys, prefix)
-                # Rotation replaces the entry for the same logical key, so an
-                # unrelated recipient (such as an escrow key) is never lost
-                # just because it was the one that unwrapped. Otherwise the
-                # recipient that unwrapped is migrated to the destination.
-                replaced = _rotation_target(prefix.recipients, target) or used
-                if (
-                    replaced.provider_id == target.provider_id
-                    and replaced.key_id == target.key_id
-                    and replaced.key_version == target.version
-                ):
-                    # Same immutable version: rewrap is idempotent.
-                    return Envelope(data)
-                replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
-                # Replacement never adds an entry, so the parsed count bound
-                # still holds.
-                recipients = _replace_recipient(
-                    prefix.recipients, replaced, replacement
-                )
-                mac = keys.recipients_mac(
-                    prefix.header_digest, codec.encode_recipient_list(recipients)
-                )
+            recipients, mac = self._rewrapped_recipients(prefix, target, operation)
+            if recipients is prefix.recipients:
+                return Envelope(data)
             section = codec.encode_recipients_section(recipients, mac)
             return Envelope(
                 codec.assemble_prefix(prefix.protected_bytes, section)
@@ -460,6 +536,106 @@ class Protector:
             )
 
         return self._run("rewrap", body)
+
+    def rewrap_stream(
+        self,
+        source: BinaryIO,
+        destination: TransactionalSink,
+        *,
+        destination_key: KeyRef,
+        cancel: Callable[[], bool] | None = None,
+    ) -> EnvelopeMetadata:
+        """Rewrap an envelope of any size from a stream into a sink.
+
+        Only the recipient section changes; every record is copied unchanged
+        while its framing is checked, so a multi-gigabyte archive is rewrapped
+        in bounded memory. Any failure, including a framing error after the
+        new recipients were written, aborts the sink. Content authentication
+        is preserved, not reverified.
+        """
+        reader_stream = _validate_source(source)
+        sink = _validate_sink(destination)
+        check_cancel = _validate_cancel(cancel)
+        self._check_destination(destination_key)
+
+        def body(operation: _Operation) -> EnvelopeMetadata:
+            try:
+                reader = codec.StreamSource(reader_stream)
+                limit = self._policy.max_stream_bytes
+                prefix = codec.read_prefix(reader, self._limits(limit))
+                operation.message_id = prefix.header.message_id
+                self._check_cancel(check_cancel)
+                target = self._resolve_wrap_key(destination_key, operation)
+                recipients, mac = self._rewrapped_recipients(prefix, target, operation)
+                section = codec.encode_recipients_section(recipients, mac)
+                new_prefix = codec.assemble_prefix(prefix.protected_bytes, section)
+                _write_all(sink, new_prefix)
+                written = len(new_prefix)
+                chunks = 0
+                total = 0
+                for raw, _, length in _framed_records(
+                    reader, prefix.header, limit, check_cancel
+                ):
+                    _write_all(sink, raw + reader.read_exact(length))
+                    written += len(raw) + length
+                    chunks += 1
+                    total += length - TAG_LENGTH
+                self._check_cancel(check_cancel)
+                sink.commit()
+                return self._metadata(
+                    prefix.header,
+                    recipients,
+                    plaintext_size=total,
+                    ciphertext_size=written,
+                    chunk_count=chunks,
+                    status=AuthenticationStatus.PRESERVED_NOT_REVERIFIED,
+                )
+            except BaseException:
+                _abort_quietly(sink)
+                raise
+
+        return self._run("rewrap_stream", body, check_cancel)
+
+    def _check_destination(self, destination_key: object) -> None:
+        if not isinstance(destination_key, KeyRef):
+            raise TypeError("destination_key must be a KeyRef")
+        if destination_key.provider_id not in self._providers:
+            raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+
+    def _rewrapped_recipients(
+        self,
+        prefix: codec.EnvelopePrefix,
+        target: KeyRef,
+        operation: _Operation,
+    ) -> tuple[tuple[codec.Recipient, ...], bytes]:
+        """Return the recipients and MAC after rewrapping to ``target``.
+
+        The parsed recipients are returned unchanged (the same tuple) when the
+        envelope already holds ``target``'s immutable version.
+        """
+        dek, keys, used = self._unwrap_with_dek(prefix, operation)
+        operation.key = target
+        with dek, keys:
+            self._verify_recipients(keys, prefix)
+            # Rotation replaces the entry for the same logical key, so an
+            # unrelated recipient (such as an escrow key) is never lost just
+            # because it was the one that unwrapped. Otherwise the recipient
+            # that unwrapped is migrated to the destination.
+            replaced = _rotation_target(prefix.recipients, target) or used
+            if (
+                replaced.provider_id == target.provider_id
+                and replaced.key_id == target.key_id
+                and replaced.key_version == target.version
+            ):
+                return prefix.recipients, prefix.recipients_mac
+            replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
+            # Replacement never adds an entry, so the parsed count bound
+            # still holds.
+            recipients = _replace_recipient(prefix.recipients, replaced, replacement)
+            mac = keys.recipients_mac(
+                prefix.header_digest, codec.encode_recipient_list(recipients)
+            )
+        return recipients, mac
 
     def seal_stream(
         self,
@@ -714,14 +890,7 @@ class Protector:
     # Policy and context
 
     def _limits(self, max_plaintext: int) -> codec.ParseLimits:
-        policy = self._policy
-        return codec.ParseLimits(
-            max_header_bytes=policy.max_header_bytes,
-            max_recipients=policy.max_recipients,
-            max_recipient_entry_bytes=policy.max_recipient_entry_bytes,
-            max_chunk_size=policy.max_chunk_size,
-            max_plaintext_bytes=min(max_plaintext, hard.MAX_ONE_SHOT_PLAINTEXT),
-        )
+        return _parse_limits(self._policy, max_plaintext)
 
     def _context_bytes(self, context: EncryptionContext) -> bytes:
         if not isinstance(context, EncryptionContext):
@@ -965,23 +1134,8 @@ class Protector:
         limit: int,
         cancel: Callable[[], bool] | None,
     ) -> Iterator[bytes]:
-        header = prefix.header
-        index = 0
-        total = 0
-        while True:
-            if cancel is not None and cancel():
-                raise OperationalError(ErrorCode.CANCELLED)
-            if index >= hard.MAX_CHUNK_COUNT:
-                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
-            final, length = codec.read_record_header(source, header.chunk_size)
-            plaintext_length = length - TAG_LENGTH
-            if final and plaintext_length == 0 and index > 0:
-                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
-            total += plaintext_length
-            if total > limit:
-                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
-            if header.plaintext_length is not None and total > header.plaintext_length:
-                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        records = _framed_records(source, prefix.header, limit, cancel)
+        for index, (_, final, length) in enumerate(records):
             ciphertext = source.read_exact(length)
             try:
                 plaintext = keys.open_record(
@@ -990,13 +1144,6 @@ class Protector:
             except RecordAuthenticationError:
                 raise AuthenticationError() from None
             yield plaintext
-            if final:
-                break
-            index += 1
-        if header.plaintext_length is not None and total != header.plaintext_length:
-            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
-        if not source.at_end():
-            raise EnvelopeError(ErrorCode.TRAILING_DATA)
 
     @staticmethod
     def _read_range(
@@ -1033,28 +1180,16 @@ class Protector:
 
     @staticmethod
     def _walk_records(
-        source: codec.ByteSource,
+        source: codec.ByteSource | codec.StreamSource,
         prefix: codec.EnvelopePrefix,
+        limit: int,
     ) -> tuple[int, int]:
-        header = prefix.header
         chunks = 0
         total = 0
-        while True:
-            if chunks >= hard.MAX_CHUNK_COUNT:
-                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
-            final, length = codec.read_record_header(source, header.chunk_size)
-            plaintext_length = length - TAG_LENGTH
-            if final and plaintext_length == 0 and chunks > 0:
-                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        for _, _, length in _framed_records(source, prefix.header, limit, None):
             source.skip(length)
             chunks += 1
-            total += plaintext_length
-            if final:
-                break
-        if header.plaintext_length is not None and total != header.plaintext_length:
-            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
-        if not source.at_end():
-            raise EnvelopeError(ErrorCode.TRAILING_DATA)
+            total += length - TAG_LENGTH
         return chunks, total
 
     @staticmethod
@@ -1098,4 +1233,4 @@ class Protector:
         )
 
 
-__all__ = ["Protector"]
+__all__ = ["Protector", "inspect_envelope"]

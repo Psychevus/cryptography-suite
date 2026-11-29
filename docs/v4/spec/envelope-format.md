@@ -267,7 +267,10 @@ key) when the envelope has one, and otherwise the recipient that unwrapped
 rotation never drops an escrow recipient even when the escrow key performed
 the unwrap. Rewrap recomputes the MAC and copies every record byte
 unchanged. Content authentication is preserved, not reverified. Rewrapping to
-the version already present returns the envelope unchanged.
+the version already present returns the envelope unchanged. A streaming
+rewrap MAY emit the new recipient section before the records have been read,
+provided that a later framing failure (section 6.5) discards the entire
+output; only a fully validated envelope is ever committed.
 
 ### 8.5 Range open
 

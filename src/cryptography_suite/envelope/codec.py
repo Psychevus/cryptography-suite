@@ -45,6 +45,7 @@ _MAX_TEXT_FIELD: Final = 2048
 _MAX_METADATA_ENTRIES: Final = 32
 _MAX_METADATA_TEXT: Final = 1024
 _MAX_CREATED_AT: Final = 253_402_300_799  # 9999-12-31T23:59:59Z
+_SKIP_PIECE: Final = 1024 * 1024
 
 
 class HeaderLabel(IntEnum):
@@ -268,6 +269,13 @@ class StreamSource:
         if len(data) != count:
             raise _invalid()
         return data
+
+    def skip(self, count: int) -> None:
+        """Consume ``count`` bytes in bounded pieces without retaining them."""
+        while count > 0:
+            piece = min(count, _SKIP_PIECE)
+            self.read_exact(piece)
+            count -= piece
 
     def at_end(self) -> bool:
         return not self.read_up_to(1)
@@ -653,12 +661,12 @@ def read_record_at(
     return final, source.read_at(position + RECORD_HEADER.size, length)
 
 
-def read_record_header(
-    source: ByteSource | StreamSource,
+def validate_record_header(
+    record_type: int,
+    length: int,
     chunk_size: int,
 ) -> tuple[bool, int]:
-    """Return ``(final, ciphertext_length)`` after validating the framing."""
-    record_type, length = RECORD_HEADER.unpack(source.read_exact(RECORD_HEADER.size))
+    """Return ``(final, ciphertext_length)`` for a valid record header."""
     if record_type not in (RECORD_NONFINAL, RECORD_FINAL):
         raise _invalid()
     if length < TAG_LENGTH:
