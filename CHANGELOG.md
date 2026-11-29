@@ -53,12 +53,28 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   `providers.conformance.verify_provider`.
 - `streaming.filesystem_capabilities` reports the platform's atomic-output
   guarantees; `providers.SecretBytes` is public for provider authors.
+- Post-quantum hybrid recipients (RFC-0017): `HpkeKem.MLKEM768_X25519`
+  (X-Wing) and `HpkeKem.MLKEM1024_P384` wrap the data key under ML-KEM and a
+  classical key together. `HybridPublicKey`, `HybridPrivateKey`,
+  `post_quantum_available()`, and `private_key_pem()` cover key handling;
+  hybrid identities load from a two-key PKCS #8 bundle, and backends without
+  ML-KEM refuse hybrids instead of downgrading.
 
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
   names.
 - Python 3.11 is the minimum (3.10 reached end of life in October 2026); CI
-  tests 3.11 through 3.14, and Linux, Windows, and macOS.
+  tests 3.11 through 3.15, and Linux, Windows, and macOS. A separate job tests
+  the declared floor, cryptography 47.0.0.
+- Development and release tooling moved to current releases (RFC-0018):
+  pytest 9, mypy 2, Ruff 0.17, Hypothesis 6.170, coverage 7.17, build 1.6,
+  twine 7, CycloneDX 9, and pre-commit 4; the suite also runs on
+  cryptography 50.
+- `Protector.seal`, `open`, `inspect`, `rewrap`, `open_range`, and
+  `inspect_envelope` declare the `bytearray` and `memoryview` inputs they
+  always accepted (RFC-0018).
+- String enumerations are `enum.StrEnum`, so `str()` and f-strings of a member
+  such as `ErrorCode.AUTHENTICATION_FAILED` produce its value (RFC-0018).
 - CI checks the whole repository with Ruff (lint and format), strict mypy for
   the package, tests, and tools, and Bandit with no suppressions; Black and
   changed-files-only checks were removed.

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cryptography.hazmat.primitives import serialization
 
 from cryptography_suite.cli import main as cli_main
 from cryptography_suite.cli.main import _Cancellation, _signals, main
@@ -22,6 +21,8 @@ from cryptography_suite.providers.hpke import (
     HpkeKem,
     PrivateKey,
     generate_private_key,
+    post_quantum_available,
+    private_key_pem,
     public_key_text,
 )
 
@@ -29,14 +30,7 @@ SECRET = b"quarterly results - embargoed until 2027-01-15\n" * 50
 
 
 def _pem(key: PrivateKey, password: bytes | None = None) -> bytes:
-    encryption: serialization.KeySerializationEncryption = (
-        serialization.NoEncryption()
-        if password is None
-        else serialization.BestAvailableEncryption(password)
-    )
-    return key.private_bytes(
-        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, encryption
-    )
+    return private_key_pem(key, password=password)
 
 
 @dataclass
@@ -127,7 +121,13 @@ class Workspace:
 
 @pytest.fixture
 def ws(tmp_path: Path) -> Workspace:
-    workspace = Workspace(tmp_path, generate_private_key(), generate_private_key())
+    return _workspace(tmp_path, HpkeKem.X25519)
+
+
+def _workspace(tmp_path: Path, kem: HpkeKem) -> Workspace:
+    workspace = Workspace(
+        tmp_path, generate_private_key(kem), generate_private_key(kem)
+    )
     (tmp_path / "plain.txt").write_bytes(SECRET)
     workspace.write_json(
         "context.json",
@@ -673,3 +673,39 @@ def test_inconsistent_provider_configuration(ws: Workspace) -> None:
     )
     assert sealed.code == 2
     assert "inconsistent" in sealed.status["error"]["message"]
+
+
+@pytest.mark.skipif(not post_quantum_available(), reason="backend has no ML-KEM")
+@pytest.mark.parametrize("kem", [HpkeKem.MLKEM768_X25519, HpkeKem.MLKEM1024_P384])
+def test_post_quantum_identities_end_to_end(tmp_path: Path, kem: HpkeKem) -> None:
+    pq = _workspace(tmp_path, kem)
+    sealed = _encrypt(pq)
+    assert sealed.code == 0, sealed.err
+    inspected = pq.run("--output", "json", "inspect", "--input", pq.path("sealed.cse"))
+    assert inspected.code == 0, inspected.err
+    (recipient,) = inspected.status["result"]["metadata"]["recipients"]
+    assert recipient["version"].startswith(f"{kem.value}-")
+
+    # The identity is a two-key PKCS #8 bundle, here password-protected.
+    bundle = _pem(pq.archive, b"pq passphrase")
+    opened = pq.run(
+        "--output",
+        "json",
+        "--provider-config",
+        pq.config(),
+        "decrypt",
+        "--input",
+        pq.path("sealed.cse"),
+        "--output",
+        pq.path("opened.txt"),
+        "--context-file",
+        pq.path("context.json"),
+        "--context-file",
+        pq.path("purpose.json"),
+        "--secret-fd",
+        pq.secret_fd(bundle),
+        interactive=True,
+        prompt=lambda _text: "pq passphrase",
+    )
+    assert opened.code == 0, opened.err
+    assert (tmp_path / "opened.txt").read_bytes() == SECRET

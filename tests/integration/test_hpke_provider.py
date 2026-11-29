@@ -34,6 +34,7 @@ from cryptography_suite.providers.hpke import (
     key_version,
     load_private_key_pem,
     load_public_key_text,
+    post_quantum_available,
     public_key_text,
 )
 
@@ -41,6 +42,18 @@ CONTEXT = EncryptionContext({"dataset": "payroll"}, purpose="archive")
 SECRET = b"salary bands 2027: confidential"
 REQUEST = ProviderRequest(deadline=None, cancel=None, operation_id="op_test")
 BINDING = b"protected header bytes"
+# Hybrid kems need a backend with ML-KEM; everything else runs everywhere.
+ALL_KEMS = [
+    pytest.param(
+        kem,
+        marks=pytest.mark.skipif(
+            not post_quantum_available(), reason="backend has no ML-KEM"
+        ),
+    )
+    if kem.value.startswith("mlkem")
+    else kem
+    for kem in HpkeKem
+]
 
 
 def _wrap(provider: HpkeRecipientProvider, key: KeyRef) -> WrappedKey:
@@ -60,7 +73,7 @@ def _unwrap(
         secret.close()
 
 
-@pytest.mark.parametrize("kem", list(HpkeKem))
+@pytest.mark.parametrize("kem", ALL_KEMS)
 def test_public_key_sealers_cannot_open(kem: HpkeKem) -> None:
     identity = generate_private_key(kem)
     sealer = HpkeRecipientProvider()
@@ -206,7 +219,7 @@ def test_registration_upgrades_but_never_downgrades_or_reorders() -> None:
     assert HpkeRecipientProvider().provider_id == DEFAULT_PROVIDER_ID
 
 
-@pytest.mark.parametrize("kem", list(HpkeKem))
+@pytest.mark.parametrize("kem", ALL_KEMS)
 def test_public_key_text_round_trips(kem: HpkeKem) -> None:
     public = generate_private_key(kem).public_key()
     text = public_key_text(public)

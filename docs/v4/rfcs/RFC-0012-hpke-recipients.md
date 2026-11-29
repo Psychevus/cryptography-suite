@@ -2,6 +2,7 @@
 
 - **Status:** Proposed; amends the RFC-0006 provider support table by adding a
   core recipient type. Cloud and HSM providers remain separate distributions.
+  Amended by RFC-0017 (post-quantum hybrid KEMs).
 - **Owner:** Format and security leads.
 - **Last updated:** 2026-11-29
 
@@ -61,13 +62,11 @@ implements it.
 
 ## Post-quantum readiness
 
-pyca/cryptography exposes HPKE with the hybrid `MLKEM768_X25519` KEM, but its
-default wheels do not yet support ML-KEM. A hybrid KEM will be added as a
-third row in the table above, with its own algorithm identifier, as soon as
-the default wheels support it on every tier-1 platform and the tests can run
-there. Code that cannot run in CI is not shipped; the identifier scheme and
-the version fingerprint already include the KEM, so adding it changes no
-existing envelope or key.
+[RFC-0017](RFC-0017-post-quantum-hybrid-recipients.md) adds the hybrid
+`mlkem768-x25519` and `mlkem1024-p384` KEMs now that pyca/cryptography's
+default wheels support ML-KEM. The identifier scheme and the version
+fingerprint already included the KEM, so the addition changed no existing
+envelope or key.
 
 ## Security consequences
 

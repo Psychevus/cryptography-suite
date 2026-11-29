@@ -26,6 +26,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Context binding | Application context (`tenant`, `purpose`, ...) is authenticated through a data-key-keyed commitment; it is never stored, and envelope holders cannot guess it offline |
 | Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
 | Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
+| Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
 | Cloud key services | Separate `cryptography-suite-aws-kms` and `cryptography-suite-gcp-kms` distributions; you construct the SDK client, they never read credentials |
 | Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
@@ -68,6 +69,31 @@ print(protector.inspect(envelope))  # redacted metadata, no key needed
 A service that only seals registers the public key instead
 (`provider.add_recipient("archive", identity.public_key())`) and can then
 seal but never open.
+
+## Post-quantum recipients
+
+Ciphertext recorded today can be decrypted by a future quantum computer if
+its data key was wrapped only with classical cryptography. A hybrid recipient
+wraps it under ML-KEM (FIPS 203) and a classical key together, so it stays
+confidential while either one holds:
+
+```python
+from cryptography_suite.providers.hpke import (
+    HpkeKem,
+    generate_private_key,
+    post_quantum_available,
+    private_key_pem,
+)
+
+assert post_quantum_available()  # needs a backend with ML-KEM
+identity = generate_private_key(HpkeKem.MLKEM768_X25519)
+key = provider.add_identity("archive-pq", identity)
+pem_bundle = private_key_pem(identity, password=b"...")  # two PKCS #8 keys
+```
+
+Add the hybrid key as an additional recipient next to an existing primary
+key, then `rewrap` older envelopes to it; nothing in the envelope format
+changes. See [RFC-0017](docs/v4/rfcs/RFC-0017-post-quantum-hybrid-recipients.md).
 
 ## A production shape: KMS primary, offline escrow
 
@@ -164,7 +190,7 @@ selected implicitly.
 
 | Provider | Package | Envelope records |
 | --- | --- | --- |
-| HPKE public-key recipients | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
+| HPKE public-key recipients, classical and post-quantum hybrid | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
 | AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
 | Google Cloud KMS | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
 
@@ -183,7 +209,7 @@ third-party providers can prove conformance against a real test key.
 | Tamper-evident audit chain | Implemented |
 | `cryptosuite` CLI | Implemented except legacy migration and machine progress |
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
-| ML-KEM hybrid HPKE recipients | Waiting for default pyca/cryptography wheels to support ML-KEM |
+| ML-KEM hybrid HPKE recipients | Implemented (RFC-0017) |
 | Azure Key Vault, HashiCorp Vault providers | Planned |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | Legacy v3 format migration (RFC-0008) | Planned |
@@ -202,10 +228,11 @@ and the specification states.
 
 ## Development
 
-Python 3.11 or newer is required.
+Python 3.11 through 3.15 are tested.
 
 ```bash
-python -m pip install -e ".[dev]" -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
+python -m pip install -r requirements-dev.txt
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
 python -m pytest
 python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src tests tools
 python -m ruff check src tests tools packages

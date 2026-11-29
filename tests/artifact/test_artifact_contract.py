@@ -179,10 +179,12 @@ def test_wheel_metadata_exposes_only_the_stable_command(
         "aws kms",
         "homomorphic encryption",
         "pkcs#11",
-        "post-quantum",
         "zero-knowledge",
     ):
         assert obsolete_advertisement not in description
+    # Post-quantum recipients are real since RFC-0017; the README example
+    # that claims them is executed by tests/contract/test_readme_examples.py.
+    assert "rfc-0017" in description
 
 
 def test_pyproject_is_the_only_build_and_tool_configuration() -> None:
