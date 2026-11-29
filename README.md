@@ -26,6 +26,7 @@ context, and opens it again only when every byte and every binding verifies.
 | Streaming | STREAM-style records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is written only to a transactional sink that commits after the last record verifies |
 | Rewrap / rotation | Move an envelope to a new key version without touching or re-encrypting its ciphertext |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
+| Verified | 100% line and branch coverage (combined Linux, macOS, Windows), published test vectors with an independent reader, Hypothesis property and mutation tests |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
 | Audit | Optional allowlisted `cs-audit/1` events with hashed identifiers and no secrets |
 

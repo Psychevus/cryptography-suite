@@ -44,6 +44,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
 - Releases verify the tag, version, and changelog; build reproducibly;
   generate a CycloneDX SBOM; attest build provenance; and publish through
   PyPI Trusted Publishing from a protected environment.
+- 100% line and branch coverage is mandatory: the Platform Matrix combines
+  Linux, macOS, and Windows coverage data and fails below 100%. Failure paths
+  are covered by fault injection, dead defensive branches were removed, and
+  no `pragma: no cover` remains. The minimum cryptography version is 47.0.0.
 - Documentation describes only the v4 SDK: the specification, RFCs,
   architecture, evidence, and a generated API reference.
 

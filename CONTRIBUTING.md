@@ -27,12 +27,28 @@ python -m mypy src/cryptography_suite tests tools
 python -m bandit -q -r src/cryptography_suite
 python -m pip_audit -r requirements.txt --strict
 python tools/generate_envelope_vectors.py --check
-python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml
+python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml --cov-fail-under=0
 ```
 
 CI runs these on every pull request, the full suite on Python 3.11–3.14, and
 the suite again on Linux, Windows, and macOS. Every check is required; none
 is limited to changed files, and no rule is suppressed globally.
+
+## Coverage is 100%, always
+
+Line **and** branch coverage of src/cryptography_suite must stay at 100%.
+The Platform Matrix workflow combines the coverage data of the Linux, macOS,
+and Windows jobs and fails below 100%, because each operating system executes
+only its own half of _internal/filesystem.py; a run on one machine therefore
+reports less than 100% (hence --cov-fail-under=0 locally). Every pull
+request adds the tests that keep the combined figure at 100%:
+
+- cover failure paths with real fault injection (monkeypatched os calls on
+  POSIX, Win32 API calls on Windows, misbehaving providers, crafted
+  envelopes) rather than excluding them;
+- delete code that cannot run instead of hiding it;
+- pragma: no cover is not used. The only exclusion is the body of Protocol
+  classes, which are typing declarations and never execute.
 
 ## Pull requests
 

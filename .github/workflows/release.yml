@@ -80,7 +80,7 @@ jobs:
           python -m bandit -q -r src/cryptography_suite
           python -m pip_audit -r requirements.txt --strict
           python tools/generate_envelope_vectors.py --check
-          python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml
+          python -m pytest
 
   build:
     name: Build distributions and SBOM

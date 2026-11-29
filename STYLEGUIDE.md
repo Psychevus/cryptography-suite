@@ -55,3 +55,6 @@ and enforced by `tests/contract/test_import_boundaries.py`.
 - Parsers and policy algebra have Hypothesis properties; scale them with
   `property_examples()` so the scheduled deep run can raise the budget.
 - Platform-specific behavior is tested on Linux, Windows, and macOS in CI.
+- Line and branch coverage is 100% on the combined platform data; failure
+  paths are tested by fault injection, dead code is deleted, and
+  `pragma: no cover` is not used.
