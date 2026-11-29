@@ -80,6 +80,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- Project Wycheproof (2,827 cases at a pinned C2SP commit, checksummed)
+  runs against every primitive the SDK uses, called exactly as the SDK
+  calls it: AES-256-GCM, HKDF-SHA-256/512, HMAC-SHA-256, X25519, ECDH
+  P-384, Ed25519, RSA-OAEP-SHA-256, ML-KEM-768/1024, and ML-DSA-65.
 - Conformance suite (RFC-0029): `conformance/` publishes a reproducible
   248-case corpus with expected outcomes and a test provider anyone can
   implement; `tools/conformance.py` runs any adapter command against it.

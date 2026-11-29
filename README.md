@@ -39,7 +39,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | FIPS mode | `Policy.fips()` admits only FIPS-approved recipients (P-384, ML-KEM, RSA-OAEP, cloud KMS symmetric keys) and refuses to run unless pyca/cryptography is in FIPS mode |
 | Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
 | Beyond Python | A dependency-free JavaScript implementation on WebCrypto seals and opens envelopes in browsers, Node.js, Deno, and edge runtimes, interoperating with Python in both directions |
-| Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
+| Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; Project Wycheproof against every primitive in use; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
 
 Any implementation, in any language, can measure itself against the
