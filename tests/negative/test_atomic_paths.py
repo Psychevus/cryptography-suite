@@ -293,6 +293,33 @@ def test_destination_appearance_after_staging_is_not_overwritten(
     assert destination.read_bytes() == b"winner"
 
 
+def test_destination_mid_publication_by_another_writer_reports_exists(
+    tmp_path: Path,
+) -> None:
+    # A concurrent winner publishes by linking its temporary to the
+    # destination and then unlinking the temporary; in between, the
+    # destination has two links. The loser must still see "output exists".
+    destination = tmp_path / "result.bin"
+    sink = AtomicFileSink(
+        output_root=tmp_path.absolute(),
+        relative_destination="result.bin",
+    )
+    sink.write(b"staged")
+    winner_temporary = tmp_path / "winner.tmp"
+    winner_temporary.write_bytes(b"winner")
+    os.link(winner_temporary, destination)
+
+    with pytest.raises(AtomicSinkError) as captured:
+        sink.commit()
+    assert captured.value.code is ErrorCode.OUTPUT_EXISTS
+    sink.abort()
+    assert destination.read_bytes() == b"winner"
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "result.bin",
+        "winner.tmp",
+    ]
+
+
 def test_destination_replacement_after_staging_fails_closed(
     tmp_path: Path,
 ) -> None:

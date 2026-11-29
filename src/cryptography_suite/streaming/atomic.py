@@ -405,8 +405,11 @@ class AtomicFileSink:
                     parent,
                     self._destination_name,
                 )
-                self._validate_destination(existing)
+                # A destination that appeared after construction is reported as
+                # existing before its shape is judged: a concurrent writer that
+                # is mid-publication briefly holds two links to its file.
                 self._validate_observed_destination(existing)
+                self._validate_destination(existing)
                 self._validate_retained_destination(existing)
                 if existing is None:
                     self._filesystem.publish_no_overwrite(
