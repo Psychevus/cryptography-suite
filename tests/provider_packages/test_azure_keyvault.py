@@ -67,6 +67,17 @@ OAEP = padding.OAEP(
 
 
 # Exceptions with the azure.core.exceptions names and hierarchy.
+
+
+def _check_call_options(options: dict[str, Any]) -> None:
+    """The provider turns the SDK's retry off and bounds every call."""
+    assert options.keys() == {"retry_total", "connection_timeout", "read_timeout"}
+    assert options["retry_total"] == 0
+    timeout = options["read_timeout"]
+    assert type(timeout) is float and 0 < timeout <= 600
+    assert options["connection_timeout"] == timeout
+
+
 class AzureError(Exception):
     pass
 
@@ -132,7 +143,8 @@ class FakeCryptographyClient:
             raise HttpResponseError(400)
         return entry
 
-    def wrap_key(self, algorithm: Any, key: bytes) -> Any:
+    def wrap_key(self, algorithm: Any, key: bytes, **options: Any) -> Any:
+        _check_call_options(options)
         entry = self._entry("wrapKey", algorithm)
         return SimpleNamespace(
             key_id=entry.id,
@@ -140,7 +152,8 @@ class FakeCryptographyClient:
             encrypted_key=entry.private_key.public_key().encrypt(key, OAEP),
         )
 
-    def unwrap_key(self, algorithm: Any, encrypted_key: bytes) -> Any:
+    def unwrap_key(self, algorithm: Any, encrypted_key: bytes, **options: Any) -> Any:
+        _check_call_options(options)
         entry = self._entry("unwrapKey", algorithm)
         try:
             key = entry.private_key.decrypt(encrypted_key, OAEP)
@@ -196,7 +209,8 @@ class FakeKeyVault:
             raise ResourceNotFoundError(404)
         return versions[resolved]
 
-    def get_key(self, name: str, version: str | None = None, **_: Any) -> Any:
+    def get_key(self, name: str, version: str | None = None, **options: Any) -> Any:
+        _check_call_options(options)
         self.enter("get_key")
         return self.entry(name, version)
 
@@ -207,7 +221,8 @@ class FakeKeyVault:
         assert key_version is not None
         return FakeCryptographyClient(self, key_name, key_version)
 
-    def list_properties_of_keys(self, **_: Any) -> Iterator[Any]:
+    def list_properties_of_keys(self, **options: Any) -> Iterator[Any]:
+        _check_call_options(options)
         self.enter("list_properties_of_keys")
         return iter(
             [

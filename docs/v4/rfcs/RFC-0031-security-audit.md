@@ -39,6 +39,8 @@ workflows, and the dependencies, at commit `18211e6`. It used five methods:
 | F-6 | Low | The CLI printed unauthenticated envelope text raw. | Non-printing characters escaped. |
 | F-7 | Info | The JavaScript reader leaves key trust to the `unwrap` callback. | Documented, with an example. |
 | F-9 | Medium | Google Cloud KMS calls used the client library's default retry (60 seconds per call) and, for `decapsulate`, no timeout at all. They outlived `provider_timeout_ms` and multiplied the policy's retries. | No library retry; each call gets the time left. |
+| F-10 | Medium | Azure Key Vault calls used the SDK's default retry policy (ten retries, backoff up to two minutes each, a seven-day overall timeout) unless the caller had configured otherwise. | No SDK retry; per-call timeouts from the deadline. |
+| F-11 | High (availability) | With the real Azure SDK on Python 3.11 and later, `describe_key` found no wrap capability, so sealing to Azure always failed. | Enum members are read by value. |
 | F-8 | Medium | Checksummed vectors were checked out with CRLF on Windows (`core.autocrlf`), breaking their checksum. This was a regression from the COSE-HPKE commit. | `.gitattributes`. |
 
 ### F-1: an envelope under the attacker's key opened as authentic
@@ -154,6 +156,36 @@ fail on the previous code and pass now.
 The AWS and Azure SDKs configure retries on the client object, not per
 call. Their packages document building the client with a single attempt.
 
+### F-10 and F-11: the Azure provider against the real SDK
+
+`tests/provider_packages/test_azure_keyvault_client.py` drives the provider
+through the real `KeyClient` and `CryptographyClient`. Calls go through
+azure-core's real pipeline (Key Vault challenge authentication,
+`RetryPolicy`, `RequestsTransport`) down to a `requests` adapter, which
+answers the Key Vault REST API in process with real RSA-OAEP-256.
+
+- **F-11.** The provider read key operations and key types with `str()`. The
+  SDK's `KeyOperation` and `KeyType` are `str` enums, and from Python 3.11
+  `str(KeyOperation.wrap_key)` is `"KeyOperation.wrap_key"`, not
+  `"wrapKey"`. With the real SDK, every Azure key therefore described
+  without wrap capability, and sealing to Azure failed on every supported
+  Python version. The fakes returned plain strings and never showed it.
+  Enum members are now read by `value`.
+- **F-10.** Unless the caller had configured otherwise, the SDK's default
+  `RetryPolicy` (ten retries, backoff of up to two minutes, a seven-day
+  overall timeout) stacked on the policy's retries. The provider now passes
+  `retry_total=0` and connection and read timeouts of the time left on every
+  call, and a passed deadline is not sent.
+
+On the previous code, all ten of the file's tests fail. With only F-11's fix
+applied, the four that cover F-10 still fail: hidden retries swallowed 503
+and 504, and an expired deadline was sent.
+
+The AWS SDK takes its retry configuration only on the client. Its package
+documents building the client with a single attempt; a test through
+botocore is pending, because botocore is not installed in the development
+environment.
+
 ### F-5 to F-8
 
 - **F-5.** An envelope may carry 32 recipients that all name one trusted
@@ -268,6 +300,7 @@ or is equivalent.
 | `tests/cli/test_cli.py` | F-6. |
 | `tests/contract/test_trust_claims.py` | F-8. |
 | `tests/provider_packages/test_gcp_kms_client.py` | F-9, and the Google Cloud provider through the real client. |
+| `tests/provider_packages/test_azure_keyvault_client.py` | F-10, F-11, and the Azure provider through the real SDK pipeline. |
 | `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py` | Mutation-testing gaps. |
 
 Each finding's regression test fails on `18211e6` and passes after the

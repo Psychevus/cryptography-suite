@@ -215,6 +215,14 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     library's defaults (60-second retries, and no timeout for `Decapsulate`)
     outlived `provider_timeout_ms` and multiplied the policy's retries. The
     provider is now also tested through the real `google-cloud-kms` client.
+  - **High (availability).** The Azure Key Vault provider could not seal
+    with the real SDK on Python 3.11 and later: `str()` of the SDK's
+    `KeyOperation` enum is `"KeyOperation.wrap_key"`, so no key had wrap
+    capability. Enum members are now read by value.
+  - **Medium.** Azure Key Vault calls turn the SDK's retry policy off and
+    carry connection and read timeouts of the time left before the
+    deadline. The provider is now also tested through the real Azure SDK
+    pipeline.
   - **Low.** The CLI escapes non-printing characters (C1 controls,
     bidirectional overrides) from envelope fields in text output.
   - `.gitattributes` keeps checksummed vectors byte-exact on Windows

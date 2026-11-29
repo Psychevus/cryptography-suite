@@ -1,10 +1,12 @@
 """Azure Key Vault key provider for cryptography-suite v4 (RFC-0019).
 
 The application builds the ``azure.keyvault.keys.KeyClient`` (vault URL,
-credential, retry and transport policy) and passes it in; this package never
-reads credentials or the environment and does not import the Azure SDK
-itself. Configure the client's retry policy to a single attempt so that SDK
-retries do not stack with the policy's bounded retry budget.
+credential, transport) and passes it in; this package never reads credentials
+or the environment and does not import the Azure SDK itself. Every call turns
+the SDK's own retry off (by default ten retries with backoff of up to two
+minutes each) and carries connection and read timeouts of the time left
+before the operation's deadline, so the policy's bounded retries and
+``provider_timeout_ms`` are the only ones that apply (RFC-0031).
 
 * Keys are named by their Key Vault key name. ``describe_key`` resolves a
   name to its current version; the version is immutable and is what the
@@ -55,6 +57,7 @@ KEY_WRAP_ALGORITHM: Final = "RSA-OAEP-256"
 _BINDING_LABEL: Final = b"cryptography-suite/v4 azure key vault binding\x00"
 _DIGEST_LENGTH: Final = 32
 _RSA_KEY_TYPES: Final = frozenset({"RSA", "RSA-HSM"})
+_DEFAULT_TIMEOUT_SECONDS: Final = 60.0
 
 T = TypeVar("T")
 
@@ -125,9 +128,33 @@ def _translate(error: Exception, *, unwrapping: bool) -> CryptographySuiteError:
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
 
 
+def _options(request: ProviderRequest) -> dict[str, Any]:
+    """Per-call SDK options: no SDK retry, and only the time that is left."""
+    timeout = _DEFAULT_TIMEOUT_SECONDS
+    if request.deadline is not None:
+        timeout = (request.deadline - datetime.now(UTC)).total_seconds()
+        if timeout <= 0:
+            raise ProviderError(ErrorCode.PROVIDER_TIMEOUT, retryable=True)
+    return {
+        "retry_total": 0,
+        "connection_timeout": timeout,
+        "read_timeout": timeout,
+    }
+
+
 def binding_digest(binding: bytes) -> bytes:
     """The digest appended to a data key to bind it to one envelope header."""
     return hashlib.sha256(_BINDING_LABEL + binding).digest()
+
+
+def _value(item: object) -> str:
+    """The text of an SDK enum member or of a plain string.
+
+    The SDK's ``KeyType`` and ``KeyOperation`` are ``str`` enums; on Python
+    3.11 and later ``str()`` of one is ``"KeyOperation.wrap_key"``, not
+    ``"wrapKey"``, so the member's ``value`` is read instead (RFC-0031 F-11).
+    """
+    return str(getattr(item, "value", item))
 
 
 def _state(properties: Any) -> ProviderKeyState:
@@ -184,11 +211,11 @@ class AzureKeyVaultProvider:
             raise _translate(error, unwrapping=unwrapping) from None
 
     def describe_key(self, key: KeyRef, *, request: ProviderRequest) -> KeyDescription:
-        del request
         if key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        options = _options(request)
         vault_key = self._call(
-            lambda: self._client.get_key(key.key_id, version=key.version)
+            lambda: self._client.get_key(key.key_id, version=key.version, **options)
         )
         properties = getattr(vault_key, "properties", None)
         name = getattr(vault_key, "name", None)
@@ -198,10 +225,10 @@ class AzureKeyVaultProvider:
         if name != key.key_id or (key.version is not None and version != key.version):
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         operations = {
-            str(item) for item in getattr(vault_key, "key_operations", None) or ()
+            _value(item) for item in getattr(vault_key, "key_operations", None) or ()
         }
         capabilities: set[KeyCapability] = set()
-        if str(getattr(vault_key, "key_type", "")) in _RSA_KEY_TYPES:
+        if _value(getattr(vault_key, "key_type", "")) in _RSA_KEY_TYPES:
             if "wrapKey" in operations:
                 capabilities.add(KeyCapability.WRAP)
             if "unwrapKey" in operations:
@@ -226,9 +253,9 @@ class AzureKeyVaultProvider:
         binding: bytes,
         request: ProviderRequest,
     ) -> WrappedKey:
-        del request
         if key.provider_id != self._provider_id or key.version is None:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        options = _options(request)
         version = key.version
         client = self._cryptography_client(key.key_id, version)
         view = data_key.readonly_view()
@@ -236,7 +263,7 @@ class AzureKeyVaultProvider:
             payload = bytes(view) + binding_digest(binding)
         finally:
             view.release()
-        result = self._call(lambda: client.wrap_key(_RSA_OAEP_256, payload))
+        result = self._call(lambda: client.wrap_key(_RSA_OAEP_256, payload, **options))
         encrypted = getattr(result, "encrypted_key", None)
         if not isinstance(encrypted, bytes) or not encrypted:
             raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
@@ -260,14 +287,16 @@ class AzureKeyVaultProvider:
         binding: bytes,
         request: ProviderRequest,
     ) -> SecretBuffer:
-        del request
         if wrapped_key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+        options = _options(request)
         client = self._cryptography_client(wrapped_key.key_id, wrapped_key.version)
         result = self._call(
-            lambda: client.unwrap_key(_RSA_OAEP_256, wrapped_key.opaque_bytes),
+            lambda: client.unwrap_key(
+                _RSA_OAEP_256, wrapped_key.opaque_bytes, **options
+            ),
             unwrapping=True,
         )
         payload = getattr(result, "key", None)
@@ -287,9 +316,13 @@ class AzureKeyVaultProvider:
         return SecretBytes(data_key)
 
     def health_check(self, *, request: ProviderRequest) -> ProviderHealth:
-        del request
         try:
-            self._call(lambda: next(iter(self._client.list_properties_of_keys()), None))
+            options = _options(request)
+            self._call(
+                lambda: next(
+                    iter(self._client.list_properties_of_keys(**options)), None
+                )
+            )
             status = ProviderHealthStatus.HEALTHY
         except CryptographySuiteError as error:
             status = (

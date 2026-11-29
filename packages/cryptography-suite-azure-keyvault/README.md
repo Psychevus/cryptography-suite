@@ -5,7 +5,6 @@ Azure Key Vault and Managed HSM key provider for
 Pre-release; not independently audited.
 
 ```python
-from azure.core.pipeline.policies import RetryPolicy
 from azure.identity import DefaultAzureCredential
 from azure.keyvault.keys import KeyClient
 
@@ -15,7 +14,6 @@ from cryptography_suite_azure_keyvault import PROVIDER_ID, AzureKeyVaultProvider
 client = KeyClient(
     vault_url="https://acme-payments.vault.azure.net",
     credential=DefaultAzureCredential(),
-    retry_policy=RetryPolicy(retry_total=0),
 )
 protector = Protector(
     provider=AzureKeyVaultProvider(client),
@@ -42,5 +40,10 @@ envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
   so the protector falls back to another recipient such as an escrow key.
 - Key Vault errors map to the stable error codes; throttling and transient
   service errors are retryable within the policy's bounded retry budget.
+  Each call turns the SDK's own retry off (by default ten retries with
+  backoff of up to two minutes each) and gets connection and read timeouts
+  of the time left before the operation's deadline, so
+  `provider_timeout_ms` holds whatever retry policy the client was built
+  with.
 - `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
   conformance checks against a test key.
