@@ -11,8 +11,10 @@ holds.
 from __future__ import annotations
 
 import io
+import time
 from collections.abc import Callable
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -303,3 +305,25 @@ def test_decryption_keys_are_validated() -> None:
         with pytest.raises(ValueError):
             build(bad_value)
     assert build((other, KeyRef(kms.provider_id, "payments", "2"))) is not None
+
+
+def test_a_resolution_expires_exactly_at_its_lifetime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kms = AliasingProvider("test.aliasing")
+    kms.add_key("payments-2026")
+    kms.aliases["alias/payments"] = "payments-2026"
+    alias = KeyRef(kms.provider_id, "alias/payments")
+    protector = Protector(provider=kms, policy=Policy(), primary_key=alias)
+    sealed = protector.seal(b"x", context=CONTEXT)
+    now = [1000.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0], time=time.time)
+    monkeypatch.setattr(protector_module, "time", clock)
+    kms.calls.clear()
+    protector.open(sealed, context=CONTEXT)
+    now[0] += protector_module._RESOLUTION_TTL_SECONDS - 0.5
+    protector.open(sealed, context=CONTEXT)
+    assert kms.calls.count("describe_key") == 1  # still fresh
+    now[0] += 0.5  # exactly the lifetime: expired
+    protector.open(sealed, context=CONTEXT)
+    assert kms.calls.count("describe_key") == 2

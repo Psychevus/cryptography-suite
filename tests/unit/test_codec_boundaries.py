@@ -256,3 +256,67 @@ def test_records_beyond_the_declared_length_stop_the_reader_at_once() -> None:
     with pytest.raises(EnvelopeError) as raised:
         inspect_envelope(_Fuse(data, fuse))
     assert raised.value.code is ErrorCode.FORMAT_INVALID
+
+
+def test_more_header_and_recipient_limits_are_exact() -> None:
+    # created_at: up to 9999-12-31T23:59:59Z.
+    _parse(_envelope(_header(l8=253_402_300_799)))
+    late = _envelope(_header(l8=253_402_300_800))
+    assert _code(late) is ErrorCode.FORMAT_INVALID
+    # A one-shot length of exactly the hard ceiling parses.
+    _parse(_envelope(_header(l9=hard.MAX_ONE_SHOT_PLAINTEXT)))
+    # Exactly max_recipients recipients, and one more.
+    for count, limit in ((2, 2), (32, 32)):
+        section = {1: [_recipient(l2=f"k{i}") for i in range(count)], 2: bytes(32)}
+        _parse(_envelope(recipients=section), _limits(max_recipients=limit))
+        section = {1: [_recipient(l2=f"k{i}") for i in range(count + 1)], 2: bytes(32)}
+        over = _code(_envelope(recipients=section), _limits(max_recipients=limit))
+        assert over is ErrorCode.LIMIT_EXCEEDED
+    # Exactly 32 metadata entries, and one more.
+    metadata = {f"m{i}": "v" for i in range(32)}
+    section = {1: [_recipient(l6=metadata)], 2: bytes(32)}
+    assert len(_parse(_envelope(recipients=section)).recipients[0].metadata) == 32
+    metadata["m32"] = "v"
+    section = {1: [_recipient(l6=metadata)], 2: bytes(32)}
+    assert _code(_envelope(recipients=section)) is ErrorCode.FORMAT_INVALID
+
+
+@pytest.mark.parametrize(
+    ("value", "encoded"),
+    [
+        (23, "17"),
+        (24, "1818"),
+        (255, "18ff"),
+        (256, "190100"),
+        (65_535, "19ffff"),
+        (65_536, "1a00010000"),
+        (2**32 - 1, "1affffffff"),
+        (2**32, "1b0000000100000000"),
+    ],
+)
+def test_internal_cbor_uses_the_shortest_width_at_every_boundary(
+    value: int, encoded: str
+) -> None:
+    assert cbor.encode(value).hex() == encoded
+    assert cbor.decode(bytes.fromhex(encoded)) == value
+
+
+@pytest.mark.parametrize(
+    "encoded", ["1817", "1900ff", "1a0000ffff", "1b00000000ffffffff"]
+)
+def test_internal_cbor_rejects_each_non_shortest_width(encoded: str) -> None:
+    with pytest.raises(cbor.CBORError):
+        cbor.decode(bytes.fromhex(encoded))
+
+
+def test_internal_cbor_depth_and_item_limits_are_exact() -> None:
+    value: object = 0
+    for _ in range(16):
+        value = [value]
+    assert cbor.decode(cbor.encode(value), max_depth=16) == value
+    with pytest.raises(cbor.CBORError):
+        cbor.encode([value])
+    items = cbor.encode(list(range(10)))  # eleven items: the array and ten
+    assert cbor.decode(items, max_items=11) == list(range(10))
+    with pytest.raises(cbor.CBORError):
+        cbor.decode(items, max_items=10)

@@ -29,6 +29,7 @@ from cryptography_suite.providers import (
     ProviderRequest,
     WrappedKey,
 )
+from cryptography_suite.providers import hierarchical as hierarchical_module
 from cryptography_suite.providers.conformance import CHECKS, verify_provider
 from cryptography_suite.providers.hierarchical import (
     DEFAULT_PROVIDER_ID,
@@ -391,3 +392,53 @@ def _no_leaked_threads() -> Iterator[None]:
     before = threading.active_count()
     yield
     assert threading.active_count() <= before + 1
+
+
+def test_limits_and_guards_at_their_boundaries() -> None:
+    """RFC-0031: construction bounds are inclusive and exact."""
+    for options in (
+        {"cache_ttl": 3600},
+        {"cache_ttl": 0.001},
+        {"max_cache_entries": 1},
+        {"max_cache_entries": 65_536},
+        {"max_uses": 1},
+    ):
+        _setup(**options)
+    for options in (
+        {"cache_ttl": 3600.001},
+        {"cache_ttl": 0},
+        {"max_cache_entries": 0},
+        {"max_cache_entries": 65_537},
+        {"max_uses": 0},
+    ):
+        with pytest.raises(ValueError):
+            _setup(**options)
+
+    # A full cache holds exactly max_cache_entries branch keys.
+    provider, kms, store = _setup(max_cache_entries=2)
+    keys = [provider.create_branch_key(name) for name in ("a", "b")]
+    for key in keys:
+        _unwrap(provider, _wrap(provider, key))
+    before = _kms_unwraps(kms)
+    for key in keys:
+        _unwrap(provider, _wrap(provider, key))
+    assert _kms_unwraps(kms) == before
+
+    # Wrapping needs this provider's key and an exact version.
+    for key in (
+        KeyRef("test.other", "a", keys[0].version),
+        KeyRef(provider.provider_id, "a"),
+    ):
+        with pytest.raises(ProviderError) as refused:
+            _wrap(provider, key)
+        assert refused.value.code is ErrorCode.KEY_NOT_FOUND
+
+    # Record text is bounded before it is parsed.
+    record = store.active("a")
+    assert record is not None
+    text = record.to_json()
+    limit = hierarchical_module._MAX_RECORD_TEXT
+    padded = text + " " * (limit - len(text))
+    assert BranchKeyRecord.from_json(padded) == record
+    with pytest.raises(ValueError):
+        BranchKeyRecord.from_json(padded + " ")

@@ -214,9 +214,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     bidirectional overrides) from envelope fields in text output.
   - `.gitattributes` keeps checksummed vectors byte-exact on Windows
     checkouts.
-  - Mutation testing of the security-critical modules found untested
-    boundaries in the envelope parser; each limit is now tested from both
-    sides.
+  - Mutation testing made 425 mutants in twelve security-critical modules.
+    It found 70 guards and limits that no test pinned; each now has a test.
+    377 mutants are detected, and the other 48 are equivalent: each is
+    refused next by another check, with the same error.
 
 ## Unreleased 3.x hardening (superseded by v4, never released)
 

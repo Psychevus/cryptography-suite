@@ -4,6 +4,7 @@ every rule the reader enforces."""
 from __future__ import annotations
 
 import os
+import struct
 from collections.abc import Callable
 from typing import Any
 
@@ -972,3 +973,46 @@ def test_partial_keys_that_suffice_are_accepted() -> None:
         cose.decode_key("key")  # type: ignore[arg-type]
     from_buffer = cose.decode_key(bytearray(cose.encode_key(X25519_KEY)))  # type: ignore[arg-type]
     assert _same(from_buffer.key, X25519_KEY)
+
+
+# ---------------------------------------------------------------------------
+# RFC-0031: guards and bounds that mutation testing showed untested.
+
+
+def test_numbers_are_not_bytes() -> None:
+    """bytes(5) is five zero bytes; an int must never be taken for data."""
+    public = P256_KEY.public_key()
+    with pytest.raises(TypeError):
+        cose.encrypt0(5, public, algorithm=H.HPKE_0)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        cose.decrypt0(5, P256_KEY)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        cose.decode_key(5)  # type: ignore[arg-type]
+
+
+def test_input_and_message_limits_are_exact(monkeypatch: pytest.MonkeyPatch) -> None:
+    public = P256_KEY.public_key()
+    info = bytes(cose.MAX_INPUT_BYTES)
+    message = cose.encrypt0(b"m", public, algorithm=H.HPKE_0, info=info)
+    assert cose.decrypt0(message, P256_KEY, info=info) == b"m"
+    monkeypatch.setattr(cose, "MAX_MESSAGE_BYTES", len(message))
+    assert cose.decrypt0(message, P256_KEY, info=info) == b"m"
+
+
+def test_thirty_two_recipients_are_allowed_both_ways() -> None:
+    recipient = cose.Recipient(P256_KEY.public_key(), H.HPKE_0_KE)
+    message = cose.encrypt(b"m", [recipient] * 32)
+    assert len(_body(message)[3]) == 32
+    assert cose.decrypt(message, P256_KEY) == b"m"
+
+
+def test_more_unusable_keys() -> None:
+    # x and d without y: an incomplete public part is refused, not ignored.
+    with pytest.raises(ValueError):
+        cose.decode_key(_edit(P256_FIELDS, -3))
+    # kty true is not OKP (1), even with an OKP curve.
+    with pytest.raises(ValueError):
+        cose.decode_key(_raw_map(OKP_FIELDS, kty=b"\xf5"))
+    # alg 35.0 is not the integer 35.
+    with pytest.raises(ValueError):
+        cose.decode_key(_raw_map(P256_FIELDS, alg=b"\xfb" + struct.pack(">d", 35.0)))

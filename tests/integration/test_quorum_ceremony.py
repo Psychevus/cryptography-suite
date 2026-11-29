@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -34,6 +35,7 @@ from cryptography_suite.providers.hpke import (
 )
 from cryptography_suite.providers.quorum import (
     DEFAULT_PROVIDER_ID,
+    RESPONSE_SCHEMA,
     QuorumRecipientProvider,
     RecoveryCeremony,
     ShareRequest,
@@ -414,3 +416,84 @@ def test_rejecting_after_close_is_a_no_op() -> None:
     ceremony = RecoveryCeremony()
     ceremony._reject(("p", "k", "v", "0" * 64), 0)
     assert ceremony.rejected == ()
+
+
+def test_quorum_limits_at_their_boundaries() -> None:
+    """RFC-0031: every quorum bound is inclusive and exact."""
+    secret = bytes(range(32))
+    for threshold, count in ((2, 2), (16, 16), (2, 16)):
+        shares = split_secret(secret, threshold=threshold, count=count)
+        points = [(index + 1, shares[index]) for index in range(threshold)]
+        assert combine_shares(points) == secret
+    for threshold, count in ((1, 2), (3, 2), (2, 17)):
+        with pytest.raises(ValueError):
+            split_secret(secret, threshold=threshold, count=count)
+    assert len(combine_shares([(1, b"\x01"), (255, b"\x02")])) == 1
+    for bad in (0, 256):
+        with pytest.raises(ValueError):
+            combine_shares([(1, b"\x01"), (bad, b"\x02")])
+
+    keys = [generate_private_key(HpkeKem.X25519).public_key() for _ in range(17)]
+    provider = QuorumRecipientProvider()
+    provider.add_quorum("widest", keys[:16], threshold=16)
+    provider.add_quorum("smallest", keys[:2], threshold=2)
+    for custodians, threshold in ((keys, 2), (keys[:3], 1), (keys[:2], 3)):
+        with pytest.raises(ValueError):
+            provider.add_quorum("refused", custodians, threshold=threshold)
+
+
+def test_ceremony_messages_at_their_boundaries() -> None:
+    """RFC-0031: message, release, and request bounds from both sides."""
+    custodians = _custodians()
+    envelope, _ = _sealed(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    text = _request_for(ceremony, 0)
+    request = ShareRequest.from_json(text)
+
+    # Up to 64 KiB of message text is read, whitespace included.
+    padded = text + " " * (quorum_module._MAX_MESSAGE_BYTES - len(text))
+    assert ShareRequest.from_json(padded) == request
+    with pytest.raises(ValueError):
+        ShareRequest.from_json(padded + " ")
+
+    # A release carries 1 to 8,192 bytes; within that, a forged one fails
+    # authentication, and beyond it, it is refused unread.
+    def release(size: int) -> str:
+        payload = base64.b64encode(bytes(size)).decode()
+        return json.dumps(
+            {
+                "schema": RESPONSE_SCHEMA,
+                "request_id": request.request_id,
+                "release": payload,
+            }
+        )
+
+    for size in (1, 8192):
+        with pytest.raises(AuthenticationError):
+            ceremony.accept(release(size))
+    with pytest.raises(ValueError):
+        ceremony.accept(release(8193))
+
+    # Request fields: index 1..16, custodian 1..256 characters, and a share
+    # ciphertext of 1..8,192 bytes.
+    for valid in (
+        {"index": 1},
+        {"index": 16},
+        {"custodian": "c"},
+        {"custodian": "c" * 256},
+        {"share_ciphertext": b"x"},
+        {"share_ciphertext": b"x" * 8192},
+    ):
+        replace(request, **valid)
+    for invalid in (
+        {"index": 0},
+        {"index": 17},
+        {"custodian": ""},
+        {"custodian": "c" * 257},
+        {"share_ciphertext": b""},
+        {"share_ciphertext": b"x" * 8193},
+    ):
+        with pytest.raises(ValueError):
+            replace(request, **invalid)

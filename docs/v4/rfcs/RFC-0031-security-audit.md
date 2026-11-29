@@ -167,31 +167,66 @@ With `threshold` honest releases among those received, recovery succeeds.
 
 ## Mutation testing
 
-The first run reached 95 of the 416 mutants (codec, CBOR, suite, and the
-start of the protector) before it was stopped to rerun on the fixed code.
-All 27 survivors, and the one that hung, were triaged:
+The harness made 425 mutants in twelve modules. The first run, on
+`18211e6`, was stopped after 95 so the rest could run on the fixed code;
+killed mutants of unchanged files were carried over, and survivors were
+run again once the gaps were closed.
 
-- **Test gaps, now closed by `tests/unit/test_codec_boundaries.py`.**
-  - Exact limits: the header and recipient-section lengths, 128 map
-    entries, text and metadata lengths, the space character, the chunk-size
-    edges, the declared plaintext length, the recipient-entry size, and the
-    record count.
-  - Structure: a header or recipient section that is not a map, a header
-    without label 7, and an envelope with no records.
-  - Streams: one that returns text, and early termination on records past
-    the declared length.
-- **Equivalent mutants.** These checks are redundant: a later check fails
-  the same input with the same error type or code. They are kept for clear
-  failures and bounded work.
-  - The array and map length guards of the strict CBOR decoder.
-  - The zero-length check on the header and recipients.
-  - Several argument type checks in `Protector`, which also raise
-    `TypeError` later.
-- **Detected by timeout.** `while count >= 0` in `StreamSource.skip` loops
-  forever on `skip(0)`; the run timed it out, so it counts as caught.
+| Module | Mutants | Detected | Equivalent |
+| --- | ---: | ---: | ---: |
+| `envelope/codec.py` | 78 | 74 | 4 |
+| `envelope/suites.py` | 10 | 10 | 0 |
+| `_internal/cbor.py` | 34 | 31 | 3 |
+| `protector.py` | 86 | 78 | 8 |
+| `context.py` | 7 | 6 | 1 |
+| `cose/__init__.py` | 57 | 54 | 3 |
+| `cose/_hpke.py` | 8 | 6 | 2 |
+| `cose/_cbor.py` | 18 | 16 | 2 |
+| `providers/hpke.py` | 22 | 12 | 10 |
+| `providers/quorum.py` | 54 | 45 | 9 |
+| `providers/hierarchical.py` | 32 | 30 | 2 |
+| `audit/chain.py` | 19 | 15 | 4 |
+| **Total** | **425** | **377 (88.7%)** | **48** |
 
-The results of the full run over the fixed code are recorded below once it
-completes.
+Every survivor was read against the code, and each one closed a test gap
+or is equivalent.
+
+- **Test gaps, now closed (70 mutants).** The new tests are in
+  `tests/unit/test_codec_boundaries.py`,
+  `tests/integration/test_policy_limits_exact.py`, and additions to the
+  COSE, context, hierarchical, quorum, and trusted-key tests.
+  - Every parser and policy limit at its exact value and one past it.
+  - Canonical CBOR widths at each boundary.
+  - A header without label 7, and an envelope with no records.
+  - A range read at exactly the end of a truncated envelope, which must not
+    pass as "no more data".
+  - An exact alias-cache expiry.
+  - COSE: `kty` true with an OKP curve, `alg` 35.0, an EC2 key with `x` and
+    `d` but no `y`, and integers passed as data.
+  - An empty context key.
+  - Released shares of 1 and 8,192 bytes, and padded ceremony messages.
+  - Hierarchical construction bounds and an exactly full cache.
+- **Equivalent (48).** Each check is redundant: deleting it or moving its
+  bound changes no outcome, because the same input is refused next, with the
+  same error type and code.
+  - **Strict CBOR decoder.** Its container-length and `_take` guards are
+    backed by the end-of-input check. The COSE decoder's are backed the
+    same way.
+  - **Envelope parser.** `header_length == 0` is backed by the empty-CBOR
+    failure, and the map-type checks by the label checks that follow.
+  - **Argument checks.** In `Protector`, `bytes` and `len` raise
+    `TypeError` themselves.
+  - **Key encodings.** HPKE validates them in pyca/cryptography.
+  - **Quorum bodies.** The integrity tag covers the whole wrapped quorum
+    body, so its header and length checks never decide alone.
+  - **Audit chain.** ML-DSA rejects an empty signature, and canonical
+    re-encoding rejects duplicate keys.
+  - **Text and PEM size bounds.** In the HPKE provider, their exact
+    values cannot be valid input.
+  - **Comparisons whose equal case cannot occur.**
+
+  These checks are kept on purpose: they fail early, bound work before
+  allocation, and give the specific error.
 
 ## Test and validation requirements
 
@@ -204,9 +239,14 @@ completes.
 | `tests/integration/test_quorum_ceremony.py` | F-4. |
 | `tests/cli/test_cli.py` | F-6. |
 | `tests/contract/test_trust_claims.py` | F-8. |
+| `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py` | Mutation-testing gaps. |
 
-These tests fail on `18211e6` and pass after the fix. The suite stays at
-100% line and branch coverage.
+Each finding's regression test fails on `18211e6` and passes after the
+fix; this was verified by running the tests against that commit. The suite
+stays at 100% line and branch coverage. The COSE decoders survived about
+1.7 million fuzzed calls (288,000 inputs, six decoders each), and the
+envelope reading paths 165,000 (27,500 corrupted envelopes, six paths
+each), with no exception outside the typed errors.
 
 ## Residual risks and recommendations
 
