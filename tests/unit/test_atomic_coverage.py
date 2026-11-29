@@ -276,11 +276,14 @@ def test_internal_invariant_guards(tmp_path: Path) -> None:
     assert missing_parent.value.code is ErrorCode.INTERNAL_ERROR
     sink._parent = parent
     sink._state = AtomicSinkState.OPEN
-    sink._temporary = None
-    sink.abort()
-    assert sink.state is AtomicSinkState.ABORTED
     assert temporary is not None and parent is not None
+    # Release the temporary while the parent is open (POSIX unlinks relative
+    # to it), then let abort release the parent with no temporary left.
     filesystem = StandardFilesystemOS()
     filesystem.close_temporary(temporary)
     filesystem.unlink_temporary(parent, temporary)
-    filesystem.close_parent(parent)
+    sink._temporary = None
+    sink.abort()
+    assert sink.state is AtomicSinkState.ABORTED
+    assert parent.closed
+    assert list(tmp_path.iterdir()) == []
