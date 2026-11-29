@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -147,7 +147,7 @@ def test_provider_identifier_uses_bounded_reverse_dns_grammar() -> None:
 
 
 def test_provider_identifier_validation_is_shared_by_provider_models() -> None:
-    observed_at = datetime.now(timezone.utc)
+    observed_at = datetime.now(UTC)
     with pytest.raises(ValueError):
         WrappedKey(
             provider_id="../local",
@@ -190,13 +190,13 @@ def test_provider_timestamps_are_aware_and_normalized_to_utc() -> None:
         observed_at=local_time,
     )
 
-    expected = datetime(2026, 1, 2, 17, tzinfo=timezone.utc)
+    expected = datetime(2026, 1, 2, 17, tzinfo=UTC)
     assert request.deadline == expected
     assert description.observed_at == expected
     assert health.observed_at == expected
-    assert request.deadline.tzinfo is timezone.utc
-    assert description.observed_at.tzinfo is timezone.utc
-    assert health.observed_at.tzinfo is timezone.utc
+    assert request.deadline.tzinfo is UTC
+    assert description.observed_at.tzinfo is UTC
+    assert health.observed_at.tzinfo is UTC
 
     naive = datetime(2026, 1, 2)
     with pytest.raises(ValueError, match="timezone-aware"):

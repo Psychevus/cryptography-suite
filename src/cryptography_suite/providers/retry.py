@@ -12,7 +12,7 @@ from __future__ import annotations
 import secrets
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Final, TypeVar
 
 from ..errors import CryptographySuiteError, ErrorCode, OperationalError, ProviderError
@@ -35,7 +35,7 @@ _sleep: Callable[[float], None] = time.sleep
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def call_with_retry(

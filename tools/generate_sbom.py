@@ -1,36 +1,64 @@
-"""Generate a CycloneDX SBOM for the project."""
+#!/usr/bin/env python3
+"""Write a CycloneDX SBOM for the built wheel's runtime environment.
+
+The wheel in ``dist/`` is installed into a fresh virtual environment, and
+``cyclonedx-py environment`` describes exactly what that installation pulls
+in. Requires ``cyclonedx-bom`` (pinned in requirements-release.txt).
+"""
 
 from __future__ import annotations
+
 import subprocess
 import sys
+import venv
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
+OUTPUT = DIST / "sbom.cdx.json"
 
 
-def main() -> None:
-    DIST.mkdir(exist_ok=True)
-    output = DIST / "sbom.json"
-    try:
+def main() -> int:
+    wheels = sorted(DIST.glob("cryptography_suite-*.whl"))
+    if len(wheels) != 1:
+        print("expected exactly one wheel in dist/", file=sys.stderr)
+        return 1
+    with TemporaryDirectory() as temporary:
+        environment = Path(temporary) / "sbom-env"
+        venv.EnvBuilder(with_pip=True).create(environment)
+        scripts = "Scripts" if sys.platform == "win32" else "bin"
+        python = (
+            environment
+            / scripts
+            / ("python.exe" if sys.platform == "win32" else "python")
+        )
+        subprocess.check_call(
+            [
+                str(python),
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                str(wheels[0]),
+            ]
+        )
         subprocess.check_call(
             [
                 sys.executable,
                 "-m",
-                "pip",
-                "sbom",
-                "--format",
-                "cyclonedx-json",
-                "--output",
-                str(output),
-            ],
-            cwd=ROOT,
+                "cyclonedx_py",
+                "environment",
+                "--output-format",
+                "JSON",
+                "--outfile",
+                str(OUTPUT),
+                str(python),
+            ]
         )
-    except subprocess.CalledProcessError:
-        subprocess.check_call(
-            [sys.executable, "-m", "cyclonedx_py", "-o", str(output)], cwd=ROOT
-        )
+    print(OUTPUT.relative_to(ROOT))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

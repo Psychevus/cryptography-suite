@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import property_examples
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -25,7 +26,7 @@ values = st.recursive(
 )
 
 
-@settings(max_examples=300, deadline=None)
+@settings(max_examples=property_examples(300), deadline=None)
 @given(values)
 def test_deterministic_round_trip_is_identity(value: object) -> None:
     encoded = cbor.encode(value)

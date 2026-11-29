@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -59,7 +59,7 @@ def test_metadata_defaults_to_not_verified_and_copies_sequences() -> None:
         ciphertext_size=0,
         chunk_count=0,
         context_commitment_id=None,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
         critical_features=tuple(features),
         policy_id="uncomputed",
     )
@@ -119,9 +119,9 @@ def test_metadata_normalizes_aware_time_and_rejects_naive_time() -> None:
         2,
         8,
         30,
-        tzinfo=timezone.utc,
+        tzinfo=UTC,
     )
-    assert metadata.created_at.tzinfo is timezone.utc
+    assert metadata.created_at.tzinfo is UTC
 
     with pytest.raises(ValueError, match="timezone-aware"):
         EnvelopeMetadata(

@@ -1,6 +1,6 @@
 # Packaging configuration for cryptography-suite
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,34 +8,34 @@ name = "cryptography-suite"
 dynamic = ["version"]
 description = "Policy-driven envelope encryption SDK for Python: key-committing AEAD, provider-wrapped data keys, transactional streams (pre-release; not independently audited)."
 readme = "README.md"
-requires-python = ">=3.10"
-license = {text = "MIT"}
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Mojtaba Zaferanloo", email = "psychevus@gmail.com"}
 ]
 keywords = [
     "cryptography",
-    "security",
-    "python",
-    "api",
-    "protocols",
-    "type-safety",
+    "envelope-encryption",
+    "kms",
     "key-management",
-    "envelope",
-    "development"
+    "aead",
+    "key-commitment",
+    "streaming-encryption",
+    "security",
 ]
 classifiers = [
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
-    "Topic :: Security :: Cryptography",
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
-    "Intended Audience :: Education",
-    "Intended Audience :: Science/Research"
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
 ]
 
 dependencies = [
@@ -45,14 +45,13 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "bandit",
-    "black",
     "build",
+    "coverage",
+    "hypothesis",
+    "mypy",
+    "pip-audit",
     "pytest",
     "pytest-cov",
-    "coverage",
-    "mypy",
-    "hypothesis",
-    "pip-audit",
     "ruff",
 ]
 docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
@@ -61,6 +60,7 @@ docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
 Homepage = "https://github.com/Psychevus/cryptography-suite"
 Documentation = "https://psychevus.github.io/cryptography-suite"
 Source = "https://github.com/Psychevus/cryptography-suite"
+Changelog = "https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md"
 Tracker = "https://github.com/Psychevus/cryptography-suite/issues"
 
 [tool.setuptools.dynamic]
@@ -69,7 +69,6 @@ version = {attr = "cryptography_suite.__version__"}
 [tool.setuptools]
 package-dir = {"" = "src"}
 include-package-data = false
-license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -79,28 +78,39 @@ namespaces = false
 [tool.setuptools.package-data]
 "cryptography_suite" = ["py.typed"]
 
-[tool.black]
-line-length = 88
-target-version = ['py310']
-
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 warn_unused_configs = true
-exclude = ["^tests/"]
-
 
 [tool.pytest.ini_options]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
 markers = [
     "unit: fast deterministic unit tests",
     "integration: cross-module integration tests",
     "contract: external boundary contract tests",
     "negative: invalid input and failure-path tests",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["cryptography_suite"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+# Each platform skips the other platform's filesystem branches, so a single
+# run cannot reach full coverage of _internal/filesystem.py.
+fail_under = 80
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise AssertionError\\(\"unreachable\"\\)",
 ]

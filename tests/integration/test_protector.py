@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 import pytest
+from conftest import property_examples
 from fake_provider import FakeKeyProvider, ListAuditSink, MemorySink
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -419,7 +420,7 @@ def test_provider_returning_bad_key_material_cannot_open() -> None:
     provider.unwrap_data_key = lambda *args, **kwargs: ShortSecret()  # type: ignore[method-assign]
     with pytest.raises(AuthenticationError):
         protector.open(envelope, context=CONTEXT)
-    provider.unwrap_data_key = lambda *args, **kwargs: b"\x00" * 32  # type: ignore[method-assign]
+    provider.unwrap_data_key = lambda *args, **kwargs: b"\x00" * 32  # type: ignore[method-assign,assignment]
     with pytest.raises(ProviderError):
         protector.open(envelope, context=CONTEXT)
 
@@ -604,7 +605,7 @@ def test_open_stream_into_atomic_file_sink_publishes_only_authenticated_output(
 
 
 @settings(
-    max_examples=150,
+    max_examples=property_examples(150),
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )

@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import configparser
 import email.parser
 import tarfile
+import tomllib
 import zipfile
 from pathlib import Path
 
-import tomllib
 from conftest import REPO_ROOT, BuiltArtifacts
 
 RUNTIME_FILES = {
@@ -144,7 +143,7 @@ def test_wheel_metadata_has_no_entry_points(
         "provider-wrapped data keys, transactional streams (pre-release; not "
         "independently audited)."
     )
-    assert metadata["Requires-Python"] == ">=3.10"
+    assert metadata["Requires-Python"] == ">=3.11"
     assert set(metadata.get_all("Provides-Extra", [])) == EXPECTED_EXTRAS
     assert set(metadata.get_all("Provides-Extra", [])).isdisjoint(REMOVED_EXTRAS)
 
@@ -169,16 +168,16 @@ def test_wheel_metadata_has_no_entry_points(
         assert obsolete_advertisement not in description
 
 
-def test_only_pyproject_defines_active_mypy_configuration() -> None:
-    setup = configparser.ConfigParser()
-    setup.read(REPO_ROOT / "setup.cfg", encoding="utf-8")
-    assert setup.sections() == ["build_ext"]
+def test_pyproject_is_the_only_build_and_tool_configuration() -> None:
+    for legacy in ("setup.py", "setup.cfg", "tox.ini", ".coveragerc", "mkdocs.yml"):
+        assert not (REPO_ROOT / legacy).exists(), legacy
 
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert data["tool"]["mypy"]["python_version"] == "3.10"
-    assert "cryptography_suite._mypy_crypto_checker" not in (
-        REPO_ROOT / "setup.cfg"
-    ).read_text(encoding="utf-8")
+    assert data["project"]["requires-python"] == ">=3.11"
+    assert data["tool"]["mypy"]["python_version"] == "3.11"
+    assert data["tool"]["mypy"]["strict"] is True
+    assert "exclude" not in data["tool"]["mypy"]
+    assert data["tool"]["coverage"]["report"]["fail_under"] >= 80
 
 
 def test_sdist_has_only_explicit_source_boundary(

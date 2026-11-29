@@ -3,7 +3,7 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -15,7 +15,7 @@ def _audit_event(*, occurred_at: datetime | None = None) -> AuditEvent:
     return AuditEvent(
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=occurred_at or datetime.now(timezone.utc),
+        occurred_at=occurred_at or datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",
@@ -28,7 +28,7 @@ def test_audit_event_accepts_only_explicit_allowlisted_metadata() -> None:
     event = AuditEvent(
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",
@@ -75,7 +75,7 @@ def test_audit_event_rejects_arbitrary_attribute_bag() -> None:
         AuditEvent,
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",
@@ -123,9 +123,9 @@ def test_audit_event_rejects_naive_and_normalizes_aware_timestamp() -> None:
         1,
         2,
         10,
-        tzinfo=timezone.utc,
+        tzinfo=UTC,
     )
-    assert event.occurred_at.tzinfo is timezone.utc
+    assert event.occurred_at.tzinfo is UTC
 
 
 def test_audit_event_accepts_only_error_code_members() -> None:
@@ -148,7 +148,7 @@ def test_audit_event_accepts_only_error_code_members() -> None:
             AuditEvent,
             schema_version="cs-audit/1",
             event_id="event-1",
-            occurred_at=datetime.now(timezone.utc),
+            occurred_at=datetime.now(UTC),
             operation_id="operation-1",
             event_type="provider.call",
             outcome="failed",
@@ -168,7 +168,7 @@ def test_audit_event_rejects_exception_without_retaining_secret_text() -> None:
         AuditEvent,
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",

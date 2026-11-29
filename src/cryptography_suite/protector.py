@@ -11,12 +11,13 @@ came from has been authenticated.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import secrets
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import BinaryIO, Final, TypeVar, cast
 
@@ -198,10 +199,8 @@ def _write_all(destination: TransactionalSink, data: bytes) -> None:
 def _abort_quietly(destination: TransactionalSink) -> None:
     # The original failure is the one the caller needs; abort is idempotent,
     # so a caller can call it again to observe a cleanup failure.
-    try:
+    with contextlib.suppress(Exception):
         destination.abort()
-    except Exception:  # noqa: S110 - intentionally preserve the first error
-        pass
 
 
 class Protector:
@@ -483,7 +482,7 @@ class Protector:
         # Audit tokens must start with a letter; a type prefix also makes the
         # identifiers self-describing in logs.
         operation_id = "op_" + secrets.token_hex(16)
-        deadline = datetime.now(timezone.utc) + timedelta(
+        deadline = datetime.now(UTC) + timedelta(
             milliseconds=self._policy.provider_timeout_ms
         )
         operation = _Operation(
@@ -529,7 +528,7 @@ class Protector:
             event = AuditEvent(
                 schema_version=_AUDIT_SCHEMA,
                 event_id="evt_" + secrets.token_hex(16),
-                occurred_at=datetime.now(timezone.utc),
+                occurred_at=datetime.now(UTC),
                 operation_id=operation.operation_id,
                 event_type=f"{operation.name}.{outcome}",
                 outcome=outcome,
@@ -892,7 +891,7 @@ class Protector:
             created_at=(
                 None
                 if header.created_at is None
-                else datetime.fromtimestamp(header.created_at, tz=timezone.utc)
+                else datetime.fromtimestamp(header.created_at, tz=UTC)
             ),
             critical_features=tuple(str(label) for label in header.critical),
             policy_id=header.policy_id,

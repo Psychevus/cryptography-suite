@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections import defaultdict, deque
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -112,7 +112,7 @@ class FakeKeyProvider:
             key=KeyRef(self._provider_id, key.key_id, version),
             capabilities=self._capabilities[(key.key_id, version)],
             state=self._states[(key.key_id, version)],
-            observed_at=datetime.now(timezone.utc),
+            observed_at=datetime.now(UTC),
         )
 
     def wrap_data_key(
@@ -173,7 +173,7 @@ class FakeKeyProvider:
         return ProviderHealth(
             provider_id=self._provider_id,
             status=ProviderHealthStatus.HEALTHY,
-            observed_at=datetime.now(timezone.utc),
+            observed_at=datetime.now(UTC),
         )
 
 
