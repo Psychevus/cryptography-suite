@@ -52,11 +52,11 @@ class RaisingFilesystem:
         return intercepted
 
 
-def _sink(tmp_path: Path, filesystem: object) -> AtomicFileSink:
+def _sink(tmp_path: Path, filesystem: Any) -> AtomicFileSink:
     return AtomicFileSink(
         output_root=tmp_path.absolute(),
         relative_destination="result.bin",
-        _filesystem=filesystem,  # type: ignore[arg-type]
+        _filesystem=filesystem,
     )
 
 
@@ -122,10 +122,12 @@ def test_interrupt_during_commit_never_leaves_publishing_state(tmp_path: Path) -
     with pytest.raises(KeyboardInterrupt):
         sink.commit()
 
-    assert sink.state is AtomicSinkState.FAILED
+    interrupted_state: AtomicSinkState = sink.state
+    assert interrupted_state is AtomicSinkState.FAILED
     assert sink.outcome is CommitOutcome.NOT_PUBLISHED
     sink.abort()
-    assert sink.state is AtomicSinkState.ABORTED
+    aborted_state: AtomicSinkState = sink.state
+    assert aborted_state is AtomicSinkState.ABORTED
     assert list(tmp_path.iterdir()) == []
 
 
@@ -196,7 +198,7 @@ def test_envelope_repr_does_not_render_bytes() -> None:
 
 
 def _metadata(**overrides: object) -> EnvelopeMetadata:
-    fields: dict[str, object] = {
+    fields: dict[str, Any] = {
         "format_name": "cs4",
         "profile": "one-shot",
         "major_version": 4,
@@ -212,7 +214,7 @@ def _metadata(**overrides: object) -> EnvelopeMetadata:
         "policy_id": "policy",
     }
     fields.update(overrides)
-    return EnvelopeMetadata(**fields)  # type: ignore[arg-type]
+    return EnvelopeMetadata(**fields)
 
 
 @pytest.mark.parametrize(
@@ -252,7 +254,7 @@ def test_wrapped_key_repr_hides_wrapped_material_and_bounds_fields() -> None:
         {"key_id": "bad\nid"},
         {"version": ""},
     ):
-        arguments: dict[str, object] = {
+        arguments: dict[str, Any] = {
             "provider_id": "example.provider",
             "key_id": "key",
             "version": "1",
@@ -262,13 +264,13 @@ def test_wrapped_key_repr_hides_wrapped_material_and_bounds_fields() -> None:
         }
         arguments.update(invalid)
         with pytest.raises((TypeError, ValueError)):
-            WrappedKey(**arguments)  # type: ignore[arg-type]
+            WrappedKey(**arguments)
 
 
 @pytest.mark.parametrize("key_id", [7, None, "", "line\nbreak", "x" * 2049])
-def test_key_ref_rejects_malformed_identifiers(key_id: object) -> None:
+def test_key_ref_rejects_malformed_identifiers(key_id: Any) -> None:
     with pytest.raises((TypeError, ValueError)):
-        KeyRef("example.provider", key_id)  # type: ignore[arg-type]
+        KeyRef("example.provider", key_id)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX OS-error wrapping")

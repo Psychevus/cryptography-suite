@@ -436,7 +436,9 @@ class StandardFilesystemOS:
                 os.unlink,
             }
             directory_relative = required_dir_fd.issubset(os.supports_dir_fd)
-            link_relative = {os.link, os.replace}.issubset(os.supports_dir_fd)
+            # os.replace is implemented with the same renameat call as
+            # os.rename, but CPython only registers rename in supports_dir_fd.
+            link_relative = {os.link, os.rename}.issubset(os.supports_dir_fd)
             no_follow = (
                 hasattr(os, "O_NOFOLLOW")
                 and os.stat in os.supports_follow_symlinks
