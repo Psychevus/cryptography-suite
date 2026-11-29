@@ -28,7 +28,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
 | Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
 | Quorum recovery | A k-of-n recipient splits the data key with Shamir secret sharing among custodians (classical or post-quantum): no single person can recover anything (split knowledge and dual control) |
-| Cloud key services | Separate distributions for AWS Key Management Service, Google Cloud KMS, and Azure Key Vault / Managed HSM; you construct the SDK client, they never read credentials |
+| Key services | Separate distributions for AWS Key Management Service, Google Cloud KMS, Azure Key Vault / Managed HSM, and HashiCorp Vault Transit; you construct the client, they never read credentials |
 | Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
 | Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
@@ -224,6 +224,7 @@ selected implicitly.
 | AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
 | Google Cloud KMS, including post-quantum ML-KEM and X-Wing keys | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
 | Azure Key Vault and Managed HSM (RSA keys) | `cryptography-suite-azure-keyvault` | Key name and version |
+| HashiCorp Vault Transit (AEAD keys) | `cryptography-suite-hashicorp-vault` | Key name and version |
 
 `cryptography_suite.providers.conformance.verify_provider(provider, key)` runs
 the nine contract checks every provider must pass (binding enforced,
@@ -241,7 +242,7 @@ third-party providers can prove conformance against a real test key.
 | `cryptosuite` CLI | Implemented except legacy migration and machine progress |
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
 | ML-KEM hybrid HPKE recipients | Implemented (RFC-0017) |
-| HashiCorp Vault Transit provider | Planned |
+| HashiCorp Vault Transit provider | Implemented (RFC-0024); tested through the real hvac client over an in-process HTTP transport |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | Legacy v3 format migration (RFC-0008) | Planned |
 | Second-language reader | JavaScript reader on WebCrypto, verified against the vectors and differentially against Python (RFC-0023) |
@@ -264,9 +265,9 @@ Python 3.11 through 3.15 are tested.
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault
 python -m pytest
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src tests tools
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src tests tools
 python -m ruff check src tests tools packages
 python -m ruff format --check src tests tools packages
 python tools/generate_envelope_vectors.py --check

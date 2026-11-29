@@ -16,3 +16,5 @@ azure-keyvault-keys==4.12.0
 # grpcio wheels, which are not yet confirmed for Python 3.15; the test skips
 # where the SDK is absent.
 google-cloud-kms==3.19.0; python_version < "3.15"
+# Drives the Vault provider through the real hvac client over HTTP.
+hvac==2.4.0

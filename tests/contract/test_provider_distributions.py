@@ -23,6 +23,7 @@ def test_every_provider_distribution_is_checked() -> None:
         "cryptography-suite-aws-kms",
         "cryptography-suite-azure-keyvault",
         "cryptography-suite-gcp-kms",
+        "cryptography-suite-hashicorp-vault",
     ]
 
 
@@ -46,7 +47,14 @@ def test_provider_distributions_import_only_public_provider_contracts() -> None:
                     ):
                         violations.append(f"{path.name}: {name}")
                     # SDKs are the application's to construct (rule 16).
-                    if root in {"azure", "boto3", "botocore", "google"}:
+                    if root in {
+                        "azure",
+                        "boto3",
+                        "botocore",
+                        "google",
+                        "hvac",
+                        "requests",
+                    }:
                         violations.append(f"{path.name}: {name}")
     assert violations == []
 

@@ -77,6 +77,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- `cryptography-suite-hashicorp-vault` (RFC-0024): Vault Transit AEAD keys
+  wrap with the envelope header's digest as Transit `associated_data`, pin
+  the exact key version, and report versions below
+  `min_decryption_version` as disabled.
 - `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
   Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
   envelope header with an encrypted digest checked in constant time.

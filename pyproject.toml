@@ -111,6 +111,7 @@ source_pkgs = [
     "cryptography_suite_aws_kms",
     "cryptography_suite_gcp_kms",
     "cryptography_suite_azure_keyvault",
+    "cryptography_suite_hashicorp_vault",
 ]
 relative_files = true
 parallel = true
@@ -138,6 +139,11 @@ azure_keyvault = [
     "packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
     "*/packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
     "*\\packages\\cryptography-suite-azure-keyvault\\src\\cryptography_suite_azure_keyvault",
+]
+hashicorp_vault = [
+    "packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*/packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*\\packages\\cryptography-suite-hashicorp-vault\\src\\cryptography_suite_hashicorp_vault",
 ]
 
 [tool.coverage.report]
