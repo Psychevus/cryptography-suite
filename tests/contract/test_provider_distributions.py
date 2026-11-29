@@ -21,6 +21,7 @@ def _sources(package: Path) -> list[Path]:
 def test_every_provider_distribution_is_checked() -> None:
     assert [package.name for package in PACKAGES] == [
         "cryptography-suite-aws-kms",
+        "cryptography-suite-azure-keyvault",
         "cryptography-suite-gcp-kms",
     ]
 
@@ -45,7 +46,7 @@ def test_provider_distributions_import_only_public_provider_contracts() -> None:
                     ):
                         violations.append(f"{path.name}: {name}")
                     # SDKs are the application's to construct (rule 16).
-                    if root in {"boto3", "botocore", "google"}:
+                    if root in {"azure", "boto3", "botocore", "google"}:
                         violations.append(f"{path.name}: {name}")
     assert violations == []
 

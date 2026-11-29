@@ -59,6 +59,17 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   `post_quantum_available()`, and `private_key_pem()` cover key handling;
   hybrid identities load from a two-key PKCS #8 bundle, and backends without
   ML-KEM refuse hybrids instead of downgrading.
+- `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
+  Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
+  envelope header with an encrypted digest checked in constant time.
+- Deep verification: every single-bit change and truncation of envelopes
+  with classical and hybrid recipients is refused by `open`,
+  `open_stream`, and `open_range`; `open_range` is checked against slicing
+  for every offset and length on record-boundary grids; a Hypothesis
+  state machine models seal, rotate, disable, rewrap, and range reads; a
+  shared `Protector` and audit chain are stressed by concurrent threads
+  during rotation; and every untrusted-input boundary, including the CLI,
+  is fuzzed. The weekly deep run raises the budgets 25-fold.
 
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
@@ -101,6 +112,8 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   that only applied to v3 modules.
 
 ### Fixed
+- The release SBOM step used a flag CycloneDX 9 no longer accepts; the SBOM
+  is now also reproducible from `SOURCE_DATE_EPOCH`.
 - A no-overwrite commit that raced a concurrent writer between its link and
   unlink reported `IO_FAILED` instead of `OUTPUT_EXISTS`.
 

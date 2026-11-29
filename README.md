@@ -27,14 +27,14 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
 | Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
 | Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
-| Cloud key services | Separate `cryptography-suite-aws-kms` and `cryptography-suite-gcp-kms` distributions; you construct the SDK client, they never read credentials |
+| Cloud key services | Separate distributions for AWS Key Management Service, Google Cloud KMS, and Azure Key Vault / Managed HSM; you construct the SDK client, they never read credentials |
 | Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
 | Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
 | Tamper-evident audit | Optional `cs-audit/1` events, which can be written as an Ed25519-signed hash chain that auditors verify with only the public key |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
 | Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
-| Verified | 100% line and branch coverage (combined Linux, macOS, Windows), published test vectors with an independent reader, Hypothesis properties, and an executable provider conformance kit |
+| Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
 
 The byte-level format is specified in
@@ -193,6 +193,7 @@ selected implicitly.
 | HPKE public-key recipients, classical and post-quantum hybrid | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
 | AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
 | Google Cloud KMS | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
+| Azure Key Vault and Managed HSM (RSA keys) | `cryptography-suite-azure-keyvault` | Key name and version |
 
 `cryptography_suite.providers.conformance.verify_provider(provider, key)` runs
 the nine contract checks every provider must pass (binding enforced,
@@ -205,12 +206,12 @@ third-party providers can prove conformance against a real test key.
 | --- | --- |
 | Envelope format, suite 1, vectors | Implemented; awaiting independent cryptographic review and freeze |
 | `Protector`: seal, open, inspect, range reads, rewrap, streams, keyrings | Implemented |
-| HPKE recipients; AWS and Google Cloud KMS distributions; conformance kit | Implemented; cloud providers tested against in-memory service models, live integration pending |
+| HPKE recipients; AWS, Google Cloud, and Azure key service distributions; conformance kit | Implemented; cloud providers tested against in-memory service models (Azure also through the real SDK's local cryptography), live integration pending |
 | Tamper-evident audit chain | Implemented |
 | `cryptosuite` CLI | Implemented except legacy migration and machine progress |
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
 | ML-KEM hybrid HPKE recipients | Implemented (RFC-0017) |
-| Azure Key Vault, HashiCorp Vault providers | Planned |
+| HashiCorp Vault Transit provider | Planned |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | Legacy v3 format migration (RFC-0008) | Planned |
 | Second-language decoder and independent audit | Release gates for 4.0.0 |
@@ -232,9 +233,9 @@ Python 3.11 through 3.15 are tested.
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault
 python -m pytest
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src tests tools
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src tests tools
 python -m ruff check src tests tools packages
 python -m ruff format --check src tests tools packages
 python tools/generate_envelope_vectors.py --check

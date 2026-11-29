@@ -10,3 +10,5 @@ pytest==9.2.0
 pytest-cov==7.1.0
 ruff==0.17.6
 twine==7.0.0
+# Exercises the Azure provider through the real SDK's local cryptography.
+azure-keyvault-keys==4.12.0

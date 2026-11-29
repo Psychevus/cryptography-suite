@@ -110,6 +110,7 @@ source_pkgs = [
     "cryptography_suite",
     "cryptography_suite_aws_kms",
     "cryptography_suite_gcp_kms",
+    "cryptography_suite_azure_keyvault",
 ]
 relative_files = true
 parallel = true
@@ -132,6 +133,11 @@ gcp_kms = [
     "packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
     "*/packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
     "*\\packages\\cryptography-suite-gcp-kms\\src\\cryptography_suite_gcp_kms",
+]
+azure_keyvault = [
+    "packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*/packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*\\packages\\cryptography-suite-azure-keyvault\\src\\cryptography_suite_azure_keyvault",
 ]
 
 [tool.coverage.report]
