@@ -132,6 +132,14 @@ _MIGRATION_CODES: Final = frozenset(
         ErrorCode.MIGRATION_CONFLICT,
     }
 )
+_OPERATIONAL_CODES: Final = frozenset(
+    {
+        ErrorCode.IO_FAILED,
+        ErrorCode.OUTPUT_EXISTS,
+        ErrorCode.CANCELLED,
+        ErrorCode.INTERNAL_ERROR,
+    }
+)
 
 
 def _safe_detail_value(key: str, value: JSONScalar) -> JSONScalar:
@@ -315,6 +323,20 @@ class MigrationError(CryptographySuiteError):
         super().__init__(code, retryable=retryable, details=details)
 
 
+class OperationalError(CryptographySuiteError):
+    """I/O, existing-output, cancellation, or internal operation failure."""
+
+    def __init__(
+        self,
+        code: ErrorCode = ErrorCode.INTERNAL_ERROR,
+        *,
+        retryable: bool = False,
+        details: Mapping[str, JSONScalar] | None = None,
+    ) -> None:
+        _validate_code_family(code, _OPERATIONAL_CODES, type(self).__name__)
+        super().__init__(code, retryable=retryable, details=details)
+
+
 __all__ = [
     "AuthenticationError",
     "ContextMismatchError",
@@ -322,6 +344,7 @@ __all__ = [
     "EnvelopeError",
     "ErrorCode",
     "MigrationError",
+    "OperationalError",
     "PolicyError",
     "ProviderError",
 ]

@@ -159,30 +159,34 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.audit": {"errors"},
-        "cryptography_suite.context": set(),
-        "cryptography_suite.envelope": {"providers"},
+        "cryptography_suite.context": {"_internal"},
+        "cryptography_suite.envelope": {"_internal", "errors", "providers"},
         "cryptography_suite.errors": set(),
         "cryptography_suite._internal": set(),
         "cryptography_suite.legacy": set(),
         "cryptography_suite.lifecycle": {"providers"},
-        "cryptography_suite.policy": set(),
+        "cryptography_suite.policy": {"_internal"},
         "cryptography_suite.protector": {
+            "_internal",
             "audit",
             "context",
             "envelope",
+            "errors",
             "policy",
             "providers",
             "streaming",
         },
-        "cryptography_suite.providers": set(),
+        "cryptography_suite.providers": {"_internal", "errors"},
         "cryptography_suite.streaming": {"_internal", "errors"},
     }
     violations: list[str] = []
     for path in sorted(SOURCE.rglob("*.py")):
         relative = path.relative_to(SOURCE)
         parts = relative.with_suffix("").parts
+        # The package facade is the root; every other top-level module and
+        # every subpackage is its own layer with its own allowed edges.
         owner = "cryptography_suite"
-        if len(parts) > 1:
+        if parts != ("__init__",):
             owner = f"cryptography_suite.{parts[0]}"
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):

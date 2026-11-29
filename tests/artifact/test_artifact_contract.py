@@ -12,12 +12,18 @@ from conftest import REPO_ROOT, BuiltArtifacts
 RUNTIME_FILES = {
     "cryptography_suite/__init__.py",
     "cryptography_suite/_internal/__init__.py",
+    "cryptography_suite/_internal/cbor.py",
     "cryptography_suite/_internal/filesystem.py",
+    "cryptography_suite/_internal/limits.py",
+    "cryptography_suite/_internal/secrets.py",
+    "cryptography_suite/_internal/validation.py",
     "cryptography_suite/audit/__init__.py",
     "cryptography_suite/audit/events.py",
     "cryptography_suite/context.py",
     "cryptography_suite/envelope/__init__.py",
+    "cryptography_suite/envelope/codec.py",
     "cryptography_suite/envelope/models.py",
+    "cryptography_suite/envelope/suites.py",
     "cryptography_suite/errors.py",
     "cryptography_suite/legacy/__init__.py",
     "cryptography_suite/lifecycle/__init__.py",
@@ -27,6 +33,7 @@ RUNTIME_FILES = {
     "cryptography_suite/providers/__init__.py",
     "cryptography_suite/providers/base.py",
     "cryptography_suite/providers/models.py",
+    "cryptography_suite/providers/retry.py",
     "cryptography_suite/py.typed",
     "cryptography_suite/streaming/__init__.py",
     "cryptography_suite/streaming/atomic.py",
@@ -131,9 +138,11 @@ def test_wheel_metadata_has_no_entry_points(
         )
 
     assert metadata["Name"] == "cryptography-suite"
-    assert metadata["Version"] == "3.0.0"
+    assert metadata["Version"] == "4.0.0.dev0"
     assert metadata["Summary"] == (
-        "An incomplete v4 development skeleton with no operational cryptography."
+        "Policy-driven envelope encryption SDK for Python: key-committing AEAD, "
+        "provider-wrapped data keys, transactional streams (pre-release; not "
+        "independently audited)."
     )
     assert metadata["Requires-Python"] == ">=3.10"
     assert set(metadata.get_all("Provides-Extra", [])) == EXPECTED_EXTRAS
@@ -142,8 +151,8 @@ def test_wheel_metadata_has_no_entry_points(
     payload = metadata.get_payload()
     assert isinstance(payload, str)
     description = " ".join(payload.lower().split())
-    assert "incomplete v4 development skeleton" in description
-    assert "no operational encryption or decryption" in description
+    assert "pre-release" in description
+    assert "not independently audited" in description
     for obsolete_advertisement in (
         "cryptography_suite.cli",
         "cryptography_suite.experimental",

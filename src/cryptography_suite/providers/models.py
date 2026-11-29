@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -10,9 +9,8 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Final
 
-_MAX_PROVIDER_ID_LENGTH: Final = 253
-_MAX_PROVIDER_LABEL_LENGTH: Final = 63
-_PROVIDER_LABEL_RE: Final = re.compile(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+from .._internal.validation import validate_provider_id
+
 _MAX_KEY_IDENTIFIER_LENGTH: Final = 2048
 _MAX_WRAPPED_KEY_BYTES: Final = 64 * 1024
 _MAX_WRAPPED_METADATA_ENTRIES: Final = 32
@@ -29,17 +27,7 @@ def _validate_identifier(value: object, field_name: str) -> None:
 
 
 def _validate_provider_id(provider_id: str) -> None:
-    if not isinstance(provider_id, str):
-        raise TypeError("provider_id must be a string")
-    if not 1 <= len(provider_id) <= _MAX_PROVIDER_ID_LENGTH:
-        raise ValueError("provider_id exceeds the bounded reverse-DNS length")
-    labels = provider_id.split(".")
-    if len(labels) < 2 or any(
-        not 1 <= len(label) <= _MAX_PROVIDER_LABEL_LENGTH
-        or _PROVIDER_LABEL_RE.fullmatch(label) is None
-        for label in labels
-    ):
-        raise ValueError("provider_id must use bounded lowercase reverse-DNS syntax")
+    validate_provider_id(provider_id)
 
 
 def _normalize_utc_datetime(value: datetime, field_name: str) -> datetime:

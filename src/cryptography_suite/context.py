@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TypeAlias
 
+from ._internal import cbor
+
 ContextValue: TypeAlias = str | bytes
 
 _MAX_CONTEXT_INPUT_ENTRIES = 128
@@ -116,6 +118,11 @@ class EncryptionContext(Mapping[str, ContextValue]):
 
     def __repr__(self) -> str:
         return f"EncryptionContext(<{len(self._values)} entries redacted>)"
+
+
+def canonical_context_bytes(context: EncryptionContext) -> bytes:
+    """Deterministic CBOR map of the normalized context (never stored)."""
+    return cbor.encode(dict(context.items()))
 
 
 __all__ = ["ContextValue", "EncryptionContext"]

@@ -169,9 +169,9 @@ def test_unknown_error_code_remains_representable() -> None:
     assert code.value == "FUTURE_OPERATIONAL_CODE"
 
 
-def test_policy_is_a_non_operational_frozen_identifier() -> None:
-    policy = Policy("application-assigned-id")
+def test_policy_is_frozen_and_identified_by_content() -> None:
+    policy = Policy.enterprise(approved_providers=["example.provider"])
     with pytest.raises(FrozenInstanceError):
         policy.profile = "changed"  # type: ignore[misc]
-    with pytest.raises(NotImplementedError):
-        Policy.enterprise(approved_providers=["example.provider"])
+    assert policy.policy_id.startswith("cs-policy-v1:")
+    assert policy == Policy.enterprise(approved_providers=["example.provider"])

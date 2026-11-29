@@ -1,26 +1,211 @@
-"""Declaration-only v4 orchestration facade."""
+"""v4 orchestration: seal, open, inspect, rewrap, and transactional streams.
+
+``Protector`` is the only stable entry point for protecting data. Callers
+never choose algorithms, nonces, data keys, or KDF parameters; they supply an
+explicit provider, an immutable policy, a primary key reference, and the
+application context. Every failure is a typed, redacted
+``CryptographySuiteError``, and no plaintext is released before the data it
+came from has been authenticated.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import BinaryIO, NoReturn
+import base64
+import hashlib
+import secrets
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from typing import BinaryIO, Final, TypeVar, cast
 
-from .audit import AuditSink
-from .context import EncryptionContext
-from .envelope import Envelope, EnvelopeMetadata
+from ._internal import cbor
+from ._internal import limits as hard
+from ._internal.secrets import SecretBytes
+from ._internal.validation import validate_provider_id
+from .audit import AuditEvent, AuditSink
+from .context import EncryptionContext, canonical_context_bytes
+from .envelope import AuthenticationStatus, Envelope, EnvelopeMetadata, codec
+from .envelope.suites import (
+    DEK_LENGTH,
+    MESSAGE_ID_LENGTH,
+    SUITE_1_ID,
+    SUITE_1_NAME,
+    TAG_LENGTH,
+    RecordAuthenticationError,
+    SuiteKeys,
+)
+from .errors import (
+    AuthenticationError,
+    ContextMismatchError,
+    CryptographySuiteError,
+    EnvelopeError,
+    ErrorCode,
+    OperationalError,
+    PolicyError,
+    ProviderError,
+)
 from .policy import Policy
-from .providers import KeyProvider, KeyRef
+from .providers import (
+    KeyCapability,
+    KeyDescription,
+    KeyProvider,
+    KeyRef,
+    ProviderKeyState,
+    ProviderRequest,
+    SecretBuffer,
+    WrappedKey,
+)
+from .providers.retry import call_with_retry
 from .streaming import TransactionalSink
 
+T = TypeVar("T")
 
-def _operation_not_implemented() -> NoReturn:
-    raise NotImplementedError(
-        "v4 cryptographic operations are not implemented in Phase 3"
+_AUDIT_SCHEMA: Final = "cs-audit/1"
+_COMPONENT_ID: Final = "protector"
+_CONTEXT_COMMITMENT_PREFIX: Final = "cs4-ctx:"
+
+
+@dataclass
+class _Operation:
+    name: str
+    operation_id: str
+    request: ProviderRequest
+    cancel: Callable[[], bool] | None
+    key: KeyRef | None = None
+    message_id: bytes | None = None
+
+
+class _SealState:
+    """Per-envelope sealing state; wipes derived keys when closed."""
+
+    __slots__ = ("_index", "header", "header_digest", "key", "keys", "prefix")
+
+    def __init__(
+        self,
+        *,
+        keys: SuiteKeys,
+        header: codec.ProtectedHeader,
+        header_digest: bytes,
+        prefix: bytes,
+        key: KeyRef,
+    ) -> None:
+        self.keys = keys
+        self.header = header
+        self.header_digest = header_digest
+        self.prefix = prefix
+        self.key = key
+        self._index = 0
+
+    @property
+    def records(self) -> int:
+        return self._index
+
+    def record(self, chunk: bytes | memoryview, final: bool) -> bytes:
+        if self._index >= hard.MAX_CHUNK_COUNT:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        ciphertext = self.keys.seal_record(
+            self.header_digest, self._index, final, chunk
+        )
+        self._index += 1
+        return codec.encode_record(final, ciphertext)
+
+    def __enter__(self) -> _SealState:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.keys.close()
+
+
+def _plaintext_view(value: object) -> memoryview:
+    if isinstance(value, str):
+        raise TypeError("plaintext must be bytes; no implicit text encoding")
+    if not isinstance(value, bytes | bytearray | memoryview):
+        raise TypeError("plaintext must be bytes")
+    return memoryview(value).cast("B")
+
+
+def _envelope_bytes(value: object) -> bytes:
+    if isinstance(value, Envelope):
+        return value.data
+    if isinstance(value, bytes):
+        return value
+    if isinstance(value, bytearray | memoryview):
+        return bytes(value)
+    raise TypeError("envelope must be an Envelope or bytes")
+
+
+def _sha256_identifier(*parts: bytes) -> str:
+    digest = hashlib.sha256(b"\x00".join(parts)).hexdigest()
+    return f"sha256:{digest}"
+
+
+def _key_identifier_hash(key: KeyRef) -> str:
+    return _sha256_identifier(
+        key.provider_id.encode("utf-8"),
+        key.key_id.encode("utf-8"),
+        (key.version or "").encode("utf-8"),
     )
 
 
+def _validate_sink(destination: object) -> TransactionalSink:
+    if not isinstance(destination, TransactionalSink):
+        raise TypeError("destination must implement TransactionalSink")
+    size = destination.max_write_size
+    if type(size) is not int or size < 1:
+        raise TypeError("destination.max_write_size must be a positive integer")
+    return destination
+
+
+def _validate_source(source: object) -> BinaryIO:
+    if not callable(getattr(source, "read", None)):
+        raise TypeError("source must be a readable binary stream")
+    return cast(BinaryIO, source)
+
+
+def _validate_cancel(cancel: object) -> Callable[[], bool] | None:
+    if cancel is None:
+        return None
+    if not callable(cancel):
+        raise TypeError("cancel must be callable or None")
+    return cast(Callable[[], bool], cancel)
+
+
+def _replace_recipient(
+    recipients: tuple[codec.Recipient, ...],
+    used: codec.Recipient,
+    replacement: codec.Recipient,
+) -> tuple[codec.Recipient, ...]:
+    """Swap the unwrapped recipient for its replacement, keeping the rest."""
+    result: list[codec.Recipient] = []
+    seen: set[tuple[str, str, str]] = set()
+    for recipient in recipients:
+        candidate = replacement if recipient is used else recipient
+        identity = (candidate.provider_id, candidate.key_id, candidate.key_version)
+        if identity not in seen:
+            seen.add(identity)
+            result.append(candidate)
+    return tuple(result)
+
+
+def _write_all(destination: TransactionalSink, data: bytes) -> None:
+    limit = destination.max_write_size
+    for offset in range(0, len(data), limit):
+        destination.write(data[offset : offset + limit])
+
+
+def _abort_quietly(destination: TransactionalSink) -> None:
+    # The original failure is the one the caller needs; abort is idempotent,
+    # so a caller can call it again to observe a cleanup failure.
+    try:
+        destination.abort()
+    except Exception:  # noqa: S110 - intentionally preserve the first error
+        pass
+
+
 class Protector:
-    """The stable v4 orchestration object, intentionally non-operational."""
+    """Seal and open envelopes with an explicit provider and policy."""
 
     def __init__(
         self,
@@ -30,10 +215,35 @@ class Protector:
         primary_key: KeyRef,
         audit_sink: AuditSink | None = None,
     ) -> None:
+        if not isinstance(policy, Policy):
+            raise TypeError("policy must be a Policy")
+        if not isinstance(primary_key, KeyRef):
+            raise TypeError("primary_key must be a KeyRef")
+        if not isinstance(provider, KeyProvider):
+            raise TypeError("provider must implement KeyProvider")
+        if audit_sink is not None and not isinstance(audit_sink, AuditSink):
+            raise TypeError("audit_sink must implement AuditSink")
+        provider_id = validate_provider_id(provider.provider_id)
+        if primary_key.provider_id != provider_id:
+            raise ValueError("primary_key must belong to the configured provider")
+        if not policy.permits_provider(provider_id):
+            raise PolicyError(ErrorCode.POLICY_DENIED)
+        if policy.audit_required and audit_sink is None:
+            raise PolicyError(ErrorCode.POLICY_INVALID)
         self._provider = provider
+        self._provider_id = provider_id
         self._policy = policy
         self._primary_key = primary_key
         self._audit_sink = audit_sink
+
+    def __repr__(self) -> str:
+        return (
+            f"Protector(provider_id={self._provider_id!r}, "
+            f"policy_id={self._policy.policy_id!r})"
+        )
+
+    # ------------------------------------------------------------------
+    # Public operations
 
     def seal(
         self,
@@ -41,8 +251,29 @@ class Protector:
         *,
         context: EncryptionContext,
     ) -> Envelope:
-        del plaintext, context
-        _operation_not_implemented()
+        data = _plaintext_view(plaintext)
+        if len(data) > self._policy.max_plaintext_bytes:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+
+        def body(operation: _Operation) -> Envelope:
+            encoded_context = self._context_bytes(context)
+            state = self._begin_seal(
+                operation,
+                encoded_context,
+                profile=codec.PROFILE_ONE_SHOT,
+                plaintext_length=len(data),
+            )
+            with state:
+                parts = [state.prefix]
+                chunk_size = state.header.chunk_size
+                if not data:
+                    parts.append(state.record(b"", True))
+                for offset in range(0, len(data), chunk_size):
+                    end = offset + chunk_size
+                    parts.append(state.record(data[offset:end], end >= len(data)))
+            return Envelope(b"".join(parts))
+
+        return self._run("seal", body)
 
     def open(
         self,
@@ -50,12 +281,43 @@ class Protector:
         *,
         context: EncryptionContext,
     ) -> bytes:
-        del envelope, context
-        _operation_not_implemented()
+        data = _envelope_bytes(envelope)
+
+        def body(operation: _Operation) -> bytes:
+            encoded_context = self._context_bytes(context)
+            source = codec.ByteSource(data)
+            limit = self._policy.max_plaintext_bytes
+            prefix = codec.read_prefix(source, self._limits(limit))
+            operation.message_id = prefix.header.message_id
+            keys = self._unwrap(prefix, operation)
+            with keys:
+                self._verify_bindings(keys, prefix, encoded_context)
+                return b"".join(
+                    self._decrypt_records(source, prefix, keys, limit, None)
+                )
+
+        return self._run("open", body)
 
     def inspect(self, envelope: Envelope | bytes) -> EnvelopeMetadata:
-        del envelope
-        _operation_not_implemented()
+        data = _envelope_bytes(envelope)
+
+        def body(operation: _Operation) -> EnvelopeMetadata:
+            source = codec.ByteSource(data)
+            prefix = codec.read_prefix(
+                source, self._limits(self._policy.max_stream_bytes)
+            )
+            operation.message_id = prefix.header.message_id
+            chunks, plaintext_size = self._walk_records(source, prefix)
+            return self._metadata(
+                prefix.header,
+                prefix.recipients,
+                plaintext_size=plaintext_size,
+                ciphertext_size=len(data),
+                chunk_count=chunks,
+                status=AuthenticationStatus.NOT_VERIFIED,
+            )
+
+        return self._run("inspect", body)
 
     def rewrap(
         self,
@@ -63,8 +325,41 @@ class Protector:
         *,
         destination_key: KeyRef,
     ) -> Envelope:
-        del envelope, destination_key
-        _operation_not_implemented()
+        data = _envelope_bytes(envelope)
+        if not isinstance(destination_key, KeyRef):
+            raise TypeError("destination_key must be a KeyRef")
+        if destination_key.provider_id != self._provider_id:
+            raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+
+        def body(operation: _Operation) -> Envelope:
+            source = codec.ByteSource(data)
+            prefix = codec.read_prefix(
+                source, self._limits(self._policy.max_stream_bytes)
+            )
+            operation.message_id = prefix.header.message_id
+            self._walk_records(source, prefix)
+            target = self._resolve_wrap_key(destination_key, operation)
+            dek, keys, used = self._unwrap_with_dek(prefix, operation)
+            operation.key = target
+            with dek, keys:
+                self._verify_recipients(keys, prefix)
+                if used.key_id == target.key_id and used.key_version == target.version:
+                    # Same immutable version: rewrap is idempotent.
+                    return Envelope(data)
+                replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
+                recipients = _replace_recipient(prefix.recipients, used, replacement)
+                if len(recipients) > self._policy.max_recipients:
+                    raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+                mac = keys.recipients_mac(
+                    prefix.header_digest, codec.encode_recipient_list(recipients)
+                )
+            section = codec.encode_recipients_section(recipients, mac)
+            return Envelope(
+                codec.assemble_prefix(prefix.protected_bytes, section)
+                + data[prefix.prefix_length :]
+            )
+
+        return self._run("rewrap", body)
 
     def seal_stream(
         self,
@@ -74,8 +369,60 @@ class Protector:
         context: EncryptionContext,
         cancel: Callable[[], bool] | None = None,
     ) -> EnvelopeMetadata:
-        del source, destination, context, cancel
-        _operation_not_implemented()
+        reader_stream = _validate_source(source)
+        sink = _validate_sink(destination)
+        check_cancel = _validate_cancel(cancel)
+
+        def body(operation: _Operation) -> EnvelopeMetadata:
+            try:
+                encoded_context = self._context_bytes(context)
+                self._check_cancel(check_cancel)
+                state = self._begin_seal(
+                    operation,
+                    encoded_context,
+                    profile=codec.PROFILE_STREAMING,
+                    plaintext_length=None,
+                )
+                with state:
+                    reader = codec.StreamSource(reader_stream)
+                    chunk_size = state.header.chunk_size
+                    _write_all(sink, state.prefix)
+                    written = len(state.prefix)
+                    total = 0
+                    current = reader.read_up_to(chunk_size)
+                    while True:
+                        self._check_cancel(check_cancel)
+                        following = (
+                            reader.read_up_to(chunk_size)
+                            if len(current) == chunk_size
+                            else b""
+                        )
+                        final = not following
+                        total += len(current)
+                        if total > self._policy.max_stream_bytes:
+                            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+                        record = state.record(current, final)
+                        _write_all(sink, record)
+                        written += len(record)
+                        if final:
+                            break
+                        current = following
+                    self._check_cancel(check_cancel)
+                    sink.commit()
+                    return self._metadata(
+                        state.header,
+                        (),
+                        plaintext_size=total,
+                        ciphertext_size=written,
+                        chunk_count=state.records,
+                        status=AuthenticationStatus.NOT_VERIFIED,
+                        keys=(state.key,),
+                    )
+            except BaseException:
+                _abort_quietly(sink)
+                raise
+
+        return self._run("seal_stream", body, check_cancel)
 
     def open_stream(
         self,
@@ -85,8 +432,472 @@ class Protector:
         context: EncryptionContext,
         cancel: Callable[[], bool] | None = None,
     ) -> EnvelopeMetadata:
-        del source, destination, context, cancel
-        _operation_not_implemented()
+        reader_stream = _validate_source(source)
+        sink = _validate_sink(destination)
+        check_cancel = _validate_cancel(cancel)
+
+        def body(operation: _Operation) -> EnvelopeMetadata:
+            try:
+                encoded_context = self._context_bytes(context)
+                reader = codec.StreamSource(reader_stream)
+                limit = self._policy.max_stream_bytes
+                prefix = codec.read_prefix(reader, self._limits(limit))
+                operation.message_id = prefix.header.message_id
+                self._check_cancel(check_cancel)
+                keys = self._unwrap(prefix, operation)
+                total = 0
+                chunks = 0
+                with keys:
+                    self._verify_bindings(keys, prefix, encoded_context)
+                    for chunk in self._decrypt_records(
+                        reader, prefix, keys, limit, check_cancel
+                    ):
+                        _write_all(sink, chunk)
+                        total += len(chunk)
+                        chunks += 1
+                self._check_cancel(check_cancel)
+                sink.commit()
+                return self._metadata(
+                    prefix.header,
+                    prefix.recipients,
+                    plaintext_size=total,
+                    ciphertext_size=reader.offset,
+                    chunk_count=chunks,
+                    status=AuthenticationStatus.VERIFIED,
+                )
+            except BaseException:
+                _abort_quietly(sink)
+                raise
+
+        return self._run("open_stream", body, check_cancel)
+
+    # ------------------------------------------------------------------
+    # Operation framing and audit
+
+    def _run(
+        self,
+        name: str,
+        body: Callable[[_Operation], T],
+        cancel: Callable[[], bool] | None = None,
+    ) -> T:
+        # Audit tokens must start with a letter; a type prefix also makes the
+        # identifiers self-describing in logs.
+        operation_id = "op_" + secrets.token_hex(16)
+        deadline = datetime.now(timezone.utc) + timedelta(
+            milliseconds=self._policy.provider_timeout_ms
+        )
+        operation = _Operation(
+            name=name,
+            operation_id=operation_id,
+            request=ProviderRequest(
+                deadline=deadline,
+                cancel=cancel,
+                operation_id=operation_id,
+                idempotency_key="idem_" + secrets.token_hex(16),
+            ),
+            cancel=cancel,
+        )
+        self._emit(operation, "started")
+        try:
+            result = body(operation)
+        except CryptographySuiteError as error:
+            self._emit(operation, "failed", error=error, required=False)
+            raise
+        except Exception:
+            self._emit(
+                operation,
+                "failed",
+                error=OperationalError(ErrorCode.INTERNAL_ERROR),
+                required=False,
+            )
+            raise
+        self._emit(operation, "succeeded")
+        return result
+
+    def _emit(
+        self,
+        operation: _Operation,
+        outcome: str,
+        *,
+        error: CryptographySuiteError | None = None,
+        required: bool = True,
+    ) -> None:
+        sink = self._audit_sink
+        if sink is None:
+            return
+        try:
+            event = AuditEvent(
+                schema_version=_AUDIT_SCHEMA,
+                event_id="evt_" + secrets.token_hex(16),
+                occurred_at=datetime.now(timezone.utc),
+                operation_id=operation.operation_id,
+                event_type=f"{operation.name}.{outcome}",
+                outcome=outcome,
+                policy_id=self._policy.policy_id,
+                error_code=None if error is None else error.code,
+                component_id=_COMPONENT_ID,
+                provider_id=self._provider_id,
+                key_identifier_hash=(
+                    None
+                    if operation.key is None
+                    else _key_identifier_hash(operation.key)
+                ),
+                envelope_identifier_hash=(
+                    None
+                    if operation.message_id is None
+                    else _sha256_identifier(operation.message_id)
+                ),
+            )
+            sink.emit(event)
+        except Exception:
+            if required and self._policy.audit_required:
+                raise OperationalError(ErrorCode.IO_FAILED) from None
+
+    @staticmethod
+    def _check_cancel(cancel: Callable[[], bool] | None) -> None:
+        if cancel is not None and cancel():
+            raise OperationalError(ErrorCode.CANCELLED)
+
+    # ------------------------------------------------------------------
+    # Policy and context
+
+    def _limits(self, max_plaintext: int) -> codec.ParseLimits:
+        policy = self._policy
+        return codec.ParseLimits(
+            max_header_bytes=policy.max_header_bytes,
+            max_recipients=policy.max_recipients,
+            max_recipient_entry_bytes=policy.max_recipient_entry_bytes,
+            max_chunk_size=policy.max_chunk_size,
+            max_plaintext_bytes=min(max_plaintext, hard.MAX_ONE_SHOT_PLAINTEXT),
+        )
+
+    def _context_bytes(self, context: EncryptionContext) -> bytes:
+        if not isinstance(context, EncryptionContext):
+            raise TypeError("context must be an EncryptionContext")
+        if not self._policy.required_context_keys.issubset(context.keys()):
+            raise PolicyError(ErrorCode.POLICY_DENIED)
+        encoded = canonical_context_bytes(context)
+        if len(encoded) > self._policy.max_context_bytes:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        return encoded
+
+    # ------------------------------------------------------------------
+    # Provider interaction
+
+    def _call(
+        self,
+        operation: _Operation,
+        call: Callable[[], T],
+    ) -> T:
+        return call_with_retry(
+            call,
+            attempts=self._policy.provider_max_attempts,
+            deadline=operation.request.deadline,
+            cancel=operation.cancel,
+        )
+
+    def _resolve_wrap_key(self, key: KeyRef, operation: _Operation) -> KeyRef:
+        description = self._call(
+            operation,
+            lambda: self._provider.describe_key(key, request=operation.request),
+        )
+        if not isinstance(description, KeyDescription):
+            raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
+        resolved = description.key
+        if resolved.provider_id != self._provider_id or resolved.version is None:
+            raise ProviderError(ErrorCode.KEY_VERSION_STALE)
+        if key.version is not None and resolved.version != key.version:
+            raise ProviderError(ErrorCode.KEY_VERSION_STALE)
+        if description.state is not ProviderKeyState.ENABLED:
+            raise PolicyError(ErrorCode.KEY_STATE_DENIED)
+        if KeyCapability.WRAP not in description.capabilities:
+            raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+        return resolved
+
+    def _wrap(
+        self,
+        dek: SecretBytes,
+        key: KeyRef,
+        binding: bytes,
+        operation: _Operation,
+    ) -> codec.Recipient:
+        wrapped = self._call(
+            operation,
+            lambda: self._provider.wrap_data_key(
+                dek,
+                key=key,
+                binding=binding,
+                request=operation.request,
+            ),
+        )
+        if (
+            not isinstance(wrapped, WrappedKey)
+            or wrapped.provider_id != self._provider_id
+            or wrapped.key_id != key.key_id
+            or wrapped.version != key.version
+        ):
+            raise ProviderError(ErrorCode.KEY_VERSION_STALE)
+        recipient = codec.Recipient.from_wrapped_key(wrapped)
+        entry_size = len(cbor.encode(recipient.to_cbor_map()))
+        if entry_size > self._policy.max_recipient_entry_bytes:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        return recipient
+
+    def _unwrap(self, prefix: codec.EnvelopePrefix, operation: _Operation) -> SuiteKeys:
+        dek, keys, _ = self._unwrap_with_dek(prefix, operation)
+        dek.close()
+        return keys
+
+    def _unwrap_with_dek(
+        self,
+        prefix: codec.EnvelopePrefix,
+        operation: _Operation,
+    ) -> tuple[SecretBytes, SuiteKeys, codec.Recipient]:
+        candidates = [
+            recipient
+            for recipient in prefix.recipients
+            if recipient.provider_id == self._provider_id
+        ]
+        if not candidates:
+            raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+        failure: CryptographySuiteError = ProviderError(ErrorCode.KEY_NOT_FOUND)
+        for recipient in candidates:
+            try:
+                wrapped = recipient.to_wrapped_key()
+            except (TypeError, ValueError):
+                raise EnvelopeError(ErrorCode.FORMAT_INVALID) from None
+            operation.key = KeyRef(
+                recipient.provider_id, recipient.key_id, recipient.key_version
+            )
+            try:
+                secret = self._call(
+                    operation,
+                    partial(
+                        self._provider.unwrap_data_key,
+                        wrapped,
+                        binding=prefix.protected_bytes,
+                        request=operation.request,
+                    ),
+                )
+            except (AuthenticationError, ProviderError) as error:
+                failure = error
+                continue
+            dek = self._adopt_secret(secret)
+            view = dek.readonly_view()
+            try:
+                keys = SuiteKeys(view, prefix.header.message_id)
+            finally:
+                view.release()
+            try:
+                keys.verify_key_commitment(prefix.header.key_commitment)
+            except RecordAuthenticationError:
+                keys.close()
+                dek.close()
+                failure = AuthenticationError()
+                continue
+            return dek, keys, recipient
+        raise failure
+
+    @staticmethod
+    def _adopt_secret(secret: object) -> SecretBytes:
+        if not isinstance(secret, SecretBuffer):
+            raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
+        try:
+            view = secret.readonly_view()
+            try:
+                if len(view) != DEK_LENGTH:
+                    raise AuthenticationError()
+                return SecretBytes(view)
+            finally:
+                view.release()
+        finally:
+            secret.close()
+
+    # ------------------------------------------------------------------
+    # Envelope construction and verification
+
+    def _begin_seal(
+        self,
+        operation: _Operation,
+        encoded_context: bytes,
+        *,
+        profile: int,
+        plaintext_length: int | None,
+    ) -> _SealState:
+        key = self._resolve_wrap_key(self._primary_key, operation)
+        operation.key = key
+        message_id = secrets.token_bytes(MESSAGE_ID_LENGTH)
+        operation.message_id = message_id
+        with SecretBytes.adopt(bytearray(secrets.token_bytes(DEK_LENGTH))) as dek:
+            view = dek.readonly_view()
+            try:
+                keys = SuiteKeys(view, message_id)
+            finally:
+                view.release()
+            try:
+                header = codec.ProtectedHeader(
+                    profile=profile,
+                    suite_id=SUITE_1_ID,
+                    message_id=message_id,
+                    chunk_size=self._policy.chunk_size,
+                    key_commitment=keys.key_commitment,
+                    context_commitment=keys.context_commitment(encoded_context),
+                    policy_id=self._policy.policy_id,
+                    created_at=(
+                        int(time.time()) if self._policy.record_creation_time else None
+                    ),
+                    plaintext_length=plaintext_length,
+                )
+                header_bytes = codec.encode_header(header)
+                if len(header_bytes) > self._policy.max_header_bytes:
+                    raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+                protected = codec.protected_bytes(profile, header_bytes)
+                digest = codec.header_digest(protected)
+                recipient = self._wrap(dek, key, protected, operation)
+                recipients = (recipient,)
+                mac = keys.recipients_mac(
+                    digest, codec.encode_recipient_list(recipients)
+                )
+                section = codec.encode_recipients_section(recipients, mac)
+                prefix = codec.assemble_prefix(protected, section)
+            except BaseException:
+                keys.close()
+                raise
+        return _SealState(
+            keys=keys,
+            header=header,
+            header_digest=digest,
+            prefix=prefix,
+            key=key,
+        )
+
+    @staticmethod
+    def _verify_recipients(keys: SuiteKeys, prefix: codec.EnvelopePrefix) -> None:
+        try:
+            keys.verify_recipients_mac(
+                prefix.header_digest,
+                codec.encode_recipient_list(prefix.recipients),
+                prefix.recipients_mac,
+            )
+        except RecordAuthenticationError:
+            raise AuthenticationError() from None
+
+    def _verify_bindings(
+        self,
+        keys: SuiteKeys,
+        prefix: codec.EnvelopePrefix,
+        encoded_context: bytes,
+    ) -> None:
+        self._verify_recipients(keys, prefix)
+        if not keys.context_matches(encoded_context, prefix.header.context_commitment):
+            raise ContextMismatchError()
+
+    @staticmethod
+    def _decrypt_records(
+        source: codec.ByteSource | codec.StreamSource,
+        prefix: codec.EnvelopePrefix,
+        keys: SuiteKeys,
+        limit: int,
+        cancel: Callable[[], bool] | None,
+    ) -> Iterator[bytes]:
+        header = prefix.header
+        index = 0
+        total = 0
+        while True:
+            if cancel is not None and cancel():
+                raise OperationalError(ErrorCode.CANCELLED)
+            if index >= hard.MAX_CHUNK_COUNT:
+                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+            final, length = codec.read_record_header(source, header.chunk_size)
+            plaintext_length = length - TAG_LENGTH
+            if final and plaintext_length == 0 and index > 0:
+                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+            total += plaintext_length
+            if total > limit:
+                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+            if header.plaintext_length is not None and total > header.plaintext_length:
+                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+            ciphertext = source.read_exact(length)
+            try:
+                plaintext = keys.open_record(
+                    prefix.header_digest, index, final, ciphertext
+                )
+            except RecordAuthenticationError:
+                raise AuthenticationError() from None
+            yield plaintext
+            if final:
+                break
+            index += 1
+        if header.plaintext_length is not None and total != header.plaintext_length:
+            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        if not source.at_end():
+            raise EnvelopeError(ErrorCode.TRAILING_DATA)
+
+    @staticmethod
+    def _walk_records(
+        source: codec.ByteSource,
+        prefix: codec.EnvelopePrefix,
+    ) -> tuple[int, int]:
+        header = prefix.header
+        chunks = 0
+        total = 0
+        while True:
+            if chunks >= hard.MAX_CHUNK_COUNT:
+                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+            final, length = codec.read_record_header(source, header.chunk_size)
+            plaintext_length = length - TAG_LENGTH
+            if final and plaintext_length == 0 and chunks > 0:
+                raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+            source.skip(length)
+            chunks += 1
+            total += plaintext_length
+            if final:
+                break
+        if header.plaintext_length is not None and total != header.plaintext_length:
+            raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+        if not source.at_end():
+            raise EnvelopeError(ErrorCode.TRAILING_DATA)
+        return chunks, total
+
+    @staticmethod
+    def _metadata(
+        header: codec.ProtectedHeader,
+        recipients: tuple[codec.Recipient, ...],
+        *,
+        plaintext_size: int | None,
+        ciphertext_size: int,
+        chunk_count: int,
+        status: AuthenticationStatus,
+        keys: tuple[KeyRef, ...] | None = None,
+    ) -> EnvelopeMetadata:
+        if keys is None:
+            keys = tuple(
+                KeyRef(item.provider_id, item.key_id, item.key_version)
+                for item in recipients
+            )
+        commitment = base64.urlsafe_b64encode(header.context_commitment)
+        return EnvelopeMetadata(
+            format_name=codec.FORMAT_NAME,
+            profile=codec.PROFILE_NAMES[header.profile],
+            major_version=codec.MAJOR_VERSION,
+            minor_version=header.minor_version,
+            algorithm_suite=SUITE_1_NAME,
+            recipients=keys,
+            plaintext_size=plaintext_size,
+            ciphertext_size=ciphertext_size,
+            chunk_count=chunk_count,
+            context_commitment_id=(
+                _CONTEXT_COMMITMENT_PREFIX + commitment.rstrip(b"=").decode("ascii")
+            ),
+            created_at=(
+                None
+                if header.created_at is None
+                else datetime.fromtimestamp(header.created_at, tz=timezone.utc)
+            ),
+            critical_features=tuple(str(label) for label in header.critical),
+            policy_id=header.policy_id,
+            authentication_status=status,
+        )
 
 
 __all__ = ["Protector"]
