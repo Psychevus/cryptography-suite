@@ -29,6 +29,30 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
 - A failure-atomic filesystem sink and the public `streaming.file_sink`
   factory, which applies the policy's overwrite authority and resource bounds
   and refuses to write over the open input.
+- Keyrings (RFC-0011): `Protector` takes several providers and seals one
+  recipient per key, primary first, then `additional_keys` such as a second
+  region or an offline escrow key. Open falls back across recipients,
+  including when a primary version is disabled; rotation never drops an
+  unrelated recipient.
+- HPKE public-key recipients (RFC-0012):
+  `providers.hpke.HpkeRecipientProvider` wraps data keys with RFC 9180 HPKE
+  (X25519 or P-384), so sealers that hold only public keys cannot decrypt.
+- Authenticated range reads (RFC-0013): `Protector.open_range` reads and
+  authenticates only the records that cover a byte range; ranges past the end
+  authenticate the final record.
+- `protector.inspect_envelope` (no provider needed, streams in bounded
+  memory) and `Protector.rewrap_stream` (rewraps archives of any size).
+- Tamper-evident audit (RFC-0014): `audit.chain.AuditChain` writes
+  Ed25519-signed, hash-chained records and `verify_audit_chain` reports any
+  edit, insertion, deletion, reordering, or truncation against a checkpoint.
+- The `cryptosuite` command (RFC-0009, RFC-0015) with the exact stable
+  command tree, `cryptosuite-status/1` JSON, stable exit codes, secret
+  channels, cooperative cancellation, and atomic output.
+- `cryptography-suite-aws-kms` and `cryptography-suite-gcp-kms` provider
+  distributions (RFC-0016) and the executable provider conformance kit
+  `providers.conformance.verify_provider`.
+- `streaming.filesystem_capabilities` reports the platform's atomic-output
+  guarantees; `providers.SecretBytes` is public for provider authors.
 
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
@@ -60,7 +84,13 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   `setup.cfg`, `tox.ini`, `mkdocs.yml`, `.coveragerc`, and maintenance scripts
   that only applied to v3 modules.
 
+### Fixed
+- A no-overwrite commit that raced a concurrent writer between its link and
+  unlink reported `IO_FAILED` instead of `OUTPUT_EXISTS`.
+
 ### Security
+- Record framing rules are enforced by one shared generator for open,
+  inspect, rewrap, and streams, replacing three copies.
 - Typed errors redact detail values and bound detail field names; context,
   envelope, and wrapped-key reprs never render secret-bearing bytes.
 - The filesystem sink rejects non-regular destinations and every Win32

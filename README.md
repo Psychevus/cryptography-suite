@@ -5,30 +5,36 @@
 [![Build Status](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
 
 **Policy-driven envelope encryption for Python.** One small API seals
-application data under a fresh data key, wraps that key with the key provider
-you choose (a KMS, an HSM, Vault), binds the result to your application
-context, and opens it again only when every byte and every binding verifies.
+application data under a fresh data key, wraps that key for every recipient
+you configure (a cloud KMS, an offline recovery key, an HSM), binds the result
+to your application context, and opens it again only when every byte and
+every binding verifies. Large objects stream in bounded memory, can be read
+back by byte range, and can be moved to new keys without re-encrypting.
 
 > **Status: 4.0.0.dev0 pre-release.** The v4 core is implemented and tested,
 > but it is not independently audited, the envelope format is proposed and not
-> yet frozen, and no provider package has been released. Do not use it to
-> protect production data yet. Version 3.0.0 on PyPI is the retired v3
-> educational toolkit and is unrelated to this API.
+> yet frozen, and no package has been released. Do not use it to protect
+> production data yet. Version 3.0.0 on PyPI is the retired v3 educational
+> toolkit and is unrelated to this API.
 
 ## What it does
 
 | Capability | How |
 | --- | --- |
-| Authenticated encryption | AES-256-GCM with a fresh 256-bit data key and message id per envelope; callers never handle nonces, keys, or algorithms |
-| Key commitment | An HKDF-SHA-512 commitment binds every recipient to one data key, so no envelope can decrypt differently for different recipients ("invisible salamanders") |
-| Context binding | Application context (`tenant`, `purpose`, ...) is authenticated through a data-key-keyed commitment; it is never stored, and holders of the envelope cannot guess it offline |
-| Provider wrapping | Data keys are wrapped by an explicitly constructed `KeyProvider`, bound to the envelope's protected header; providers never see plaintext or context |
-| Streaming | STREAM-style records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is written only to a transactional sink that commits after the last record verifies |
-| Rewrap / rotation | Move an envelope to a new key version without touching or re-encrypting its ciphertext |
+| Authenticated encryption | AES-256-GCM under a fresh 256-bit data key and message id per envelope; callers never handle nonces, keys, or algorithms |
+| Key commitment | An HKDF-SHA-512 commitment binds every recipient to one data key, so an envelope cannot decrypt differently for different recipients ("invisible salamanders") |
+| Context binding | Application context (`tenant`, `purpose`, ...) is authenticated through a data-key-keyed commitment; it is never stored, and envelope holders cannot guess it offline |
+| Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
+| Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
+| Cloud key services | Separate `cryptography-suite-aws-kms` and `cryptography-suite-gcp-kms` distributions; you construct the SDK client, they never read credentials |
+| Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
+| Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
+| Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
+| Tamper-evident audit | Optional `cs-audit/1` events, which can be written as an Ed25519-signed hash chain that auditors verify with only the public key |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
-| Verified | 100% line and branch coverage (combined Linux, macOS, Windows), published test vectors with an independent reader, Hypothesis property and mutation tests |
+| Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
+| Verified | 100% line and branch coverage (combined Linux, macOS, Windows), published test vectors with an independent reader, Hypothesis properties, and an executable provider conformance kit |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
-| Audit | Optional allowlisted `cs-audit/1` events with hashed identifiers and no secrets |
 
 The byte-level format is specified in
 [docs/v4/spec/envelope-format.md](docs/v4/spec/envelope-format.md), with
@@ -38,33 +44,57 @@ specification.
 
 ## Quick start
 
-```python
-from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
+This runs as is, with no external service:
 
-provider = MyKmsProvider(...)          # any object implementing KeyProvider
-policy = Policy.enterprise(approved_providers=[provider.provider_id])
-protector = Protector(
-    provider=provider,
-    policy=policy,
-    primary_key=KeyRef(provider.provider_id, "orders-data-key"),
-    audit_sink=my_audit_sink,          # required by the enterprise policy
+```python
+from cryptography_suite import EncryptionContext, Policy, Protector
+from cryptography_suite.providers.hpke import (
+    HpkeRecipientProvider,
+    generate_private_key,
 )
 
+identity = generate_private_key()  # X25519; in practice, keep it offline
+provider = HpkeRecipientProvider()
+key = provider.add_identity("archive", identity)
+
+protector = Protector(provider=provider, policy=Policy(), primary_key=key)
 context = EncryptionContext({"tenant": "acme"}, purpose="invoice-archive")
+
 envelope = protector.seal(b"confidential bytes", context=context)
-
 assert protector.open(envelope, context=context) == b"confidential bytes"
-print(protector.inspect(envelope))     # redacted metadata, no provider call
-
-new_version = KeyRef(provider.provider_id, "orders-data-key", "2")
-rotated = protector.rewrap(envelope, destination_key=new_version)
+print(protector.inspect(envelope))  # redacted metadata, no key needed
 ```
 
-Streams use the same envelope family and write through a
-`TransactionalSink`. `file_sink` stages output under an owned temporary name
-and publishes it atomically only after the last record verifies; a failure
-leaves no file, an existing file is replaced only if both the policy and the
-caller allow it, and output can never be the open input:
+A service that only seals registers the public key instead
+(`provider.add_recipient("archive", identity.public_key())`) and can then
+seal but never open.
+
+## A production shape: KMS primary, offline escrow
+
+```python
+from cryptography_suite import KeyRef, Policy, Protector
+from cryptography_suite.providers.hpke import HpkeRecipientProvider
+from cryptography_suite_aws_kms import PROVIDER_ID as AWS, AwsKmsProvider
+
+kms = AwsKmsProvider(boto3_kms_client)              # you own the client
+escrow = HpkeRecipientProvider()
+escrow.add_recipient("break-glass", recovery_public_key)
+
+protector = Protector(
+    providers=[kms, escrow],
+    policy=Policy.enterprise(approved_providers=[AWS, escrow.provider_id]),
+    primary_key=KeyRef(AWS, "alias/payments"),
+    additional_keys=[KeyRef(escrow.provider_id, "break-glass")],
+    audit_sink=audit_chain,
+)
+```
+
+Every envelope is wrapped for both keys, bound to the same header. If the
+KMS key is disabled or a region is lost, the recovery identity opens
+everything; when the KMS key rotates, `rewrap` replaces only the KMS
+recipient and keeps the escrow one.
+
+## Streams, ranges, and rewrap at scale
 
 ```python
 from cryptography_suite.streaming import file_sink
@@ -72,41 +102,94 @@ from cryptography_suite.streaming import file_sink
 with open("/data/ledger.csv", "rb") as source:
     protector.seal_stream(
         source,
-        file_sink(
-            output_root="/data",
-            relative_destination="ledger.csv.cse",
-            policy=policy,
-            source=source,
-        ),
+        file_sink(output_root="/data", relative_destination="ledger.cse",
+                  policy=policy, source=source),
         context=context,
     )
+
+with open("/data/ledger.cse", "rb") as sealed:
+    page = protector.open_range(sealed, offset=4_000_000, length=65_536,
+                                context=context)
 ```
 
-### Providers
+`file_sink` stages output under an owned temporary name and publishes it
+atomically only after the last record verifies; a failure leaves no file, and
+output can never overwrite the open input. `open_range` accepts any seekable
+file object, including object-store file objects that issue ranged reads, and
+authenticates every byte it returns together with its position.
+`rewrap_stream` moves an archive to a new key while copying its records
+unchanged.
+
+## Tamper-evident audit
+
+```python
+from cryptography_suite.audit.chain import AuditChain, verify_audit_chain
+
+chain = AuditChain(append_only_writer, signing_key, chain_id="prod.payments")
+protector = Protector(..., audit_sink=chain)
+...
+verify_audit_chain(lines, signing_key.public_key(), chain_id="prod.payments",
+                   expected_end=published_checkpoint)
+```
+
+Each event becomes a canonical JSON record with a sequence number, the
+previous record's hash, and an Ed25519 signature. Any edit, insertion,
+deletion, or reordering is reported with its line number; publishing
+`chain.checkpoint()` somewhere the writer cannot change also exposes
+truncation.
+
+## Command line
+
+```console
+$ cryptosuite --provider-config keys.json encrypt \
+      --input report.pdf --output report.pdf.cse --context-file context.json
+$ cryptosuite --output json inspect --input report.pdf.cse
+$ cryptosuite --provider-config keys.json decrypt --input report.pdf.cse \
+      --output report.pdf --context-file context.json --secret-fd 3 3<identity.pem
+```
+
+The command tree, options, exit codes, and `cryptosuite-status/1` JSON are
+specified in [RFC-0009](docs/v4/rfcs/RFC-0009-cli-contract.md) and
+[RFC-0015](docs/v4/rfcs/RFC-0015-cli-implementation.md). Secrets never travel
+in arguments or environment variables, output is always written atomically,
+and status never contains paths, context values, or keys.
+
+## Providers
 
 A provider implements four methods (`wrap_data_key`, `unwrap_data_key`,
-`describe_key`, `health_check`) from
-[`cryptography_suite.providers.KeyProvider`](src/cryptography_suite/providers/base.py).
-It must bind wrapped keys to the `binding` bytes it is given, for example as a
-KMS encryption context. Providers are separate, explicitly installed packages;
-the core never discovers or selects one for you. Reference provider packages
-for cloud KMS and Vault are planned (see the roadmap below).
+`describe_key`, `health_check`) of
+[`KeyProvider`](src/cryptography_suite/providers/base.py) and binds each
+wrapped key to the envelope header it is given. Nothing is discovered or
+selected implicitly.
+
+| Provider | Package | Envelope records |
+| --- | --- | --- |
+| HPKE public-key recipients | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
+| AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
+| Google Cloud KMS | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
+
+`cryptography_suite.providers.conformance.verify_provider(provider, key)` runs
+the nine contract checks every provider must pass (binding enforced,
+tampering rejected, randomized wrapping, immutable versions, and more), so
+third-party providers can prove conformance against a real test key.
 
 ## Roadmap
 
 | Area | State |
 | --- | --- |
 | Envelope format, suite 1, vectors | Implemented; awaiting independent cryptographic review and freeze |
-| `Protector` seal/open/inspect/rewrap and streams | Implemented |
+| `Protector`: seal, open, inspect, range reads, rewrap, streams, keyrings | Implemented |
+| HPKE recipients; AWS and Google Cloud KMS distributions; conformance kit | Implemented; cloud providers tested against in-memory service models, live integration pending |
+| Tamper-evident audit chain | Implemented |
+| `cryptosuite` CLI | Implemented except legacy migration and machine progress |
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
-| Transactional filesystem sink (`streaming.file_sink`) | Implemented and tested on Linux, Windows, and macOS |
-| Provider packages (AWS, Google Cloud, Azure Key Vault, HashiCorp Vault) | Planned as separate distributions, with a shared conformance kit |
+| ML-KEM hybrid HPKE recipients | Waiting for default pyca/cryptography wheels to support ML-KEM |
+| Azure Key Vault, HashiCorp Vault providers | Planned |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
-| `cryptosuite` CLI (RFC-0009) | Planned |
 | Legacy v3 format migration (RFC-0008) | Planned |
 | Second-language decoder and independent audit | Release gates for 4.0.0 |
 
-The design is recorded in [ten RFCs](docs/v4/rfcs/) and the
+The design is recorded in the [RFCs](docs/v4/rfcs/) and the
 [architecture documents](docs/v4/architecture/); phase evidence lives under
 [docs/v4/](docs/v4/).
 
@@ -122,11 +205,11 @@ and the specification states.
 Python 3.11 or newer is required.
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev]" -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
 python -m pytest
-python -m mypy src/cryptography_suite
-python -m ruff check src/cryptography_suite tests
-python -m ruff format --check src/cryptography_suite tests
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src tests tools
+python -m ruff check src tests tools packages
+python -m ruff format --check src tests tools packages
 python tools/generate_envelope_vectors.py --check
 ```
 
@@ -134,6 +217,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
 
 ## Historical v3 code
 
-The v3 toolkit (primitives, PQC/FHE/ZK demos, pipelines, the
-`cryptography-suite` CLI) is available only from the 3.0.0 release and Git
-history. It is not a compatibility layer for v4.
+The v3 toolkit (primitives, demos, pipelines, the old `cryptography-suite`
+command) is available only from the 3.0.0 release and Git history. It is not
+a compatibility layer for v4.
