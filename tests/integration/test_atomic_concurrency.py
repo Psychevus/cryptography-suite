@@ -13,13 +13,18 @@ def _concurrent_writer(
     payload: bytes,
     ready: multiprocessing.synchronize.Event,
     start: multiprocessing.synchronize.Event,
-    results: multiprocessing.queues.Queue,
+    results: multiprocessing.queues.Queue[tuple[str, str]],
 ) -> None:
     try:
         sink = AtomicFileSink(
             output_root=root,
             relative_destination="winner.bin",
         )
+    except AtomicSinkError as error:
+        ready.set()
+        results.put(("construction_failed", error.code.value))
+        return
+    try:
         sink.write(payload)
         ready.set()
         if not start.wait(20):

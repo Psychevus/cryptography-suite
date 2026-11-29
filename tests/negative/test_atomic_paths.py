@@ -39,6 +39,79 @@ def test_rejects_invalid_destination_grammar(
         )
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows reserved-name grammar")
+@pytest.mark.parametrize(
+    "destination",
+    [
+        "CON",
+        "nul.txt",
+        "NUL .txt",
+        "aux.tar.gz",
+        "COM0",
+        "com9.log",
+        "LPT0",
+        "COM¹",
+        "LPT³.bin",
+        "CONIN$",
+        "conout$",
+        "CLOCK$",
+        "stream.txt:ads",
+        "trailing.",
+        "trailing ",
+        "bad<name",
+        "bad|name",
+        "control\x1fname",
+    ],
+)
+def test_rejects_windows_reserved_and_invalid_names(
+    tmp_path: Path,
+    destination: str,
+) -> None:
+    with pytest.raises(ValueError, match="Windows name"):
+        AtomicFileSink(
+            output_root=tmp_path.absolute(),
+            relative_destination=destination,
+        )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows reserved-name grammar")
+@pytest.mark.parametrize("destination", ["CONSOLE.txt", "COM10", "LPTX", "nul_"])
+def test_accepts_windows_names_that_only_resemble_devices(
+    tmp_path: Path,
+    destination: str,
+) -> None:
+    sink = AtomicFileSink(
+        output_root=tmp_path.absolute(),
+        relative_destination=destination,
+    )
+    sink.write(b"ok")
+    sink.commit()
+    assert (tmp_path / destination).read_bytes() == b"ok"
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX FIFO destination")
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_fifo_destination_is_rejected_without_blocking(
+    tmp_path: Path,
+    overwrite: bool,
+) -> None:
+    fifo = tmp_path / "result.bin"
+    os.mkfifo(fifo, 0o600)  # type: ignore[attr-defined,unused-ignore]
+
+    with pytest.raises(AtomicSinkError) as captured:
+        AtomicFileSink(
+            output_root=tmp_path.absolute(),
+            relative_destination="result.bin",
+            options=AtomicSinkOptions(
+                policy_allows_overwrite=overwrite,
+                overwrite_requested=overwrite,
+            ),
+        )
+    assert captured.value.code is ErrorCode.IO_FAILED
+    assert [path.name for path in tmp_path.iterdir()] == ["result.bin"]
+
+
 def test_rejects_platform_alternate_separator(tmp_path: Path) -> None:
     destination = "parent/file" if os.name == "nt" else "parent\\file"
     with pytest.raises(ValueError, match="alternate separator"):

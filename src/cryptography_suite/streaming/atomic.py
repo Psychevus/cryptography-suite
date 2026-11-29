@@ -33,14 +33,20 @@ _HARD_MAX_TOTAL_BYTES: Final = 1 << 40
 _DEFAULT_MAX_WRITE_SIZE: Final = 1024 * 1024
 _DEFAULT_MAX_TOTAL_BYTES: Final = 1024 * 1024 * 1024
 _WINDOWS_INVALID_CHARACTERS: Final = frozenset('<>:"|?*')
+# Win32 reserves these device names in any directory and with any extension.
+# The superscript digits and the console/clock devices are easy to miss:
+# https://learn.microsoft.com/windows/win32/fileio/naming-a-file
 _WINDOWS_RESERVED_BASENAMES: Final = frozenset(
     {
         "CON",
         "PRN",
         "AUX",
         "NUL",
-        *(f"COM{index}" for index in range(1, 10)),
-        *(f"LPT{index}" for index in range(1, 10)),
+        "CONIN$",
+        "CONOUT$",
+        "CLOCK$",
+        *(f"COM{suffix}" for suffix in (*"0123456789", "¹", "²", "³")),
+        *(f"LPT{suffix}" for suffix in (*"0123456789", "¹", "²", "³")),
     }
 )
 
@@ -115,6 +121,12 @@ class AtomicSinkError(CryptographySuiteError):
         self._outcome = outcome
         super().__init__(code)
 
+    def __reduce__(self) -> tuple[object, ...]:
+        return (
+            _rebuild_atomic_sink_error,
+            (self.code.value, self._state.value, self._outcome.value),
+        )
+
     @property
     def state(self) -> AtomicSinkState:
         return self._state
@@ -122,6 +134,14 @@ class AtomicSinkError(CryptographySuiteError):
     @property
     def outcome(self) -> CommitOutcome:
         return self._outcome
+
+
+def _rebuild_atomic_sink_error(code: str, state: str, outcome: str) -> AtomicSinkError:
+    return AtomicSinkError(
+        ErrorCode(code),
+        state=AtomicSinkState(state),
+        outcome=CommitOutcome(outcome),
+    )
 
 
 def _validate_bound(value: int, *, name: str, hard_maximum: int) -> None:
@@ -202,7 +222,9 @@ def _validate_component(component: str) -> None:
         for character in component
     ):
         raise ValueError("relative_destination contains an invalid Windows name")
-    basename = component.split(".", 1)[0].upper()
+    # Win32 path parsing ignores spaces before the extension, so "NUL .txt"
+    # still names the NUL device on many Windows releases.
+    basename = component.split(".", 1)[0].rstrip(" ").upper()
     if basename in _WINDOWS_RESERVED_BASENAMES:
         raise ValueError("relative_destination contains a reserved Windows name")
 
@@ -353,6 +375,18 @@ class AtomicFileSink:
                     state=self._state,
                     outcome=self._outcome,
                 ) from None
+            except Exception:
+                # Part of the chunk may already be staged, so the transaction
+                # must never become committable again.
+                self._state = AtomicSinkState.FAILED
+                raise AtomicSinkError(
+                    ErrorCode.IO_FAILED,
+                    state=self._state,
+                    outcome=self._outcome,
+                ) from None
+            except BaseException:
+                self._state = AtomicSinkState.FAILED
+                raise
             finally:
                 view.release()
             self._bytes_written += len(chunk)
@@ -390,6 +424,28 @@ class AtomicFileSink:
                 self._close_all()
             except FilesystemOperationError as error:
                 self._handle_commit_failure(error)
+            except Exception:
+                # After promotion an unexpected failure leaves durability
+                # unknown; before promotion nothing was published.
+                reason = FilesystemFailureReason.IO_FAILED
+                if temporary.published:
+                    reason = FilesystemFailureReason.DURABILITY_FAILED
+                self._handle_commit_failure(
+                    FilesystemOperationError(
+                        reason,
+                        operation="commit",
+                        published=temporary.published,
+                    )
+                )
+            except BaseException:
+                # An interrupt must not leave the sink claiming to be mid-publish.
+                if temporary.published:
+                    self._state = AtomicSinkState.PUBLICATION_UNCERTAIN
+                    self._outcome = CommitOutcome.PUBLISHED_DURABILITY_UNCERTAIN
+                else:
+                    self._state = AtomicSinkState.FAILED
+                    self._outcome = CommitOutcome.NOT_PUBLISHED
+                raise
             self._state = AtomicSinkState.COMMITTED
 
     def abort(self) -> None:
@@ -472,6 +528,7 @@ class AtomicFileSink:
         if (
             destination.is_link
             or destination.is_directory
+            or not destination.is_regular
             or destination.link_count != 1
         ):
             raise FilesystemOperationError(
@@ -549,6 +606,7 @@ class AtomicFileSink:
             or retained.identity != destination.identity
             or retained.is_directory
             or retained.is_link
+            or not retained.is_regular
             or retained.link_count != 1
         ):
             raise FilesystemOperationError(

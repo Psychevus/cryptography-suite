@@ -7,9 +7,13 @@ import ntpath
 import os
 import secrets
 import stat
+import sys
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Final, Protocol, runtime_checkable
+
+if sys.platform == "darwin":
+    import fcntl
 
 
 class FilesystemFailureReason(str, Enum):
@@ -91,6 +95,7 @@ class DestinationInfo:
     link_count: int
     is_directory: bool
     is_link: bool
+    is_regular: bool
 
 
 @dataclass
@@ -213,6 +218,28 @@ def _native_identity(file_stat: os.stat_result) -> FileIdentity:
     return FileIdentity(volume=int(file_stat.st_dev), file_index=int(file_stat.st_ino))
 
 
+def _posix_destination_info(file_stat: os.stat_result) -> DestinationInfo:
+    return DestinationInfo(
+        identity=_native_identity(file_stat),
+        link_count=int(file_stat.st_nlink),
+        is_directory=stat.S_ISDIR(file_stat.st_mode),
+        is_link=stat.S_ISLNK(file_stat.st_mode),
+        is_regular=stat.S_ISREG(file_stat.st_mode),
+    )
+
+
+def _posix_durable_sync(fd: int) -> None:
+    """Flush ``fd`` to stable storage, using ``F_FULLFSYNC`` on macOS.
+
+    Plain ``fsync`` on macOS only hands data to the drive, which may keep it in
+    a volatile cache. ``F_FULLFSYNC`` asks the drive to flush that cache. A
+    failure of either call is propagated so the caller fails closed.
+    """
+    os.fsync(fd)
+    if sys.platform == "darwin":
+        fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+
+
 def _validate_secure_posix_directory(file_stat: os.stat_result) -> None:
     if not stat.S_ISDIR(file_stat.st_mode):
         raise _operation_error(FilesystemFailureReason.INVALID_ROOT, "directory_open")
@@ -262,6 +289,10 @@ if os.name == "nt":
     _FILE_RENAME_INFO_EX_CLASS: Final = 22
     _FILE_RENAME_FLAG_REPLACE_IF_EXISTS: Final = 0x00000001
     _FILE_RENAME_FLAG_POSIX_SEMANTICS: Final = 0x00000002
+    _FILE_TYPE_DISK: Final = 0x0001
+    _DRIVE_REMOVABLE: Final = 2
+    _DRIVE_FIXED: Final = 3
+    _FILE_PERSISTENT_ACLS: Final = 0x00000008
     _OWNER_ONLY_SDDL: Final = "D:P(A;;FA;;;OW)"
 
     class _FILETIME(ctypes.Structure):
@@ -338,6 +369,27 @@ if os.name == "nt":
         wintypes.DWORD,
     ]
     _KERNEL32.GetVolumeInformationW.restype = wintypes.BOOL
+    _KERNEL32.GetVolumeInformationByHandleW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    _KERNEL32.GetVolumeInformationByHandleW.restype = wintypes.BOOL
+    _KERNEL32.GetVolumePathNameW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    _KERNEL32.GetVolumePathNameW.restype = wintypes.BOOL
+    _KERNEL32.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+    _KERNEL32.GetDriveTypeW.restype = wintypes.UINT
+    _KERNEL32.GetFileType.argtypes = [wintypes.HANDLE]
+    _KERNEL32.GetFileType.restype = wintypes.DWORD
     _KERNEL32.LocalFree.argtypes = [wintypes.HLOCAL]
     _KERNEL32.LocalFree.restype = wintypes.HLOCAL
 
@@ -384,9 +436,11 @@ class StandardFilesystemOS:
                 os.unlink,
             }
             directory_relative = required_dir_fd.issubset(os.supports_dir_fd)
-            link_relative = os.link in os.supports_dir_fd
-            no_follow = hasattr(os, "O_NOFOLLOW") and (
-                os.stat in os.supports_follow_symlinks
+            link_relative = {os.link, os.replace}.issubset(os.supports_dir_fd)
+            no_follow = (
+                hasattr(os, "O_NOFOLLOW")
+                and os.stat in os.supports_follow_symlinks
+                and os.link in os.supports_follow_symlinks
             )
             supported = (
                 directory_relative
@@ -394,6 +448,8 @@ class StandardFilesystemOS:
                 and no_follow
                 and hasattr(os, "O_DIRECTORY")
                 and hasattr(os, "O_CLOEXEC")
+                and hasattr(os, "O_NONBLOCK")
+                and hasattr(os, "fchmod")
             )
             return FilesystemCapabilities(
                 platform="posix",
@@ -531,25 +587,14 @@ class StandardFilesystemOS:
                     FilesystemFailureReason.IO_FAILED,
                     "destination_inspection",
                 ) from None
-            return DestinationInfo(
-                identity=_native_identity(file_stat),
-                link_count=int(file_stat.st_nlink),
-                is_directory=stat.S_ISDIR(file_stat.st_mode),
-                is_link=stat.S_ISLNK(file_stat.st_mode),
-            )
+            return _posix_destination_info(file_stat)
         if os.name == "nt":
             path = ntpath.join(parent.path, name)
             handle = self._windows_open_existing(path, share_delete=True)
             if handle is None:
                 return None
             try:
-                identity, links, attributes = self._windows_handle_info(handle)
-                return DestinationInfo(
-                    identity=identity,
-                    link_count=links,
-                    is_directory=bool(attributes & _FILE_ATTRIBUTE_DIRECTORY),
-                    is_link=bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT),
-                )
+                return self._windows_destination_info(handle)
             finally:
                 _KERNEL32.CloseHandle(handle)
         raise _operation_error(
@@ -563,7 +608,15 @@ class StandardFilesystemOS:
         name: str,
     ) -> DestinationLease | None:
         if os.name == "posix":
-            flags = os.O_RDONLY | vars(os)["O_NOFOLLOW"] | vars(os)["O_CLOEXEC"]
+            # O_NONBLOCK keeps a FIFO or device that raced into the name from
+            # blocking the open; the type is then verified on the open handle.
+            flags = (
+                os.O_RDONLY
+                | vars(os)["O_NOFOLLOW"]
+                | vars(os)["O_CLOEXEC"]
+                | vars(os)["O_NONBLOCK"]
+                | getattr(os, "O_NOCTTY", 0)
+            )
             try:
                 fd = os.open(
                     name,
@@ -578,19 +631,23 @@ class StandardFilesystemOS:
                     "destination_retain",
                 ) from None
             try:
-                file_stat = os.fstat(fd)
-                return DestinationLease(
-                    info=DestinationInfo(
-                        identity=_native_identity(file_stat),
-                        link_count=int(file_stat.st_nlink),
-                        is_directory=stat.S_ISDIR(file_stat.st_mode),
-                        is_link=stat.S_ISLNK(file_stat.st_mode),
-                    ),
-                    posix_fd=fd,
-                )
+                info = _posix_destination_info(os.fstat(fd))
+            except OSError:
+                os.close(fd)
+                raise _operation_error(
+                    FilesystemFailureReason.DESTINATION_UNSAFE,
+                    "destination_retain",
+                ) from None
             except BaseException:
                 os.close(fd)
                 raise
+            if not info.is_regular:
+                os.close(fd)
+                raise _operation_error(
+                    FilesystemFailureReason.DESTINATION_UNSAFE,
+                    "destination_retain",
+                )
+            return DestinationLease(info=info, posix_fd=fd)
         if os.name == "nt":
             handle = self._windows_open_existing(
                 ntpath.join(parent.path, name),
@@ -599,14 +656,8 @@ class StandardFilesystemOS:
             if handle is None:
                 return None
             try:
-                identity, links, attributes = self._windows_handle_info(handle)
                 return DestinationLease(
-                    info=DestinationInfo(
-                        identity=identity,
-                        link_count=links,
-                        is_directory=bool(attributes & _FILE_ATTRIBUTE_DIRECTORY),
-                        is_link=bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT),
-                    ),
+                    info=self._windows_destination_info(handle),
                     windows_handle=handle,
                 )
             except BaseException:
@@ -634,22 +685,9 @@ class StandardFilesystemOS:
                     FilesystemFailureReason.IDENTITY_MISMATCH,
                     "destination_identity",
                 ) from None
-            return DestinationInfo(
-                identity=_native_identity(file_stat),
-                link_count=int(file_stat.st_nlink),
-                is_directory=stat.S_ISDIR(file_stat.st_mode),
-                is_link=stat.S_ISLNK(file_stat.st_mode),
-            )
+            return _posix_destination_info(file_stat)
         if os.name == "nt" and lease.windows_handle is not None:
-            identity, links, attributes = self._windows_handle_info(
-                lease.windows_handle
-            )
-            return DestinationInfo(
-                identity=identity,
-                link_count=links,
-                is_directory=bool(attributes & _FILE_ATTRIBUTE_DIRECTORY),
-                is_link=bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT),
-            )
+            return self._windows_destination_info(lease.windows_handle)
         raise _operation_error(
             FilesystemFailureReason.IDENTITY_MISMATCH,
             "destination_identity",
@@ -730,7 +768,7 @@ class StandardFilesystemOS:
     def fsync_file(self, temporary: OwnedTemporary) -> None:
         try:
             if os.name == "posix":
-                os.fsync(self._posix_temporary_fd(temporary))
+                _posix_durable_sync(self._posix_temporary_fd(temporary))
                 return
             if os.name == "nt":
                 if _KERNEL32.FlushFileBuffers(
@@ -906,6 +944,15 @@ class StandardFilesystemOS:
         try:
             if os.name == "posix":
                 os.fsync(self._posix_parent_fd(parent))
+                if sys.platform == "darwin":
+                    # F_FULLFSYNC drains the whole drive cache, including the
+                    # directory entry the fsync above handed to the drive. A
+                    # regular-file descriptor is used because directory
+                    # descriptors are not reliably accepted by the fcntl.
+                    fcntl.fcntl(
+                        self._posix_temporary_fd(temporary),
+                        fcntl.F_FULLFSYNC,
+                    )
                 return
             if os.name == "nt":
                 if _KERNEL32.FlushFileBuffers(
@@ -1030,8 +1077,7 @@ class StandardFilesystemOS:
                 "root_open",
             ) from None
         try:
-            _validate_secure_posix_directory(os.fstat(current))
-            os.fsync(current)
+            self._verify_posix_directory(current)
             for component in parent_components:
                 try:
                     child = os.open(component, flags, dir_fd=current)
@@ -1042,8 +1088,7 @@ class StandardFilesystemOS:
                     ) from None
                 os.close(current)
                 current = child
-                _validate_secure_posix_directory(os.fstat(current))
-                os.fsync(current)
+                self._verify_posix_directory(current)
             return ParentDirectory(
                 path=root,
                 posix_fd=current,
@@ -1082,8 +1127,14 @@ class StandardFilesystemOS:
                 "temporary_create",
             ) from None
         try:
-            vars(os)["fchmod"](fd, _TEMPORARY_MODE)
-            file_stat = os.fstat(fd)
+            try:
+                vars(os)["fchmod"](fd, _TEMPORARY_MODE)
+                file_stat = os.fstat(fd)
+            except OSError:
+                raise _operation_error(
+                    FilesystemFailureReason.PERMISSION_UNVERIFIED,
+                    "temporary_permissions",
+                ) from None
             if (
                 not stat.S_ISREG(file_stat.st_mode)
                 or stat.S_IMODE(file_stat.st_mode) != _TEMPORARY_MODE
@@ -1110,6 +1161,25 @@ class StandardFilesystemOS:
             raise
 
     @staticmethod
+    def _verify_posix_directory(fd: int) -> None:
+        """Check ownership/mode and apply the pre-mutation durability barrier."""
+        try:
+            file_stat = os.fstat(fd)
+        except OSError:
+            raise _operation_error(
+                FilesystemFailureReason.IO_FAILED,
+                "directory_open",
+            ) from None
+        _validate_secure_posix_directory(file_stat)
+        try:
+            os.fsync(fd)
+        except OSError:
+            raise _operation_error(
+                FilesystemFailureReason.DURABILITY_FAILED,
+                "directory_fsync",
+            ) from None
+
+    @staticmethod
     def _posix_parent_fd(parent: ParentDirectory) -> int:
         if parent.closed or parent.posix_fd is None:
             raise _operation_error(
@@ -1131,25 +1201,76 @@ class StandardFilesystemOS:
     if os.name == "nt":
 
         def _windows_root_is_local_ntfs(self, root: str) -> bool:
+            """Require a local NTFS volume for the directory ``root`` names.
+
+            The volume is resolved through ``GetVolumePathNameW`` so a mount
+            point anywhere above ``root`` is honored, its drive type must be
+            fixed or removable (never remote, RAM disk, or optical), and the
+            filesystem name and persistent-ACL flag are read from a handle
+            to ``root`` itself rather than from the drive-letter root.
+            """
             if root.startswith(("\\\\", "//", "\\\\?\\", "\\\\.\\", "//?/")):
                 return False
             drive, _ = ntpath.splitdrive(root)
             if len(drive) != 2 or drive[1] != ":":
                 return False
-            volume_root = f"{drive}\\"
-            filesystem_name = ctypes.create_unicode_buffer(32)
-            if not _KERNEL32.GetVolumeInformationW(
-                volume_root,
-                None,
-                0,
-                None,
-                None,
-                None,
-                filesystem_name,
-                len(filesystem_name),
+            volume_path = ctypes.create_unicode_buffer(32768)
+            if not _KERNEL32.GetVolumePathNameW(
+                root,
+                volume_path,
+                len(volume_path),
             ):
                 return False
-            return filesystem_name.value.upper() == "NTFS"
+            if volume_path.value.startswith(("\\\\", "//")):
+                return False
+            if _KERNEL32.GetDriveTypeW(volume_path.value) not in (
+                _DRIVE_FIXED,
+                _DRIVE_REMOVABLE,
+            ):
+                return False
+            handle = _KERNEL32.CreateFileW(
+                root,
+                0,
+                _FILE_SHARE_READ | _FILE_SHARE_WRITE,
+                None,
+                _OPEN_EXISTING,
+                _FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+                None,
+            )
+            if handle == _INVALID_HANDLE_VALUE or handle is None:
+                return False
+            try:
+                filesystem_name = ctypes.create_unicode_buffer(32)
+                filesystem_flags = wintypes.DWORD()
+                if not _KERNEL32.GetVolumeInformationByHandleW(
+                    handle,
+                    None,
+                    0,
+                    None,
+                    None,
+                    ctypes.byref(filesystem_flags),
+                    filesystem_name,
+                    len(filesystem_name),
+                ):
+                    return False
+            finally:
+                _KERNEL32.CloseHandle(handle)
+            return filesystem_name.value.upper() == "NTFS" and bool(
+                filesystem_flags.value & _FILE_PERSISTENT_ACLS
+            )
+
+        def _windows_destination_info(self, handle: int) -> DestinationInfo:
+            identity, links, attributes = self._windows_handle_info(handle)
+            is_directory = bool(attributes & _FILE_ATTRIBUTE_DIRECTORY)
+            is_link = bool(attributes & _FILE_ATTRIBUTE_REPARSE_POINT)
+            is_disk_file = _KERNEL32.GetFileType(handle) == _FILE_TYPE_DISK
+            return DestinationInfo(
+                identity=identity,
+                link_count=links,
+                is_directory=is_directory,
+                is_link=is_link,
+                is_regular=is_disk_file and not is_directory and not is_link,
+            )
 
         def _open_parent_windows(
             self,
