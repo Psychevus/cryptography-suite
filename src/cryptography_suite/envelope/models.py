@@ -17,7 +17,7 @@ class AuthenticationStatus(str, Enum):
     PRESERVED_NOT_REVERIFIED = "preserved_not_reverified"
 
 
-@dataclass(frozen=True, init=False)
+@dataclass(frozen=True, init=False, repr=False)
 class Envelope:
     """An immutable byte container that makes no authentication claim."""
 
@@ -32,6 +32,9 @@ class Envelope:
 
     def __bytes__(self) -> bytes:
         return self.data
+
+    def __repr__(self) -> str:
+        return f"Envelope(<{len(self.data)} bytes>)"
 
 
 @dataclass(frozen=True)
@@ -54,14 +57,30 @@ class EnvelopeMetadata:
     authentication_status: AuthenticationStatus = AuthenticationStatus.NOT_VERIFIED
 
     def __post_init__(self) -> None:
+        for field_name in ("format_name", "profile", "algorithm_suite", "policy_id"):
+            value = getattr(self, field_name)
+            if type(value) is not str or not value:
+                raise TypeError(f"{field_name} must be a non-empty string")
+        if self.context_commitment_id is not None and (
+            type(self.context_commitment_id) is not str
+            or not self.context_commitment_id
+        ):
+            raise TypeError("context_commitment_id must be a non-empty string")
+        if isinstance(self.recipients, str | bytes) or isinstance(
+            self.critical_features, str | bytes
+        ):
+            raise TypeError("recipients and critical_features must be sequences")
         recipients = tuple(self.recipients)
+        critical_features = tuple(self.critical_features)
         object.__setattr__(self, "recipients", recipients)
-        object.__setattr__(self, "critical_features", tuple(self.critical_features))
+        object.__setattr__(self, "critical_features", critical_features)
         for recipient in recipients:
             if not isinstance(recipient, KeyRef):
                 raise TypeError("metadata recipients must be KeyRef values")
             if recipient.version is None:
                 raise ValueError("metadata recipients require immutable key versions")
+        if not all(type(feature) is str and feature for feature in critical_features):
+            raise TypeError("critical_features must contain non-empty strings")
         if self.created_at is not None:
             object.__setattr__(
                 self,
@@ -74,10 +93,17 @@ class EnvelopeMetadata:
             self.ciphertext_size,
             self.chunk_count,
         ):
+            if type(value) is not int:
+                raise TypeError("metadata counts and versions must be integers")
             if value < 0:
                 raise ValueError("metadata counts and versions must be non-negative")
-        if self.plaintext_size is not None and self.plaintext_size < 0:
-            raise ValueError("plaintext_size must be non-negative when present")
+        if self.plaintext_size is not None:
+            if type(self.plaintext_size) is not int:
+                raise TypeError("plaintext_size must be an integer when present")
+            if self.plaintext_size < 0:
+                raise ValueError("plaintext_size must be non-negative when present")
+        if not isinstance(self.authentication_status, AuthenticationStatus):
+            raise TypeError("authentication_status must be AuthenticationStatus")
 
 
 __all__ = ["AuthenticationStatus", "Envelope", "EnvelopeMetadata"]

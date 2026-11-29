@@ -14,12 +14,14 @@ _MAX_CONTEXT_INPUT_ENTRIES = 128
 _MAX_CONTEXT_INPUT_STORAGE_BYTES = 1024 * 1024
 
 
-@dataclass(frozen=True, init=False)
+@dataclass(frozen=True, init=False, eq=False, repr=False)
 class EncryptionContext(Mapping[str, ContextValue]):
     """A bounded, immutable context mapping.
 
-    Phase 3 bounds retained input storage only. This is not a canonical encoded
-    size guarantee and performs no commitment, hashing, or encoding.
+    Equality follows ``Mapping`` semantics, instances are hashable, and the
+    repr never renders keys or values because context can be sensitive and
+    low entropy. Construction bounds retained input storage only; it is not a
+    canonical encoded-size guarantee and performs no commitment or encoding.
     """
 
     _values: Mapping[str, ContextValue]
@@ -108,6 +110,12 @@ class EncryptionContext(Mapping[str, ContextValue]):
 
     def __len__(self) -> int:
         return len(self._values)
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self._values.items()))
+
+    def __repr__(self) -> str:
+        return f"EncryptionContext(<{len(self._values)} entries redacted>)"
 
 
 __all__ = ["ContextValue", "EncryptionContext"]

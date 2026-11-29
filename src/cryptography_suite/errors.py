@@ -11,6 +11,9 @@ from typing import Final, TypeAlias
 JSONScalar: TypeAlias = str | int | bool | None
 _MAX_UNKNOWN_ERROR_CODE_LENGTH: Final = 64
 _UNKNOWN_ERROR_CODE_RE: Final = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
+_MAX_DETAIL_ENTRIES: Final = 32
+_DETAIL_KEY_RE: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_DROPPED_DETAILS_KEY: Final = "redacted_fields"
 
 
 class ErrorCode(str, Enum):
@@ -142,14 +145,44 @@ def _safe_detail_value(key: str, value: JSONScalar) -> JSONScalar:
 def _redact_details(
     details: Mapping[str, JSONScalar] | None,
 ) -> Mapping[str, JSONScalar]:
+    """Keep bounded snake_case field names and allowlisted values only.
+
+    Field names are caller-chosen and could themselves carry secrets, so a
+    name outside the bounded identifier grammar is dropped rather than
+    rendered. Only the number of dropped names is retained.
+    """
     if details is None:
         return MappingProxyType({})
 
     redacted: dict[str, JSONScalar] = {}
+    dropped = 0
     for raw_key, value in details.items():
-        key = str(raw_key)
-        redacted[key] = _safe_detail_value(key, value)
+        if (
+            type(raw_key) is not str
+            or raw_key == _DROPPED_DETAILS_KEY
+            or _DETAIL_KEY_RE.fullmatch(raw_key) is None
+            or len(redacted) >= _MAX_DETAIL_ENTRIES
+        ):
+            dropped += 1
+            continue
+        redacted[raw_key] = _safe_detail_value(raw_key, value)
+    if dropped:
+        redacted[_DROPPED_DETAILS_KEY] = dropped
     return MappingProxyType(redacted)
+
+
+def _rebuild_error(
+    error_type: type[CryptographySuiteError],
+    code: str,
+    retryable: bool,
+    details: dict[str, JSONScalar],
+) -> CryptographySuiteError:
+    error = error_type.__new__(error_type)
+    CryptographySuiteError.__init__(error, ErrorCode(code), retryable=retryable)
+    # The fields were redacted when the original error was built; running
+    # them through redaction again would recount the dropped-field marker.
+    error._details = MappingProxyType(dict(details))
+    return error
 
 
 def _validate_code_family(
@@ -175,6 +208,15 @@ class CryptographySuiteError(Exception):
         self._retryable = bool(retryable)
         self._details = _redact_details(details)
         super().__init__(_SAFE_MESSAGES.get(self._code, "The operation failed safely."))
+
+    def __reduce__(self) -> tuple[object, ...]:
+        # Exceptions cross process boundaries (multiprocessing, executors) and
+        # are copied by logging handlers; rebuild from the redacted fields
+        # instead of the rendered message.
+        return (
+            _rebuild_error,
+            (type(self), self._code.value, self._retryable, dict(self._details)),
+        )
 
     @property
     def code(self) -> ErrorCode:

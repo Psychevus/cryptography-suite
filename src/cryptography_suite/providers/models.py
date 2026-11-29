@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from types import MappingProxyType
@@ -13,6 +13,19 @@ from typing import Final
 _MAX_PROVIDER_ID_LENGTH: Final = 253
 _MAX_PROVIDER_LABEL_LENGTH: Final = 63
 _PROVIDER_LABEL_RE: Final = re.compile(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_MAX_KEY_IDENTIFIER_LENGTH: Final = 2048
+_MAX_WRAPPED_KEY_BYTES: Final = 64 * 1024
+_MAX_WRAPPED_METADATA_ENTRIES: Final = 32
+_MAX_WRAPPED_METADATA_TEXT: Final = 1024
+
+
+def _validate_identifier(value: object, field_name: str) -> None:
+    if type(value) is not str:
+        raise TypeError(f"{field_name} must be a string")
+    if not 1 <= len(value) <= _MAX_KEY_IDENTIFIER_LENGTH:
+        raise ValueError(f"{field_name} must be non-empty and bounded")
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in value):
+        raise ValueError(f"{field_name} must not contain control characters")
 
 
 def _validate_provider_id(provider_id: str) -> None:
@@ -45,10 +58,9 @@ class KeyRef:
 
     def __post_init__(self) -> None:
         _validate_provider_id(self.provider_id)
-        if not self.key_id:
-            raise ValueError("key_id must be non-empty")
-        if self.version == "":
-            raise ValueError("version must be non-empty when present")
+        _validate_identifier(self.key_id, "key_id")
+        if self.version is not None:
+            _validate_identifier(self.version, "version")
 
 
 @dataclass(frozen=True)
@@ -75,21 +87,47 @@ class WrappedKey:
     key_id: str
     version: str
     wrapping_algorithm: str
-    opaque_bytes: bytes
-    metadata: Mapping[str, str]
+    opaque_bytes: bytes = field(repr=False)
+    metadata: Mapping[str, str] = field(repr=False)
 
     def __post_init__(self) -> None:
         _validate_provider_id(self.provider_id)
-        object.__setattr__(self, "opaque_bytes", bytes(self.opaque_bytes))
-        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
-        if not all(
+        _validate_identifier(self.key_id, "key_id")
+        _validate_identifier(self.version, "version")
+        _validate_identifier(self.wrapping_algorithm, "wrapping_algorithm")
+        if not isinstance(self.opaque_bytes, bytes | bytearray | memoryview):
+            raise TypeError("opaque_bytes must be bytes")
+        opaque_bytes = bytes(self.opaque_bytes)
+        if not 1 <= len(opaque_bytes) <= _MAX_WRAPPED_KEY_BYTES:
+            raise ValueError("opaque_bytes must be non-empty and bounded")
+        object.__setattr__(self, "opaque_bytes", opaque_bytes)
+        if not isinstance(self.metadata, Mapping):
+            raise TypeError("metadata must be a mapping")
+        if len(self.metadata) > _MAX_WRAPPED_METADATA_ENTRIES:
+            raise ValueError("metadata exceeds the entry bound")
+        metadata = dict(self.metadata)
+        for key, value in metadata.items():
+            if (
+                type(key) is not str
+                or type(value) is not str
+                or not key
+                or len(key) > _MAX_WRAPPED_METADATA_TEXT
+                or len(value) > _MAX_WRAPPED_METADATA_TEXT
+            ):
+                raise ValueError("metadata must map bounded strings to strings")
+        object.__setattr__(self, "metadata", MappingProxyType(metadata))
+
+    def __hash__(self) -> int:
+        return hash(
             (
+                self.provider_id,
                 self.key_id,
                 self.version,
                 self.wrapping_algorithm,
+                self.opaque_bytes,
+                frozenset(self.metadata.items()),
             )
-        ):
-            raise ValueError("wrapped-key identifiers must be non-empty")
+        )
 
 
 class KeyCapability(str, Enum):
