@@ -1,4 +1,4 @@
-"""The independent JavaScript reader agrees with the Python implementation.
+"""The independent JavaScript implementation agrees with the Python one.
 
 ``interop/javascript`` is a second implementation of envelope format v4.0,
 written from the specification alone (the RFC-0010 release gate). These tests
@@ -192,3 +192,70 @@ def test_python_and_javascript_agree_on_random_and_tampered_envelopes(
     assert mismatches == [], mismatches[:5]
     assert sum(1 for item in expected if item["ok"]) >= property_examples(60)
     assert sum(1 for item in expected if not item["ok"]) >= property_examples(60) * 3
+
+
+def test_envelopes_sealed_in_javascript_open_in_python(tmp_path: Path) -> None:
+    """The reverse direction: JavaScript seals, Python opens and verifies."""
+    assert NODE is not None
+    rng = random.Random(0x5EA1)
+    provider = FakeKeyProvider("test.interop")
+    keys = [provider.add_key(f"key-{index}", str(index + 1)) for index in range(3)]
+    references = [f"{key.key_id}/{key.version}" for key in keys]
+    keks = {
+        reference: provider._kek(key.key_id, str(key.version)).hex()
+        for reference, key in zip(references, keys, strict=True)
+    }
+    policy = Policy()
+    cases: list[dict[str, object]] = []
+    for _ in range(property_examples(60)):
+        chunk = rng.choice([1, 2, 3, 7, 16, 64, 256, 1024])
+        size = rng.choice([0, 1, chunk, chunk + 1, rng.randrange(0, 3000)])
+        cases.append(
+            {
+                "plaintext_hex": rng.randbytes(size).hex(),
+                "context": _random_context(rng),
+                "chunk_size": chunk,
+                "recipients": rng.sample(references, rng.randrange(1, 4)),
+                "policy_id": policy.policy_id,
+                "created_at": rng.choice([None, 1798761600, 253402300799]),
+            }
+        )
+    path = tmp_path / "seal.json"
+    path.write_text(json.dumps({"keks": keks, "cases": cases}), encoding="utf-8")
+    run = subprocess.run(
+        [NODE, str(JS_ROOT / "test" / "seal-runner.mjs"), str(path)],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert run.returncode == 0, run.stderr[-4000:]
+    envelopes = [bytes.fromhex(item) for item in json.loads(run.stdout)]
+    assert len(envelopes) == len(cases)
+    for case, envelope in zip(cases, envelopes, strict=True):
+        recipients = case["recipients"]
+        assert isinstance(recipients, list)
+        # Open through the last listed recipient only, so every position of
+        # the recipient list is exercised.
+        key_id, version = str(recipients[-1]).split("/")
+        protector = Protector(
+            provider=provider,
+            policy=policy,
+            primary_key=KeyRef("test.interop", key_id, version),
+        )
+        context_pairs = case["context"]
+        assert isinstance(context_pairs, list)
+        context = _python_context(context_pairs)
+        assert protector.open(envelope, context=context).hex() == case["plaintext_hex"]
+        metadata = protector.inspect(envelope)
+        assert [key.key_id for key in metadata.recipients] == [
+            str(item).split("/")[0] for item in recipients
+        ]
+        size = len(str(case["plaintext_hex"])) // 2
+        case_chunk = case["chunk_size"]
+        assert isinstance(case_chunk, int)
+        assert metadata.chunk_count == max(1, -(-size // case_chunk))
+        assert metadata.plaintext_size == size
+        created = metadata.created_at
+        assert (None if created is None else int(created.timestamp())) == case[
+            "created_at"
+        ]

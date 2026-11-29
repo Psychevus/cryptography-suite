@@ -72,6 +72,9 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   wraps to `ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` key-encapsulation
   keys as standard RFC 9180 HPKE ciphertexts (verified against
   pyca/cryptography's HPKE); only `Decapsulate` reaches Cloud KMS.
+- JavaScript sealing (`interop/javascript/src/envelope-sealer.mjs`):
+  one-shot envelopes sealed in a browser or Node.js open in Python, checked
+  by a reverse differential test.
 - An independent JavaScript reader (RFC-0023, `interop/javascript`):
   dependency-free, on WebCrypto, written from the specification; it opens
   every vector with every intermediate value, rejects every negative
@@ -134,6 +137,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   that only applied to v3 modules.
 
 ### Fixed
+- `inspect` and `open` raised an untyped `OSError` on Windows for an
+  envelope whose `created_at` is near the format maximum (year 9999),
+  because `datetime.fromtimestamp` cannot represent it there; found by
+  opening JavaScript-sealed envelopes.
 - The release SBOM step used a flag CycloneDX 9 no longer accepts; the SBOM
   is now also reproducible from `SOURCE_DATE_EPOCH`.
 - A no-overwrite commit that raced a concurrent writer between its link and

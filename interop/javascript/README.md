@@ -1,6 +1,6 @@
-# Envelope reader for JavaScript
+# Envelopes in JavaScript
 
-An independent reader for cryptography-suite envelope format v4.0, written
+An independent reader and sealer for cryptography-suite envelope format v4.0, written
 from [the specification](../../docs/v4/spec/envelope-format.md) alone, with
 no dependencies. Every primitive comes from WebCrypto, so the same module
 runs in Node.js 20+, Deno, Bun, Cloudflare Workers, and browsers.
@@ -34,8 +34,23 @@ const plaintext = await openEnvelope(envelopeBytes, {
 });
 ```
 
-The reader does not unwrap data keys itself, and it opens; it does not seal.
-`inspectEnvelope` returns unauthenticated metadata without any key.
+`sealEnvelope` (in `src/envelope-sealer.mjs`) writes one-shot envelopes that
+Python services open:
+
+```js
+import { sealEnvelope } from "./src/envelope-sealer.mjs";
+
+const envelope = await sealEnvelope(fileBytes, {
+  context: { tenant: "acme", purpose: "browser-upload" },
+  policyId: "cs-policy-v1:uploads",
+  // Each recipient wraps the data key and binds it to protectedBytes.
+  recipients: [async (dek, protectedBytes) => myKeyService.wrap(dek, protectedBytes)],
+});
+```
+
+Neither module unwraps or wraps data keys itself; range reads and rewrap
+stay in Python. `inspectEnvelope` returns unauthenticated metadata without
+any key.
 
 ```console
 npm test   # node --test test/

@@ -57,6 +57,31 @@ from the JavaScript test provider not checking the wrapping algorithm, as
 the Python one does, rather than from either reader; mirroring the provider
 removed them, and about 9,000 cases at the raised budget agree.
 
+## Amendment: sealing
+
+`interop/javascript/src/envelope-sealer.mjs` adds
+`sealEnvelope(plaintext, { context, recipients, policyId, chunkSize,
+createdAt })`, which writes one-shot envelopes by section 8.1. Each recipient
+is a caller-supplied `async (dek, protectedBytes) => entry` that must bind
+the wrapped key to the protected bytes (section 7); the first is the
+primary. The data key and message identifier come from
+`crypto.getRandomValues`, and the sealer's copy of the data key is zeroed
+afterwards.
+
+`tests/contract/test_javascript_interop.py` adds the reverse direction:
+JavaScript seals random envelopes (sizes, record sizes up to 1 KiB, one to
+three recipients in random order, Unicode contexts, and creation times up
+to the format maximum) and Python must open each through its last listed
+recipient and report the same metadata.
+
+That test found a defect in the Python implementation: `created_at` was
+converted with `datetime.fromtimestamp`, which raises `OSError` on Windows
+for large values, so `inspect` and `open` failed with an untyped exception
+on a valid envelope whose creation time was the format's maximum
+(9999-12-31T23:59:59Z). Python never writes such a time itself. The
+conversion now uses epoch arithmetic, with a regression test in
+`tests/integration/test_protector.py`.
+
 ## Consequences
 
 The specification is shown to be implementable from its text, and any
