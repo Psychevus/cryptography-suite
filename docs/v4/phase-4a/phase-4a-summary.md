@@ -131,6 +131,24 @@ Scan remains **BLOCKED BY TOOLING FAILURE** and was not retried.
 | Independent Deep Security Scan | **BLOCKED BY TOOLING FAILURE** |
 | Phase 4 overall | Incomplete; Phase 4B, 4C, and 4D not started |
 
+## Post-audit hardening
+
+A repository audit after the evidence commits found contract gaps that the
+original tests did not exercise. They were fixed with regression tests in
+`tests/unit/test_hardening_regressions.py` and
+`tests/negative/test_atomic_paths.py`:
+
+| Gap | Fix |
+| --- | --- |
+| An overwrite destination that was a FIFO blocked `open` indefinitely | Destinations must be regular files; the retained handle uses `O_NONBLOCK`/`O_NOCTTY` and is re-checked with `fstat` |
+| Windows accepted `COM0`, `LPT0`, `COM¹`–`³`, `LPT¹`–`³`, `CONIN$`, `CONOUT$`, `CLOCK$`, and `NUL .txt` | Complete device-name list, spaces before the extension ignored; these names are now tested |
+| The Windows NTFS check read the drive-letter root, so mapped network drives and mount points below the drive root were not detected | Volume resolved with `GetVolumePathNameW`; fixed/removable drive type, NTFS, and persistent ACLs required through a handle to the root |
+| POSIX `fstat`/`fsync`/`fchmod` failures during construction escaped as raw `OSError` | Converted to typed, nondisclosing errors |
+| An unexpected exception or interrupt during `write` left the sink committable with a partial chunk staged; one during `commit` left it in `PUBLISHING` | The sink becomes `FAILED` (or uncertain after promotion) and only abort remains |
+| macOS `fsync` does not drain the drive cache | `F_FULLFSYNC` added to both durability barriers |
+| Typed errors could not be pickled or copied; error-detail field names were rendered verbatim and unbounded | `__reduce__` on all typed errors; field names limited to bounded snake_case with a dropped-field count |
+| `EncryptionContext`, `Envelope`, and `WrappedKey` reprs rendered context values, envelope bytes, and wrapped-key bytes; `EncryptionContext` was unhashable | Redacted reprs; hashable context with `Mapping` equality; stricter model type validation |
+
 ## Deferred work and rollback
 
 Phase 4B streaming transforms, Phase 4C envelope/cryptographic integration, and

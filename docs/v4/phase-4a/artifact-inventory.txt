@@ -48,7 +48,7 @@ cryptography_suite/streaming/atomic.py
 cryptography_suite/streaming/sinks.py
 
 Installed-wheel origin:
-C:\Users\Mojta\AppData\Local\Temp\cryptography-suite-phase4a-evidence-20260730-d\venv\Lib\site-packages\cryptography_suite\__init__.py
+<isolated-temp-venv>\Lib\site-packages\cryptography_suite\__init__.py
 
 Installed-wheel result:
 non-editable install from outside checkout=pass

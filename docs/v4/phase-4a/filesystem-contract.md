@@ -27,7 +27,13 @@ The implementation never obtains either value from the current working
 directory or environment. The root is opened without following a final link.
 It must be a directory owned by the effective caller and must not permit
 group/other writes on POSIX. Windows requires a local NTFS root and retains
-non-reparse directory handles while the transaction is active.
+non-reparse directory handles while the transaction is active. "Local NTFS"
+is decided from the volume that actually contains the root: the volume path
+is resolved with `GetVolumePathNameW` (so a mount point anywhere above the root
+is honored), its drive type must be fixed or removable (remote, RAM-disk,
+optical, and unknown drives are refused), and the filesystem name and the
+persistent-ACL flag are read through `GetVolumeInformationByHandleW` on a
+handle to the root itself.
 
 The relative path grammar rejects empty paths, absolute/anchored/drive/UNC
 paths, NUL, `.` and `..`, empty components, repeated separators, alternate
@@ -42,14 +48,22 @@ as a race-proof containment mechanism.
 
 POSIX passes Unicode strings to the native filesystem unchanged. macOS
 filesystem normalization aliases remain filesystem-defined. Windows rejects
-trailing spaces/dots, reserved DOS device basenames, alternate data stream
-syntax, and invalid Win32 filename characters. Windows case comparison and
-normalization remain filesystem-defined.
+trailing spaces/dots, alternate data stream syntax, invalid Win32 filename
+characters, and every reserved device basename with or without an extension:
+`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `CLOCK$`, `COM0`–`COM9`,
+`LPT0`–`LPT9`, and the superscript forms `COM¹`–`COM³` and `LPT¹`–`LPT³`.
+Spaces before the extension are ignored when matching, so `NUL .txt` is
+rejected. Windows case comparison and normalization remain filesystem-defined.
 
 ## Link and file-identity rules
 
 Destination inspection never follows a final symlink or reparse point. An
-existing directory or a file whose link count exceeds one is rejected. When a
+existing destination must be a regular file: directories, FIFOs, sockets,
+devices, and (on Windows) any handle whose `GetFileType` is not a disk file
+are rejected, as is a file whose link count exceeds one. On POSIX the retained
+overwrite handle is opened with `O_NONBLOCK | O_NOCTTY` and its type is
+re-verified through `fstat`, so a FIFO or device that races into the name
+cannot block or acquire a controlling terminal. When a
 caller supplies an already-open source descriptor, the sink records its native
 file identity and compares that identity with the destination during
 construction and immediately before publication. The source handle remains
@@ -92,9 +106,12 @@ values are rejected where integer bounds are required, caller bounds cannot
 exceed hard implementation ceilings, and overwrite defaults to false.
 
 `write` accepts exact `bytes`. Empty `bytes` is an accepted no-op. Each chunk
-and the checked cumulative total are validated before writing. Interrupted and
-partial system writes are retried until complete. A failed write makes the
-transaction non-committable but leaves deterministic abort available.
+and the checked cumulative total are validated before writing; a rejected
+bound writes nothing and leaves the sink open. Interrupted and partial system
+writes are retried until complete. Any other failure once writing has begun,
+including an unexpected exception or an interrupt such as `KeyboardInterrupt`,
+makes the transaction non-committable but leaves deterministic abort
+available.
 
 ## Publication
 
@@ -132,7 +149,11 @@ is not inherited.
 ## Durability and ambiguous outcomes
 
 POSIX performs file `fsync`, publication, staging-name cleanup, and containing
-directory `fsync`. Windows performs `FlushFileBuffers` before publication and
+directory `fsync`. On macOS, where `fsync` only hands data to the drive, the
+file barrier adds `fcntl(F_FULLFSYNC)` and the post-publication barrier issues
+`F_FULLFSYNC` after the directory `fsync` to drain the drive cache; a
+filesystem that refuses `F_FULLFSYNC` fails closed with the uncertain or
+not-published outcome. Windows performs `FlushFileBuffers` before publication and
 uses a write-through file handle plus a post-rename `FlushFileBuffers` metadata
 barrier on local NTFS. Windows does not claim a portable POSIX directory-fsync
 API.
@@ -167,6 +188,12 @@ Internal filesystem errors use existing stable codes `IO_FAILED`,
 `OUTPUT_EXISTS`, `LIMIT_EXCEEDED`, and `INTERNAL_ERROR`. Messages and reprs
 contain no trusted root, relative destination, temporary name, source or
 destination identity, staged bytes, or raw operating-system exception text.
+Every operating-system failure inside the facade, including `fstat`, `fsync`,
+and `fchmod` during construction, is converted to a typed error; an unexpected
+exception during commit is converted to `AtomicSinkError` with the outcome
+that matches whether promotion had happened. Errors survive `pickle` and
+`copy` with their code, state, and outcome intact, so they can cross process
+boundaries.
 
 ## State diagram
 
