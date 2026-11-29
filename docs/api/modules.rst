@@ -1,39 +1,70 @@
-API Reference
+API reference
 =============
 
-Core API
---------
+Package root
+------------
 
 .. automodule:: cryptography_suite
-    :members:
-    :undoc-members:
-    :show-inheritance:
+   :members:
+   :show-inheritance:
 
-Experimental API
-----------------
+Protector
+---------
 
-.. automodule:: cryptography_suite.experimental
-    :members:
-    :undoc-members:
-    :show-inheritance:
+.. automodule:: cryptography_suite.protector
+   :members:
 
-Legacy API
-----------
+Policy
+------
 
-.. automodule:: cryptography_suite.legacy
-    :members:
-    :undoc-members:
-    :show-inheritance:
+.. automodule:: cryptography_suite.policy
+   :members:
 
-Selecting a backend
+Encryption context
+------------------
+
+.. automodule:: cryptography_suite.context
+   :members: EncryptionContext
+
+Errors
+------
+
+.. automodule:: cryptography_suite.errors
+   :members:
+   :show-inheritance:
+
+Envelope models
+---------------
+
+.. automodule:: cryptography_suite.envelope
+   :members:
+
+Providers
+---------
+
+.. automodule:: cryptography_suite.providers
+   :members:
+
+Streaming
+---------
+
+.. automodule:: cryptography_suite.streaming
+   :members:
+
+Audit
+-----
+
+.. automodule:: cryptography_suite.audit
+   :members:
+
+Lifecycle
+---------
+
+.. automodule:: cryptography_suite.lifecycle
+   :members:
+
+Legacy declarations
 -------------------
 
-.. doctest::
-
-    >>> from cryptography_suite.crypto_backends import use_backend
-    >>> with use_backend("pyca"):
-    ...     pass
-    >>> with use_backend("sodium"):  # doctest: +SKIP
-    ...     pass
-    >>> with use_backend("rust"):  # doctest: +SKIP
-    ...     pass
+.. automodule:: cryptography_suite.legacy
+   :members:
