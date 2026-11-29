@@ -55,6 +55,12 @@ jobs:
       - name: Envelope vectors are current
         run: python tools/generate_envelope_vectors.py --check
 
+      - name: Conformance corpus is current
+        run: python tools/conformance.py generate --check
+
+      - name: Reference implementation passes the conformance suite
+        run: python tools/conformance.py check
+
       - name: README workflow references
         run: python tools/verify_docs_references.py
 

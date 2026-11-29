@@ -42,6 +42,11 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
 
+Any implementation, in any language, can measure itself against the
+[conformance suite](conformance/README.md): 248 envelopes with the
+outcome each must produce, and a one-command runner. The Python and
+JavaScript implementations agree on every case.
+
 The byte-level format is specified in
 [docs/v4/spec/envelope-format.md](docs/v4/spec/envelope-format.md), with
 reproducible [test vectors](docs/v4/spec/vectors/envelope-v4.0.json) that the
