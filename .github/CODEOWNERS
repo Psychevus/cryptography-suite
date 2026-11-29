@@ -1,0 +1,8 @@
+# Every change needs a code-owner review (RFC-0010 two-person rule).
+*                                   @Psychevus
+
+# Cryptographic format, suite, and secret handling need security review.
+/src/cryptography_suite/envelope/   @Psychevus
+/src/cryptography_suite/_internal/  @Psychevus
+/docs/v4/spec/                      @Psychevus
+/.github/workflows/                 @Psychevus

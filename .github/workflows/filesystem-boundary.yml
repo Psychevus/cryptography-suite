@@ -1,26 +1,27 @@
-name: Filesystem Boundary
+name: Platform Matrix
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: filesystem-boundary-${{ github.ref }}
+  group: platform-matrix-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  phase-4a:
-    name: Phase 4A (${{ matrix.label }})
+  platform:
+    name: ${{ matrix.label }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.14"]
         include:
           - os: ubuntu-latest
             label: Linux
@@ -28,24 +29,25 @@ jobs:
             label: Windows
           - os: macos-latest
             label: macOS
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
+          allow-prereleases: true
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
-            requirements.txt
             pyproject.toml
 
-      - name: Install package and validation dependencies
+      - name: Install
         run: |
-          python -m pip install --upgrade pip==24.2
           python -m pip install -r requirements-dev.txt
           python -m pip install -e .
 
@@ -58,21 +60,8 @@ jobs:
           root=Path(tempfile.mkdtemp()).absolute();
           print(json.dumps(asdict(AtomicFileSink.capabilities(root)),indent=2))"
 
-      - name: Validate filesystem contract and artifacts
-        run: >-
-          python -m pytest -ra
-          tests/unit/test_atomic_sink.py
-          tests/unit/test_atomic_failures.py
-          tests/negative/test_atomic_paths.py
-          tests/integration/test_atomic_concurrency.py
-          tests/contract/test_import_boundaries.py
-          tests/contract/test_root_api.py
-          tests/unit/test_public_submodules.py
-          tests/artifact/test_artifact_contract.py
-          tests/integration/test_installed_wheel.py
+      - name: Full test suite on this platform
+        run: python -m pytest
 
-      - name: Validate package typing and lint boundary
-        run: |
-          python -m mypy src/cryptography_suite
-          python -m ruff check src/cryptography_suite tests
-          python -m ruff format --check src/cryptography_suite tests
+      - name: Platform-specific strict typing
+        run: python -m mypy src/cryptography_suite
