@@ -15,6 +15,7 @@ import base64
 import contextlib
 import hashlib
 import secrets
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
@@ -68,6 +69,10 @@ _AUDIT_SCHEMA: Final = "cs-audit/1"
 _COMPONENT_ID: Final = "protector"
 _CONTEXT_COMMITMENT_PREFIX: Final = "cs4-ctx:"
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+# RFC-0031: how long a trusted key's canonical identifier (for example the
+# key ARN an AWS alias names) is reused before it is described again.
+_RESOLUTION_TTL_SECONDS: Final = 300.0
+_MAX_DECRYPTION_KEYS: Final = 256
 
 
 @dataclass
@@ -223,6 +228,41 @@ def _collect_recipient_keys(
             raise ValueError("recipient keys must name distinct logical keys")
         logical.add(identity)
     return tuple(keys)
+
+
+def _collect_decryption_keys(
+    recipient_keys: tuple[KeyRef, ...],
+    decryption_keys: object,
+    providers: Mapping[str, KeyProvider],
+) -> tuple[KeyRef, ...]:
+    """Return every key ``open`` may unwrap with: recipients, then the extras."""
+    if isinstance(decryption_keys, KeyRef) or not isinstance(decryption_keys, Iterable):
+        raise TypeError("decryption_keys must be an iterable of KeyRef")
+    extra = list(decryption_keys)
+    if len(extra) > _MAX_DECRYPTION_KEYS:
+        raise ValueError(f"at most {_MAX_DECRYPTION_KEYS} decryption keys")
+    seen = {(key.provider_id, key.key_id, key.version) for key in recipient_keys}
+    for key in extra:
+        if not isinstance(key, KeyRef):
+            raise TypeError("decryption_keys must contain only KeyRef values")
+        if key.provider_id not in providers:
+            raise ValueError(
+                "every decryption key must belong to a configured provider"
+            )
+        identity = (key.provider_id, key.key_id, key.version)
+        if identity in seen:
+            raise ValueError("decryption keys must be distinct from all other keys")
+        seen.add(identity)
+    return (*recipient_keys, *extra)
+
+
+def _names(key: KeyRef, recipient: codec.Recipient, canonical: str | None) -> bool:
+    """Whether ``recipient`` is a wrap under the trusted ``key``."""
+    return (
+        key.provider_id == recipient.provider_id
+        and (key.version is None or key.version == recipient.key_version)
+        and recipient.key_id in (key.key_id, canonical)
+    )
 
 
 def _rotation_target(
@@ -394,8 +434,16 @@ class Protector:
 
     Every sealed envelope carries one recipient per configured recipient key:
     the ``primary_key`` first, then each of ``additional_keys`` (for example a
-    second region's KMS key or an offline recovery key). Opening succeeds with
-    any configured provider that holds one of the envelope's recipients.
+    second region's KMS key or an offline recovery key).
+
+    Opening, rewrapping, and range reads unwrap only with *trusted* keys: the
+    recipient keys and any ``decryption_keys`` (for example a key retired from
+    sealing whose envelopes must stay readable). An envelope recipient that
+    names any other key is never sent to a provider, even one the provider's
+    credentials could use, so an envelope made under a key the caller does not
+    trust is not accepted as authentic (RFC-0031). A trusted key given by alias
+    is matched through the provider's canonical identifier, such as the key ARN
+    an AWS alias names; that resolution is cached for five minutes.
     """
 
     def __init__(
@@ -406,6 +454,7 @@ class Protector:
         provider: KeyProvider | None = None,
         providers: Iterable[KeyProvider] | None = None,
         additional_keys: Iterable[KeyRef] = (),
+        decryption_keys: Iterable[KeyRef] = (),
         audit_sink: AuditSink | None = None,
     ) -> None:
         if not isinstance(policy, Policy):
@@ -413,6 +462,9 @@ class Protector:
         configured = _collect_providers(provider, providers)
         recipient_keys = _collect_recipient_keys(
             primary_key, additional_keys, configured
+        )
+        trusted_keys = _collect_decryption_keys(
+            recipient_keys, decryption_keys, configured
         )
         if audit_sink is not None and not isinstance(audit_sink, AuditSink):
             raise TypeError("audit_sink must implement AuditSink")
@@ -428,6 +480,9 @@ class Protector:
         self._providers = configured
         self._policy = policy
         self._recipient_keys = recipient_keys
+        self._trusted_keys = trusted_keys
+        self._canonical: dict[KeyRef, tuple[str, float]] = {}
+        self._canonical_lock = threading.Lock()
         self._audit_sink = audit_sink
 
     def __repr__(self) -> str:
@@ -991,22 +1046,27 @@ class Protector:
         prefix: codec.EnvelopePrefix,
         operation: _Operation,
     ) -> tuple[SecretBytes, SuiteKeys, codec.Recipient]:
-        configured = [
-            recipient
-            for recipient in prefix.recipients
-            if recipient.provider_id in self._providers
-        ]
+        trusted, resolution_failure = self._trusted_recipients(prefix, operation)
         candidates = [
             recipient
-            for recipient in configured
+            for recipient in trusted
             if self._policy.permits_wrapping_algorithm(recipient.wrapping_algorithm)
         ]
         if not candidates:
-            if configured:
+            if trusted:
                 raise PolicyError(ErrorCode.POLICY_DENIED)
+            if resolution_failure is not None:
+                raise resolution_failure
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         failure: CryptographySuiteError = ProviderError(ErrorCode.KEY_NOT_FOUND)
+        attempted: set[tuple[str, str, str]] = set()
         for recipient in candidates:
+            # A key version is asked at most once, however many entries name
+            # it, so one envelope cannot multiply key-service calls.
+            identity = (recipient.provider_id, recipient.key_id, recipient.key_version)
+            if identity in attempted:
+                continue
+            attempted.add(identity)
             # The codec validates every field with rules at least as strict as
             # WrappedKey's, so this conversion cannot fail.
             wrapped = recipient.to_wrapped_key()
@@ -1049,6 +1109,68 @@ class Protector:
                 continue
             return dek, keys, recipient
         raise failure
+
+    def _trusted_recipients(
+        self, prefix: codec.EnvelopePrefix, operation: _Operation
+    ) -> tuple[list[codec.Recipient], CryptographySuiteError | None]:
+        """The envelope's recipients that name a trusted key, in order.
+
+        Literal matches need no provider call. Only when a recipient of a
+        configured provider matches no trusted key literally are that
+        provider's trusted keys resolved to their canonical identifiers; a
+        resolution failure is returned so it can be reported if nothing else
+        is usable.
+        """
+        configured = [
+            recipient
+            for recipient in prefix.recipients
+            if recipient.provider_id in self._providers
+        ]
+        unmatched = {
+            recipient.provider_id
+            for recipient in configured
+            if not any(_names(key, recipient, None) for key in self._trusted_keys)
+        }
+        canonical: dict[KeyRef, str] = {}
+        failure: CryptographySuiteError | None = None
+        for key in self._trusted_keys:
+            if key.provider_id not in unmatched:
+                continue
+            try:
+                canonical[key] = self._canonical_key_id(key, operation)
+            except CryptographySuiteError as error:
+                failure = failure or error
+        trusted = [
+            recipient
+            for recipient in configured
+            if any(
+                _names(key, recipient, canonical.get(key)) for key in self._trusted_keys
+            )
+        ]
+        return trusted, failure
+
+    def _canonical_key_id(self, key: KeyRef, operation: _Operation) -> str:
+        now = time.monotonic()
+        with self._canonical_lock:
+            cached = self._canonical.get(key)
+        if cached is not None and cached[1] > now:
+            return cached[0]
+        provider = self._providers[key.provider_id]
+        description = self._call(
+            operation,
+            lambda: provider.describe_key(key, request=operation.request),
+        )
+        if (
+            not isinstance(description, KeyDescription)
+            or description.key.provider_id != key.provider_id
+        ):
+            raise ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
+        with self._canonical_lock:
+            self._canonical[key] = (
+                description.key.key_id,
+                now + _RESOLUTION_TTL_SECONDS,
+            )
+        return description.key.key_id
 
     @staticmethod
     def _adopt_secret(secret: object) -> SecretBytes:

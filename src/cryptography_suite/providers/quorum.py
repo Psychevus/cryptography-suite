@@ -23,6 +23,13 @@ Sealing needs only the custodians' public keys. Recovery works either way:
   custodian runs :func:`release_share` on their own machine, which decrypts
   only their share and re-encrypts it to the ceremony's ephemeral key, and
   the coordinator's next open succeeds once ``threshold`` releases arrived.
+
+A released share is only as honest as its custodian. Recovery therefore
+searches the released shares for a combination that the integrity tag
+accepts, so one dishonest release cannot block recovery once enough honest
+ones are in, and every other release is checked against the recovered
+polynomial; an inconsistent one is discarded and its request listed in
+:attr:`RecoveryCeremony.rejected` (RFC-0031).
 A quorum version names its threshold and custodian set; changing either is a
 new version under the same ``key_id``, and ``rewrap`` moves envelopes to it.
 
@@ -37,6 +44,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import itertools
 import json
 import re
 import secrets
@@ -45,7 +53,7 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Final
+from typing import Final, cast
 
 from .._internal.secrets import SecretBytes
 from .._internal.validation import validate_provider_id
@@ -154,6 +162,11 @@ def split_secret(secret: bytes, *, threshold: int, count: int) -> list[bytearray
 
 def combine_shares(points: Sequence[tuple[int, bytes | bytearray]]) -> bytearray:
     """Interpolate at zero from ``(x, share)`` points with distinct nonzero ``x``."""
+    return _interpolate(points, 0)
+
+
+def _interpolate(points: Sequence[tuple[int, bytes | bytearray]], at: int) -> bytearray:
+    """The polynomial through ``points`` evaluated at ``at`` (Lagrange)."""
     xs = [x for x, _ in points]
     if (
         len(points) < 2
@@ -167,7 +180,8 @@ def combine_shares(points: Sequence[tuple[int, bytes | bytearray]]) -> bytearray
         basis = 1
         for x_j in xs:
             if x_j != x_i:
-                basis = _mul(basis, _div(x_j, x_j ^ x_i))
+                # (at - x_j) / (x_i - x_j); subtraction is XOR in GF(2^8).
+                basis = _mul(basis, _mul(at ^ x_j, _div(1, x_i ^ x_j)))
         for position, value in enumerate(share):
             secret[position] ^= _mul(basis, value)
     return secret
@@ -423,6 +437,8 @@ class RecoveryCeremony:
         self._requests: dict[str, ShareRequest] = {}
         self._asked: set[tuple[_Slot, int]] = set()
         self._shares: dict[_Slot, dict[int, bytearray]] = {}
+        self._released_by: dict[tuple[_Slot, int], ShareRequest] = {}
+        self._rejected: list[ShareRequest] = []
 
     def __repr__(self) -> str:
         with self._lock:
@@ -438,6 +454,16 @@ class RecoveryCeremony:
     def requests(self) -> tuple[ShareRequest, ...]:
         with self._lock:
             return tuple(self._requests.values())
+
+    @property
+    def rejected(self) -> tuple[ShareRequest, ...]:
+        """Requests whose released share proved inconsistent, oldest first.
+
+        Each names the custodian (by key fingerprint) whose release did not
+        lie on the recovered polynomial: investigate them.
+        """
+        with self._lock:
+            return tuple(self._rejected)
 
     def accept(self, response: str) -> ShareRequest:
         """Store one custodian's release; returns the request it answers."""
@@ -474,6 +500,7 @@ class RecoveryCeremony:
         )
         with self._lock:
             self._shares.setdefault(slot, {})[request.index - 1] = share
+            self._released_by[(slot, request.index - 1)] = request
         return request
 
     def close(self) -> None:
@@ -485,6 +512,18 @@ class RecoveryCeremony:
             self._shares.clear()
             self._requests.clear()
             self._asked.clear()
+            self._released_by.clear()
+            self._rejected.clear()
+
+    def _reject(self, slot: _Slot, index: int) -> None:
+        """Discard an inconsistent release and record whose it was."""
+        with self._lock:
+            share = self._shares.get(slot, {}).pop(index, None)
+            if share is not None:
+                share[:] = bytes(len(share))
+            request = self._released_by.pop((slot, index), None)
+            if request is not None:
+                self._rejected.append(request)
 
     def _released(self, slot: _Slot) -> dict[int, bytes]:
         with self._lock:
@@ -734,20 +773,20 @@ class QuorumRecipientProvider:
         tag = wrapped_key.opaque_bytes[-_TAG_LENGTH:]
         entries = self._parse(body, quorum)
         digest = hashlib.sha256(binding).digest()
+        # Local shares are decrypted here under their AEAD binding, so they
+        # are trusted; released shares come from custodians and are not.
         available = self._available(quorum)[: quorum.threshold]
         slot = (self._provider_id, wrapped_key.key_id, version, digest.hex())
         released = self._ceremony._released(slot) if self._ceremony is not None else {}
-        usable = [index for index in released if index not in available]
-        usable = usable[: max(0, quorum.threshold - len(available))]
-        if len(available) + len(usable) < quorum.threshold:
+        offered = sorted(index for index in released if index not in available)
+        need = quorum.threshold - len(available)
+        if len(offered) < need:
             if self._ceremony is not None:
                 have = set(available) | set(released)
                 missing = [i for i in range(len(entries)) if i not in have]
                 self._ceremony._ask(slot, quorum, entries, missing)
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
-        points: list[tuple[int, bytearray]] = [
-            (index + 1, bytearray(released[index])) for index in usable
-        ]
+        points: list[tuple[int, bytearray]] = []
         try:
             for index in available:
                 fingerprint = quorum.custodians[index]
@@ -771,16 +810,48 @@ class QuorumRecipientProvider:
                 finally:
                     view.release()
                     share.close()
-            secret = combine_shares(points)
-            try:
-                if not hmac.compare_digest(tag, _integrity_tag(secret, body, binding)):
-                    raise AuthenticationError()
-                return SecretBytes(bytes(secret))
-            finally:
-                secret[:] = bytes(len(secret))
+            # At most C(16, 8) = 12,870 combinations, each a few hundred
+            # table lookups and one HMAC.
+            for chosen in itertools.combinations(offered, need):
+                extra = [(i + 1, bytearray(released[i])) for i in chosen]
+                attempt = points + extra
+                try:
+                    # A release of the wrong length cannot be a share.
+                    if len({len(share) for _, share in attempt}) != 1:
+                        continue
+                    secret = combine_shares(attempt)
+                    try:
+                        if hmac.compare_digest(
+                            tag, _integrity_tag(secret, body, binding)
+                        ):
+                            self._audit_releases(slot, attempt, released, chosen)
+                            return SecretBytes(bytes(secret))
+                    finally:
+                        secret[:] = bytes(len(secret))
+                finally:
+                    for _, value in extra:
+                        value[:] = bytes(len(value))
+            raise AuthenticationError()
         finally:
             for _, value in points:
                 value[:] = bytes(len(value))
+
+    def _audit_releases(
+        self,
+        slot: _Slot,
+        points: Sequence[tuple[int, bytearray]],
+        released: dict[int, bytes],
+        chosen: Sequence[int],
+    ) -> None:
+        """Reject every unused release that misses the recovered polynomial."""
+        for index in sorted(set(released) - set(chosen)):
+            expected = _interpolate(points, index + 1)
+            try:
+                if not hmac.compare_digest(bytes(expected), released[index]):
+                    # The ceremony exists: released shares come only from it.
+                    cast(RecoveryCeremony, self._ceremony)._reject(slot, index)
+            finally:
+                expected[:] = bytes(len(expected))
 
     def health_check(self, *, request: ProviderRequest) -> ProviderHealth:
         del request

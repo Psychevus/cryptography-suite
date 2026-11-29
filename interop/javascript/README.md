@@ -23,16 +23,27 @@ It exists for two reasons:
 ```js
 import { openEnvelope, inspectEnvelope } from "./src/envelope-reader.mjs";
 
+const TRUSTED_KEYS = new Set(["arn:aws:kms:eu-west-1:111122223333:key/1234abcd"]);
+
 const plaintext = await openEnvelope(envelopeBytes, {
   context: { tenant: "acme", purpose: "invoice-archive" },
   // Return the 32-byte data key for recipients you can unwrap (with your key
   // service SDK or an HPKE library), undefined to skip one, or throw.
   unwrap: async (recipient, protectedBytes) => {
     if (recipient.providerId !== "com.example.kms") return undefined;
-    return myKeyService.unwrap(recipient.wrappedKey, protectedBytes);
+    if (!TRUSTED_KEYS.has(recipient.keyId)) return undefined;
+    return myKeyService.unwrap(recipient.keyId, recipient.wrappedKey, protectedBytes);
   },
 });
 ```
+
+**Decide trust in `unwrap`.** Every recipient field is chosen by whoever made
+the envelope. A key service decrypts with any key your credentials can use,
+including one an attacker created and shared with you, so an `unwrap` that
+passes any `keyId` through would accept an envelope that attacker wrote as
+authentic. Skip every recipient whose key you do not trust, and ask the key
+service for exactly the key `keyId` names. The Python `Protector` enforces
+this itself (RFC-0031).
 
 `sealEnvelope` (in `src/envelope-sealer.mjs`) writes one-shot envelopes that
 Python services open:

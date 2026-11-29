@@ -201,6 +201,12 @@ KMS key is disabled or a region is lost, the recovery identity opens
 everything; when the KMS key rotates, `rewrap` replaces only the KMS
 recipient and keeps the escrow one.
 
+Opening uses only the keys a `Protector` is configured with, plus any
+`decryption_keys` you list (such as a key retired from sealing). A recipient
+that names any other key is never sent to a key service, even one your
+credentials could use, so an envelope someone made under their own key is
+not accepted as yours ([RFC-0031](docs/v4/rfcs/RFC-0031-security-audit.md)).
+
 ## Streams, ranges, and rewrap at scale
 
 ```python

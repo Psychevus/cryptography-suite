@@ -29,6 +29,7 @@ from cryptography_suite.providers.hpke import (
     HpkeKem,
     PrivateKey,
     generate_private_key,
+    key_version,
     post_quantum_available,
 )
 from cryptography_suite.providers.quorum import (
@@ -36,7 +37,9 @@ from cryptography_suite.providers.quorum import (
     QuorumRecipientProvider,
     RecoveryCeremony,
     ShareRequest,
+    combine_shares,
     release_share,
+    split_secret,
 )
 
 CONTEXT = EncryptionContext({"tenant": "acme"}, purpose="board-recovery")
@@ -280,3 +283,134 @@ def test_classical_ceremony_keys_without_ml_kem(
 def test_provider_construction_is_validated() -> None:
     with pytest.raises(TypeError):
         QuorumRecipientProvider(ceremony=object())  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# RFC-0031 (security audit, F-4): one dishonest custodian cannot block
+# recovery, and is named.
+
+
+def _five_custodians() -> list[PrivateKey]:
+    return [generate_private_key(HpkeKem.X25519) for _ in range(5)]
+
+
+def _sealed_three_of_five(custodians: list[PrivateKey]) -> bytes:
+    kms = FakeKeyProvider("test.kms")
+    sealer = QuorumRecipientProvider()
+    sealer.add_quorum(
+        "board", [custodian.public_key() for custodian in custodians], threshold=3
+    )
+    return (
+        Protector(
+            providers=[kms, sealer],
+            policy=Policy(),
+            primary_key=kms.add_key("data"),
+            additional_keys=[KeyRef(DEFAULT_PROVIDER_ID, "board")],
+        )
+        .seal(SECRET, context=CONTEXT)
+        .data
+    )
+
+
+def _three_of_five_coordinator(
+    custodians: list[PrivateKey], ceremony: RecoveryCeremony
+) -> tuple[Protector, QuorumRecipientProvider]:
+    provider = QuorumRecipientProvider(ceremony=ceremony)
+    key = provider.add_quorum(
+        "board", [custodian.public_key() for custodian in custodians], threshold=3
+    )
+    return Protector(provider=provider, policy=Policy(), primary_key=key), provider
+
+
+def _release(ceremony: RecoveryCeremony, custodians: list[PrivateKey], i: int) -> None:
+    ceremony.accept(release_share(_request_for(ceremony, i), custodians[i]))
+
+
+def _corrupt(
+    ceremony: RecoveryCeremony, index: int, *, length: int | None = None
+) -> None:
+    """What a dishonest custodian's release looks like once decrypted."""
+    (shares,) = ceremony._shares.values()
+    if length is None:
+        shares[index][0] ^= 0x01
+    else:
+        shares[index] = bytearray(length)
+
+
+def test_a_dishonest_release_is_outvoted_and_named() -> None:
+    custodians = _five_custodians()
+    envelope = _sealed_three_of_five(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _three_of_five_coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    for index in (0, 1, 2):
+        _release(ceremony, custodians, index)
+    _corrupt(ceremony, 1)
+    # Three releases, one dishonest: no combination verifies.
+    with pytest.raises(AuthenticationError):
+        reader.open(envelope, context=CONTEXT)
+    assert not ceremony.rejected
+    # A fourth honest release outvotes it, and the dishonest one is named.
+    _release(ceremony, custodians, 3)
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+    (rejected,) = ceremony.rejected
+    assert rejected.index == 2
+    assert rejected.custodian == key_version(custodians[1].public_key())
+    (shares,) = ceremony._shares.values()
+    assert sorted(shares) == [0, 2, 3]
+    # Recovery keeps working without it.
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+    ceremony.close()
+    assert ceremony.rejected == ()
+
+
+def test_a_release_of_the_wrong_length_is_skipped_and_named() -> None:
+    custodians = _five_custodians()
+    envelope = _sealed_three_of_five(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _three_of_five_coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    for index in (0, 1, 2, 3):
+        _release(ceremony, custodians, index)
+    _corrupt(ceremony, 0, length=31)
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+    assert [request.index for request in ceremony.rejected] == [1]
+
+
+def test_releases_beside_enough_local_custodians_are_checked() -> None:
+    custodians = _five_custodians()
+    envelope = _sealed_three_of_five(custodians)
+    ceremony = RecoveryCeremony()
+    reader, provider = _three_of_five_coordinator(custodians, ceremony)
+    for index in (0, 1):
+        provider.add_custodian_identity(custodians[index])
+    _first_attempt(reader, envelope)
+    # Only the absent custodians are asked; both answer, one dishonestly.
+    assert sorted(request.index for request in ceremony.requests()) == [3, 4, 5]
+    for index in (2, 3):
+        _release(ceremony, custodians, index)
+    _corrupt(ceremony, 3)
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+    assert [request.index for request in ceremony.rejected] == [4]
+
+    # Enough local custodians: their shares are authenticated, so a wrong
+    # tag is final and not a search.
+    for index in (2,):
+        provider.add_custodian_identity(custodians[index])
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+
+
+def test_interpolation_reproduces_every_share() -> None:
+    secret = bytes(range(32))
+    shares = split_secret(secret, threshold=3, count=5)
+    points = [(index + 1, shares[index]) for index in (0, 2, 4)]
+    assert combine_shares(points) == secret
+    for index in range(5):
+        assert quorum_module._interpolate(points, index + 1) == shares[index]
+
+
+def test_rejecting_after_close_is_a_no_op() -> None:
+    """A release can be withdrawn by close() between recovery and its audit."""
+    ceremony = RecoveryCeremony()
+    ceremony._reject(("p", "k", "v", "0" * 64), 0)
+    assert ceremony.rejected == ()

@@ -276,6 +276,12 @@ def _translate(error: Exception, *, decrypting: bool) -> CryptographySuiteError:
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
 
 
+def _is_version_of(version: str, key_id: str) -> bool:
+    """Whether `version` names a version of the crypto key `key_id`."""
+    number = version.removeprefix(key_id + _VERSION_SEPARATOR)
+    return number != version and number.isascii() and number.isdigit()
+
+
 def _corrupted() -> ProviderError:
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE, retryable=True)
 
@@ -334,7 +340,7 @@ class GcpKmsProvider:
         if key.version is None:
             version = getattr(crypto_key, "primary", None)
         else:
-            if not key.version.startswith(key.key_id + _VERSION_SEPARATOR):
+            if not _is_version_of(key.version, key.key_id):
                 raise ProviderError(ErrorCode.KEY_NOT_FOUND)
             version = self._call("get_crypto_key_version", {"name": key.version})
         version_name = getattr(version, "name", None)
@@ -495,6 +501,11 @@ class GcpKmsProvider:
     ) -> SecretBuffer:
         suite = _KEM_SUITES[algorithm]
         opaque = wrapped_key.opaque_bytes
+        # The version names the key that decapsulates; it must be a version of
+        # the key the recipient's key_id names, which is what the Protector
+        # checks against its trusted keys (RFC-0031).
+        if not _is_version_of(wrapped_key.version, wrapped_key.key_id):
+            raise AuthenticationError()
         if len(opaque) <= suite.enc_length:
             raise AuthenticationError()
         enc, sealed = opaque[: suite.enc_length], opaque[suite.enc_length :]

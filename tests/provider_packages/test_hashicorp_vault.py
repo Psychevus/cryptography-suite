@@ -493,3 +493,47 @@ def test_through_the_real_hvac_client_over_http(vault: FakeTransit) -> None:
     with pytest.raises(ProviderError) as missing:
         provider.describe_key(KeyRef(PROVIDER_ID, "missing"), request=REQUEST)
     assert missing.value.code is ErrorCode.KEY_NOT_FOUND
+
+
+def test_key_names_outside_vaults_grammar_never_reach_the_client(
+    vault: FakeTransit,
+) -> None:
+    """RFC-0031 F-3: hvac does not escape "/" or "..", so a name from an
+    envelope could reach another mount or API with the reader's token."""
+    provider = VaultTransitProvider(_client(vault))
+    wrapped = _wrap(provider)
+    vault.calls.clear()
+    for name in (
+        "../../sys/policy/x",
+        "transit-b/decrypt/key",
+        "a/b",
+        "-leading",
+        "trailing-",
+        ".hidden",
+        "has space",
+        "\u043a\u043b\u044e\u0447",
+    ):
+        for attempt in (
+            lambda name=name: provider.describe_key(
+                KeyRef(PROVIDER_ID, name), request=REQUEST
+            ),
+            lambda name=name: provider.wrap_data_key(
+                BorrowedSecret(bytes(32)),
+                key=KeyRef(PROVIDER_ID, name, "1"),
+                binding=b"h",
+                request=REQUEST,
+            ),
+            lambda name=name: _unwrap(provider, replace(wrapped, key_id=name)),
+        ):
+            with pytest.raises(ProviderError) as refused:
+                attempt()
+            assert refused.value.code is ErrorCode.KEY_NOT_FOUND
+    assert vault.calls == []
+    for bad in ("../health", "", 5):
+        with pytest.raises(ValueError):
+            VaultTransitProvider(_client(vault), health_key=bad)  # type: ignore[arg-type]
+    # Names Vault itself accepts still work.
+    for name in ("p", "team.payments-2026@eu", "_x9"):
+        vault.create(name)
+        description = provider.describe_key(KeyRef(PROVIDER_ID, name), request=REQUEST)
+        assert description.key.key_id == name

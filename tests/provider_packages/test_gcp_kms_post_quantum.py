@@ -447,3 +447,36 @@ def test_requests_are_valid_cloud_kms_messages(
             assert message.public_key_format.name == request["public_key_format"]
         if operation == "decapsulate":
             assert message.ciphertext_crc32c == crc32c(request["ciphertext"])
+
+
+@requires_ml_kem
+def test_a_version_of_another_key_is_refused_before_kms_is_asked() -> None:
+    """RFC-0031 F-2: the decapsulating version must belong to the key_id."""
+    kms = FakeKemKms()
+    kms.create("ML_KEM_768")
+    other = KEY.replace("/archive", "/attacker")
+    attacker_version = kms.create("ML_KEM_768", name=other)
+    provider = GcpKmsProvider(kms)
+    wrapped = provider.wrap_data_key(
+        BorrowedSecret(bytes(range(32))),
+        key=KeyRef(PROVIDER_ID, other, attacker_version),
+        binding=b"h",
+        request=REQUEST,
+    )
+    assert _unwrap(provider, wrapped) == bytes(range(32))
+    kms.calls.clear()
+    for version in (
+        attacker_version,
+        f"{KEY}/cryptoKeyVersions/",
+        f"{KEY}/cryptoKeyVersions/1x",
+        f"{KEY}/cryptoKeyVersions/\uff11",
+        KEY,
+    ):
+        with pytest.raises(AuthenticationError):
+            _unwrap(provider, replace(wrapped, key_id=KEY, version=version))
+    assert kms.calls == []
+    with pytest.raises(ProviderError) as unknown:
+        provider.describe_key(
+            KeyRef(PROVIDER_ID, KEY, f"{KEY}/cryptoKeyVersions/1x"), request=REQUEST
+        )
+    assert unknown.value.code is ErrorCode.KEY_NOT_FOUND

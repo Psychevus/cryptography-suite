@@ -15,7 +15,11 @@ retries do not stack with the policy's bounded retry budget.
   where ``binding`` is the envelope's protected header. KMS authenticates
   that context, and it appears in CloudTrail, which links every key use to
   an envelope without revealing it.
-* ``Decrypt`` is pinned to the recorded key ARN.
+* ``Decrypt`` is pinned to the recorded key ARN. The key identifier and the
+  version of a wrap are both that ARN; a recipient whose two fields differ
+  is refused before KMS is called, so the key used is always the one the
+  ``key_id`` names, which the ``Protector`` checks against its trusted keys
+  (RFC-0031).
 """
 
 from __future__ import annotations
@@ -246,10 +250,12 @@ class AwsKmsProvider:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+        if wrapped_key.version != wrapped_key.key_id:
+            raise AuthenticationError()
         response = self._call(
             "decrypt",
             CiphertextBlob=wrapped_key.opaque_bytes,
-            KeyId=wrapped_key.version,
+            KeyId=wrapped_key.key_id,
             EncryptionContext=binding_context(binding),
             EncryptionAlgorithm=_ALGORITHM,
             **self._grants,

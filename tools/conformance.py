@@ -224,10 +224,17 @@ def _context(pairs: list[list[Any]]) -> EncryptionContext:
 
 
 def _reader(keks: dict[str, bytes]) -> Protector:
+    # The reader trusts every key the corpus publishes, at any version, and
+    # nothing else (RFC-0031); recipients naming other keys are skipped.
+    trusted = [
+        KeyRef(PROVIDER_ID, key_id)
+        for key_id in dict.fromkeys(name.split("/")[0] for name in keks)
+    ]
     return Protector(
         provider=CorpusProvider(keks),
         policy=Policy(),
-        primary_key=KeyRef(PROVIDER_ID, next(iter(keks)).split("/")[0]),
+        primary_key=trusted[0],
+        decryption_keys=trusted[1:],
     )
 
 

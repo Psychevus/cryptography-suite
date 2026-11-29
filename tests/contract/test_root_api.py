@@ -29,6 +29,7 @@ EXPECTED_SIGNATURES = {
         "provider: 'KeyProvider | None' = None, "
         "providers: 'Iterable[KeyProvider] | None' = None, "
         "additional_keys: 'Iterable[KeyRef]' = (), "
+        "decryption_keys: 'Iterable[KeyRef]' = (), "
         "audit_sink: 'AuditSink | None' = None) -> 'None'"
     ),
     "seal": (

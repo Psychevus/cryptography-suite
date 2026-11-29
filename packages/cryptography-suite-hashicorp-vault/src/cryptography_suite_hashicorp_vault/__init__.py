@@ -16,6 +16,10 @@ tokens, or the environment and does not import hvac itself.
   so Vault itself authenticates the binding.
 * Versions below the key's ``min_decryption_version`` are reported as
   disabled, so the protector falls back to another recipient.
+* A key name must match Vault's own grammar for Transit names before it is
+  used: hvac puts names into request paths without escaping ``/`` or ``..``,
+  so a name from an envelope could otherwise reach another mount or API
+  with the reader's token (RFC-0031).
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -53,6 +58,9 @@ PROVIDER_ID: Final = "com.hashicorp.vault.transit"
 WRAPPING_ALGORITHM: Final = "vault-transit-aead-bound"
 AEAD_KEY_TYPES: Final = frozenset({"aes128-gcm96", "aes256-gcm96", "chacha20-poly1305"})
 _AAD_LABEL: Final = b"cryptography-suite/v4 binding\x00"
+# Vault's GenericNameRegex for Transit key names (with "@", which newer
+# releases accept): no "/", so a valid name never leaves the mount.
+_KEY_NAME: Final = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_.@-]*[A-Za-z0-9_])?")
 
 #: hvac exception class name -> (code, retryable).
 _ERRORS: Final[dict[str, tuple[ErrorCode, bool]]] = {
@@ -107,6 +115,12 @@ def _data(response: object) -> Mapping[str, Any]:
     return data
 
 
+def _key_name(name: str) -> str:
+    if _KEY_NAME.fullmatch(name) is None:
+        raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+    return name
+
+
 def _version_number(version: str) -> int:
     if not version.isascii() or not version.isdigit() or version.startswith("0"):
         raise ProviderError(ErrorCode.KEY_NOT_FOUND)
@@ -132,8 +146,10 @@ class VaultTransitProvider:
             raise ValueError("mount_point must be a non-empty path")
         # Validated by KeyRef's provider-id and identifier grammars.
         KeyRef(provider_id, "validation")
-        if health_key is not None:
-            KeyRef(provider_id, health_key)
+        if health_key is not None and (
+            type(health_key) is not str or _KEY_NAME.fullmatch(health_key) is None
+        ):
+            raise ValueError("health_key must be a Vault Transit key name")
         self._transit = transit
         self._mount_point = mount_point
         self._provider_id = provider_id
@@ -160,7 +176,7 @@ class VaultTransitProvider:
         del request
         if key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
-        data = self._call("read_key", name=key.key_id)
+        data = self._call("read_key", name=_key_name(key.key_id))
         latest = data.get("latest_version")
         versions = data.get("keys")
         if type(latest) is not int or latest < 1 or not isinstance(versions, Mapping):
@@ -211,7 +227,7 @@ class VaultTransitProvider:
             view.release()
         data = self._call(
             "encrypt_data",
-            name=key.key_id,
+            name=_key_name(key.key_id),
             plaintext=plaintext,
             key_version=number,
             associated_data=binding_associated_data(binding),
@@ -251,7 +267,7 @@ class VaultTransitProvider:
         data = self._call(
             "decrypt_data",
             decrypting=True,
-            name=wrapped_key.key_id,
+            name=_key_name(wrapped_key.key_id),
             ciphertext=opaque.decode("ascii"),
             associated_data=binding_associated_data(binding),
         )

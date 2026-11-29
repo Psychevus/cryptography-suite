@@ -190,6 +190,33 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   reserved device name, requires a local NTFS volume on Windows, uses
   `F_FULLFSYNC` on macOS, and becomes uncommittable after any unexpected
   failure during a write.
+- Security audit (RFC-0031):
+  - **High.** Opening, rewrapping, and range reads now unwrap only with
+    trusted keys: the `Protector`'s recipient keys and its new
+    `decryption_keys`. Before, any recipient of a configured provider was
+    tried with the key the envelope named. A key service decrypts with any
+    key the caller's credentials can use, so an envelope someone made under
+    their own key, shared with the reader, opened as authentic. Aliases
+    resolve through `describe_key` (cached for five minutes), and each key
+    version is asked at most once.
+  - **High.** The AWS KMS provider decrypts with the key the `key_id` names,
+    and refuses a recipient whose version names another key. The Google
+    Cloud KMS provider refuses a KEM version that is not a version of the
+    recipient's key.
+  - **Medium.** The Vault Transit provider refuses key names outside
+    Vault's grammar before calling hvac, which does not escape `/` or `..`
+    in request paths.
+  - **Medium.** Distributed quorum recovery searches released shares for a
+    combination the integrity tag accepts, so one dishonest custodian cannot
+    block recovery. Releases that do not lie on the recovered polynomial
+    are discarded and listed in `RecoveryCeremony.rejected`.
+  - **Low.** The CLI escapes non-printing characters (C1 controls,
+    bidirectional overrides) from envelope fields in text output.
+  - `.gitattributes` keeps checksummed vectors byte-exact on Windows
+    checkouts.
+  - Mutation testing of the security-critical modules found untested
+    boundaries in the envelope parser; each limit is now tested from both
+    sides.
 
 ## Unreleased 3.x hardening (superseded by v4, never released)
 

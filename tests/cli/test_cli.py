@@ -710,3 +710,25 @@ def test_post_quantum_identities_end_to_end(tmp_path: Path, kem: HpkeKem) -> Non
     )
     assert opened.code == 0, opened.err
     assert (tmp_path / "opened.txt").read_bytes() == SECRET
+
+
+def test_text_output_escapes_what_a_terminal_could_act_on() -> None:
+    """RFC-0031 F-6: unauthenticated envelope text never reaches the terminal raw."""
+    hostile = "cs4-policy\u202egnp.exe\u009b31mred\u2028\x85end"
+    status = {
+        "result": {
+            "metadata": {
+                "profile": "one-shot",
+                "chunk_count": 1,
+                "recipients": [],
+                "authentication_status": "not_verified",
+                "policy_id": hostile,
+            }
+        },
+        "warnings": [],
+    }
+    rendered = cli_main._text("inspect", status)
+    assert "\\u202e" in rendered and "\\u009b" in rendered
+    assert "\\u2028" in rendered and "\\u0085" in rendered
+    assert all(character not in rendered for character in "\u202e\u009b\u2028\x85")
+    assert cli_main._printable("ordinary-policy_1") == "ordinary-policy_1"

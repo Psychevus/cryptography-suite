@@ -173,8 +173,14 @@ def test_fips_backend_detection(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_only_approved_recipients_are_sealed_or_opened(fips_backend: None) -> None:
     provider, p384, x25519 = _provider()
     policy = Policy.fips(approved_providers=[provider.provider_id])
+    # The X25519 key is trusted for opening, so the refusals below are the
+    # FIPS policy's, not the trusted-key rule's (RFC-0031).
     approved = Protector(
-        provider=provider, policy=policy, primary_key=p384, audit_sink=Sink()
+        provider=provider,
+        policy=policy,
+        primary_key=p384,
+        decryption_keys=[x25519],
+        audit_sink=Sink(),
     )
     envelope = approved.seal(b"classified", context=CONTEXT)
     assert approved.open(envelope, context=CONTEXT) == b"classified"

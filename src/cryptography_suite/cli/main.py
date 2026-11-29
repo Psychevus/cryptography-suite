@@ -227,12 +227,22 @@ def _protector(
     session: _Session, policy: Policy, *, needs_secret: bool
 ) -> tuple[Protector, ProviderConfig]:
     config, providers = _providers(session, needs_secret=needs_secret)
+    # Every key the operator named in the configuration is trusted for
+    # opening; nothing an envelope names on its own is (RFC-0031).
+    recipient_keys = {config.primary_key, *config.additional_keys}
+    configured = {provider.provider_id for provider in providers}
+    decryption_keys = [
+        key
+        for key in dict.fromkeys(config.keys.values())
+        if key not in recipient_keys and key.provider_id in configured
+    ]
     try:
         protector = Protector(
             providers=providers,
             policy=policy,
             primary_key=config.primary_key,
             additional_keys=config.additional_keys,
+            decryption_keys=decryption_keys,
         )
     except (TypeError, ValueError):
         raise UsageError("the provider configuration is inconsistent") from None
@@ -545,6 +555,19 @@ def _classify(failure: BaseException) -> tuple[dict[str, Any], int]:
     return _error(internal.code.value, "internal", str(internal), False, {}), 70
 
 
+def _printable(text: str) -> str:
+    """Escape what a terminal could act on or render deceptively.
+
+    Envelope fields reach the terminal unauthenticated. The format already
+    rejects C0 controls; this also escapes C1 controls (such as CSI, U+009B),
+    bidirectional overrides, and other non-printing characters (RFC-0031).
+    """
+    return "".join(
+        character if character.isprintable() else f"\\u{ord(character):04x}"
+        for character in text
+    )
+
+
 def _text(label: str, status: dict[str, Any]) -> str:
     result = status["result"]
     lines = [f"{label}: ok"]
@@ -555,7 +578,7 @@ def _text(label: str, status: dict[str, Any]) -> str:
             f"{len(metadata['recipients'])} recipient(s), "
             f"{metadata['authentication_status']}"
         )
-        lines.append(f"  policy {metadata['policy_id']}")
+        lines.append(f"  policy {_printable(metadata['policy_id'])}")
     else:
         lines.extend(
             f"  {key}: {json.dumps(value)}"

@@ -51,7 +51,9 @@ class Protector:
   recipient cannot be resolved or wrapped, nothing is emitted: a silently
   missing escrow recipient would surface only during an incident.
 - **Open** tries, in envelope order, each recipient whose provider is
-  configured. Authentication failures, provider failures, and
+  configured. (Amended by RFC-0031: only recipients that name a trusted
+  key, a recipient key or a declared decryption key, are tried, each key
+  version once.) Authentication failures, provider failures, and
   `KEY_STATE_DENIED` move on to the next recipient (a disabled or destroyed
   primary version is precisely the case an escrow recipient exists for); any
   other policy refusal is final.

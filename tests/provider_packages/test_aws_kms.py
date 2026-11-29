@@ -9,6 +9,7 @@ import secrets
 import struct
 from collections import defaultdict
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -36,6 +37,7 @@ from cryptography_suite import (
 )
 from cryptography_suite.providers import (
     KeyCapability,
+    KeyDescription,
     ProviderHealthStatus,
     ProviderKeyState,
     ProviderRequest,
@@ -372,3 +374,90 @@ def test_construction_is_validated(kms: FakeKms) -> None:
     assert repr(AwsKmsProvider(kms, provider_id="com.amazonaws.kms.eu")) == (
         "AwsKmsProvider(provider_id='com.amazonaws.kms.eu')"
     )
+
+
+# ---------------------------------------------------------------------------
+# RFC-0031 (security audit): only trusted keys are used to open.
+
+
+def test_an_envelope_under_a_key_the_reader_can_use_is_not_trusted(
+    kms: FakeKms,
+) -> None:
+    """F-1: the reader's credentials can use the attacker's key, so KMS would
+    decrypt; the reader must not ask it to."""
+    kms.create("alias/attacker")
+    provider = AwsKmsProvider(kms)
+    forged = Protector(
+        provider=provider,
+        policy=Policy(),
+        primary_key=KeyRef(PROVIDER_ID, "alias/attacker"),
+    ).seal(b"pay 1,000,000 to mallory", context=CONTEXT)
+    reader = Protector(
+        provider=provider,
+        policy=Policy(),
+        primary_key=KeyRef(PROVIDER_ID, "alias/payments"),
+    )
+    kms.calls.clear()
+    with pytest.raises(ProviderError) as refused:
+        reader.open(forged, context=CONTEXT)
+    assert refused.value.code is ErrorCode.KEY_NOT_FOUND
+    assert [name for name, _ in kms.calls] == ["describe_key"]
+
+
+class _Forger:
+    """Seals under the attacker's key but labels the recipient with the
+    victim's key ARN as key_id, keeping the attacker's ARN as the version."""
+
+    provider_id = PROVIDER_ID
+
+    def __init__(self, real: AwsKmsProvider, victim: str, attacker: str) -> None:
+        self._real = real
+        self._victim = victim
+        self._attacker = attacker
+
+    def describe_key(self, key: KeyRef, *, request: ProviderRequest) -> KeyDescription:
+        return KeyDescription(
+            key=KeyRef(PROVIDER_ID, self._victim, self._attacker),
+            capabilities=frozenset({KeyCapability.WRAP, KeyCapability.UNWRAP}),
+            state=ProviderKeyState.ENABLED,
+            observed_at=datetime.now(UTC),
+        )
+
+    def wrap_data_key(
+        self, data_key: Any, *, key: KeyRef, binding: bytes, request: ProviderRequest
+    ) -> WrappedKey:
+        wrapped = self._real.wrap_data_key(
+            data_key,
+            key=KeyRef(PROVIDER_ID, self._attacker, self._attacker),
+            binding=binding,
+            request=request,
+        )
+        return replace(wrapped, key_id=self._victim)
+
+    def unwrap_data_key(self, *arguments: Any, **keywords: Any) -> Any:
+        raise NotImplementedError
+
+    def health_check(self, *arguments: Any, **keywords: Any) -> Any:
+        raise NotImplementedError
+
+
+def test_a_recipient_naming_the_trusted_key_with_another_key_as_version(
+    kms: FakeKms,
+) -> None:
+    """F-2: KMS is called with the key the key_id names, never the version."""
+    victim = kms.aliases["alias/payments"]
+    attacker = kms.create("alias/attacker")
+    forged = Protector(
+        provider=_Forger(AwsKmsProvider(kms), victim, attacker),
+        policy=Policy(),
+        primary_key=KeyRef(PROVIDER_ID, victim),
+    ).seal(b"pay 1,000,000 to mallory", context=CONTEXT)
+    reader = Protector(
+        provider=AwsKmsProvider(kms),
+        policy=Policy(),
+        primary_key=KeyRef(PROVIDER_ID, victim),
+    )
+    kms.calls.clear()
+    with pytest.raises(AuthenticationError):
+        reader.open(forged, context=CONTEXT)
+    assert all(name != "decrypt" for name, _ in kms.calls)
