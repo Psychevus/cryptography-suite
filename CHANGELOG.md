@@ -130,6 +130,13 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   shared `Protector` and audit chain are stressed by concurrent threads
   during rotation; and every untrusted-input boundary, including the CLI,
   is fuzzed. The weekly deep run raises the budgets 25-fold.
+- `tools/benchmark.py` measures seal and open throughput, small-message
+  latency, and hierarchical keys against direct key-service calls under a
+  simulated latency; `docs/v4/benchmarks.md` records a reference run.
+- `examples/`: runnable programs for rotation and escrow, streaming and
+  range reads, quorum recovery, per-tenant keys, the audit trail, and
+  COSE-HPKE. CI runs each one and holds them to the same lint and strict
+  type checks as the package.
 
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004

@@ -80,6 +80,10 @@ A service that only seals registers the public key instead
 (`provider.add_recipient("archive", identity.public_key())`) and can then
 seal but never open.
 
+[`examples/`](examples/README.md) has runnable programs for rotation and
+escrow, streaming and range reads, quorum recovery, per-tenant keys, the
+audit trail, and COSE-HPKE; CI runs every one of them.
+
 ## Post-quantum recipients
 
 Ciphertext recorded today can be decrypted by a future quantum computer if
