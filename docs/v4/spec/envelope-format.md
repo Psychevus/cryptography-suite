@@ -269,6 +269,33 @@ the unwrap. Rewrap recomputes the MAC and copies every record byte
 unchanged. Content authentication is preserved, not reverified. Rewrapping to
 the version already present returns the envelope unchanged.
 
+### 8.5 Range open
+
+Range open returns the plaintext bytes `[offset, offset + length)` and reads
+only the records that cover them.
+
+1. Perform open steps 1–3 against the envelope's first bytes.
+2. Derive the layout from the envelope size `S`. With
+   `stride = 5 + chunk_size + 16` and
+   `(full, rem) = divmod(S − prefix_length, stride)`: if `rem = 0`, the final
+   record is record `full − 1` with `chunk_size` plaintext bytes (and
+   `full = 0` is `FORMAT_INVALID`); otherwise it is record `full` with
+   `rem − 21` plaintext bytes, which MUST be nonnegative and MAY be zero only
+   when `full = 0`. A one-shot envelope's `plaintext_length` MUST equal the
+   size the layout implies.
+3. Record `i` starts at `prefix_length + i · stride`. Its type MUST be final
+   exactly when `i` is the final index, and its `ct_len` MUST equal the
+   layout's plaintext size plus 16 (`FORMAT_INVALID` otherwise). Each record
+   is authenticated exactly as in 6.5, which binds its index and final flag.
+4. A request that extends past the end returns the bytes up to the end and
+   MUST authenticate the final record, even when no plaintext from it is
+   returned, so truncation cannot pass as a short read.
+
+Range open authenticates every returned byte and its position. It does not
+read, and therefore does not authenticate, records outside the range, and it
+does not detect bytes appended after the final record unless the range
+reaches the end. Readers that need the whole envelope verified use open.
+
 ## 9. Limits
 
 Policy values may only lower these hard ceilings.

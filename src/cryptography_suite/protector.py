@@ -255,6 +255,25 @@ def _replace_recipient(
     return tuple(result)
 
 
+def _range_source(value: object) -> codec.RangeSource:
+    if isinstance(value, Envelope):
+        return codec.BytesRangeSource(value.data)
+    if isinstance(value, bytes):
+        return codec.BytesRangeSource(value)
+    if isinstance(value, bytearray | memoryview):
+        return codec.BytesRangeSource(bytes(value))
+    seekable = getattr(value, "seekable", None)
+    if (
+        not callable(getattr(value, "read", None))
+        or not callable(seekable)
+        or not seekable()
+    ):
+        raise TypeError(
+            "source must be an envelope, bytes, or a seekable binary stream"
+        )
+    return codec.StreamRangeSource(cast(BinaryIO, value))
+
+
 def _write_all(destination: TransactionalSink, data: bytes) -> None:
     limit = destination.max_write_size
     for offset in range(0, len(data), limit):
@@ -551,6 +570,54 @@ class Protector:
                 raise
 
         return self._run("open_stream", body, check_cancel)
+
+    def open_range(
+        self,
+        source: Envelope | bytes | BinaryIO,
+        *,
+        offset: int,
+        length: int,
+        context: EncryptionContext,
+    ) -> bytes:
+        """Return up to ``length`` authenticated plaintext bytes from ``offset``.
+
+        Only the records that cover the range are read and authenticated, so
+        reading part of a large object (for example through an object store's
+        ranged reads behind a seekable file object) costs a few records, not
+        the whole envelope. Every returned byte is authenticated together
+        with its position. A range that extends past the end returns the
+        bytes up to the end, and that end is authenticated by the final
+        record. Records outside the range are not read, so this does not prove
+        that the rest of the envelope is intact; ``open`` and ``open_stream``
+        verify everything.
+        """
+        for name, value in (("offset", offset), ("length", length)):
+            if type(value) is not int:
+                raise TypeError(f"{name} must be an integer")
+            if value < 0:
+                raise ValueError(f"{name} must not be negative")
+        if length > self._policy.max_plaintext_bytes:
+            raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+        reader = _range_source(source)
+
+        def body(operation: _Operation) -> bytes:
+            encoded_context = self._context_bytes(context)
+            prefix = codec.read_prefix(
+                reader.prefix_source(),
+                self._limits(self._policy.max_stream_bytes),
+            )
+            operation.message_id = prefix.header.message_id
+            layout = codec.record_layout(prefix, reader.size)
+            if layout.plaintext_size > self._policy.max_stream_bytes:
+                raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
+            keys = self._unwrap(prefix, operation)
+            with keys:
+                self._verify_bindings(keys, prefix, encoded_context)
+                return self._read_range(
+                    reader, prefix, layout, keys, offset=offset, length=length
+                )
+
+        return self._run("open_range", body)
 
     # ------------------------------------------------------------------
     # Operation framing and audit
@@ -930,6 +997,39 @@ class Protector:
             raise EnvelopeError(ErrorCode.FORMAT_INVALID)
         if not source.at_end():
             raise EnvelopeError(ErrorCode.TRAILING_DATA)
+
+    @staticmethod
+    def _read_range(
+        reader: codec.RangeSource,
+        prefix: codec.EnvelopePrefix,
+        layout: codec.RecordLayout,
+        keys: SuiteKeys,
+        *,
+        offset: int,
+        length: int,
+    ) -> bytes:
+        chunk_size = layout.chunk_size
+        end = min(offset + length, layout.plaintext_size)
+        if offset < end:
+            indices = range(offset // chunk_size, (end - 1) // chunk_size + 1)
+        elif length > 0:
+            # The request runs past the end: authenticate that end before
+            # reporting it, so a truncated envelope cannot pass as short data.
+            indices = range(layout.final_index, layout.final_index + 1)
+        else:
+            return b""
+        parts: list[bytes] = []
+        for index in indices:
+            final, ciphertext = codec.read_record_at(reader, layout, index)
+            try:
+                plaintext = keys.open_record(
+                    prefix.header_digest, index, final, ciphertext
+                )
+            except RecordAuthenticationError:
+                raise AuthenticationError() from None
+            start = index * chunk_size
+            parts.append(plaintext[max(offset - start, 0) : end - start])
+        return b"".join(parts)
 
     @staticmethod
     def _walk_records(

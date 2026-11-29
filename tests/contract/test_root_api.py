@@ -53,6 +53,10 @@ EXPECTED_SIGNATURES = {
         "context: 'EncryptionContext', cancel: 'Callable[[], bool] | None' = "
         "None) -> 'EnvelopeMetadata'"
     ),
+    "open_range": (
+        "(self, source: 'Envelope | bytes | BinaryIO', *, offset: 'int', "
+        "length: 'int', context: 'EncryptionContext') -> 'bytes'"
+    ),
 }
 
 
