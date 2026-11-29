@@ -93,6 +93,12 @@ def _decapsulate(algorithm: str, private: Any, ciphertext: bytes) -> bytes:
     return bytes(private.decapsulate(ciphertext))
 
 
+def _check_call_options(retry: object, timeout: object) -> None:
+    """The provider turns the client's own retry off and bounds each call."""
+    assert retry is None
+    assert type(timeout) is float and 0 < timeout <= 600
+
+
 class FakeKemKms:
     def __init__(self) -> None:
         self.keys: dict[str, dict[str, Any]] = {}
@@ -128,7 +134,10 @@ class FakeKemKms:
             raise _error("NotFound")
         return key["versions"][name]
 
-    def get_crypto_key(self, *, request: dict[str, Any]) -> Any:
+    def get_crypto_key(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("get_crypto_key")
         if request["name"] not in self.keys:
             raise _error("NotFound")
@@ -139,11 +148,17 @@ class FakeKemKms:
             primary=key["versions"][key["primary"]],
         )
 
-    def get_crypto_key_version(self, *, request: dict[str, Any]) -> Any:
+    def get_crypto_key_version(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("get_crypto_key_version")
         return self._version(request["name"])
 
-    def get_public_key(self, *, request: dict[str, Any]) -> Any:
+    def get_public_key(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("get_public_key")
         version = self._version(request["name"])
         expected = "XWING_RAW_BYTES" if version.algorithm == "KEM_XWING" else "NIST_PQC"
@@ -157,7 +172,10 @@ class FakeKemKms:
             public_key_format=expected,
         )
 
-    def decapsulate(self, *, request: dict[str, Any]) -> Any:
+    def decapsulate(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("decapsulate")
         version = self._version(request["name"])
         if version.state != "ENABLED":
@@ -175,10 +193,16 @@ class FakeKemKms:
             verified_ciphertext_crc32c=True,
         )
 
-    def encrypt(self, *, request: dict[str, Any]) -> Any:
+    def encrypt(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         raise _error("InvalidArgument")
 
-    def decrypt(self, *, request: dict[str, Any]) -> Any:
+    def decrypt(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         raise _error("InvalidArgument")
 
 
@@ -298,8 +322,8 @@ def test_untrustworthy_responses_are_refused(monkeypatch: pytest.MonkeyPatch) ->
     real_public = kms.get_public_key
 
     def public_key_with(**changes: Any) -> Any:
-        def answer(*, request: dict[str, Any]) -> Any:
-            response = real_public(request=request)
+        def answer(*, request: dict[str, Any], **options: Any) -> Any:
+            response = real_public(request=request, **options)
             checksummed = response.public_key
             for name, value in changes.items():
                 target = (
@@ -340,9 +364,12 @@ def test_untrustworthy_responses_are_refused(monkeypatch: pytest.MonkeyPatch) ->
     for changes, error in decapsulate_cases:
 
         def answer(
-            *, request: dict[str, Any], changes: dict[str, Any] = changes
+            *,
+            request: dict[str, Any],
+            changes: dict[str, Any] = changes,
+            **options: Any,
         ) -> Any:
-            response = real_decapsulate(request=request)
+            response = real_decapsulate(request=request, **options)
             for name, value in changes.items():
                 setattr(response, name, value)
             return response
@@ -374,23 +401,23 @@ def test_clients_without_ml_kem_can_still_unwrap(
     kms = SimpleNamespace(
         encrypt=None,
         decrypt=None,
-        get_crypto_key=lambda request: SimpleNamespace(
+        get_crypto_key=lambda request, **options: SimpleNamespace(
             purpose="KEY_ENCAPSULATION",
             primary=SimpleNamespace(
                 name=version, algorithm="ML_KEM_768", state="ENABLED"
             ),
         ),
-        get_crypto_key_version=lambda request: SimpleNamespace(
+        get_crypto_key_version=lambda request, **options: SimpleNamespace(
             name=version, algorithm="ML_KEM_768"
         ),
-        get_public_key=lambda request: SimpleNamespace(
+        get_public_key=lambda request, **options: SimpleNamespace(
             name=version,
             algorithm="ML_KEM_768",
             public_key=SimpleNamespace(data=public, crc32c_checksum=crc32c(public)),
         ),
     )
     for operation in ("encrypt", "decrypt"):
-        setattr(kms, operation, lambda request: None)
+        setattr(kms, operation, lambda request, **options: None)
     monkeypatch.setattr(gcp_module, "_backend", NoMlKem())
     monkeypatch.setattr(gcp_module, "_encapsulate", unsupported)
     assert post_quantum_available() is False
@@ -426,10 +453,14 @@ def test_requests_are_valid_cloud_kms_messages(
         real = getattr(kms, operation)
 
         def recording(
-            *, request: dict[str, Any], operation: str = operation, real: Any = real
+            *,
+            request: dict[str, Any],
+            operation: str = operation,
+            real: Any = real,
+            **options: Any,
         ) -> Any:
             sent.append((operation, dict(request)))
-            return real(request=request)
+            return real(request=request, **options)
 
         monkeypatch.setattr(kms, operation, recording)
     provider = GcpKmsProvider(kms)

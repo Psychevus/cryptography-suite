@@ -35,6 +35,9 @@ envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
   KMS, so the private key never leaves it. Unwrapping does not need
   ML-KEM on the client.
 - Cloud KMS errors map to the stable error codes; quota and transient service
-  errors are retryable within the policy's bounded retry budget.
+  errors are retryable within the policy's bounded retry budget. Each call
+turns the client library's own retry off (it would otherwise retry for up
+to 60 seconds per call) and gets only the time left before the
+operation's deadline, so `provider_timeout_ms` holds.
 - `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
   conformance checks against a test key.

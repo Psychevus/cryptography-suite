@@ -38,6 +38,7 @@ workflows, and the dependencies, at commit `18211e6`. It used five methods:
 | F-5 | Low | One envelope could repeat a recipient to multiply key-service calls. | Each key version asked once. |
 | F-6 | Low | The CLI printed unauthenticated envelope text raw. | Non-printing characters escaped. |
 | F-7 | Info | The JavaScript reader leaves key trust to the `unwrap` callback. | Documented, with an example. |
+| F-9 | Medium | Google Cloud KMS calls used the client library's default retry (60 seconds per call) and, for `decapsulate`, no timeout at all. They outlived `provider_timeout_ms` and multiplied the policy's retries. | No library retry; each call gets the time left. |
 | F-8 | Medium | Checksummed vectors were checked out with CRLF on Windows (`core.autocrlf`), breaking their checksum. This was a regression from the COSE-HPKE commit. | `.gitattributes`. |
 
 ### F-1: an envelope under the attacker's key opened as authentic
@@ -125,6 +126,33 @@ binding. So recovery now:
    `RecoveryCeremony.rejected`.
 
 With `threshold` honest releases among those received, recovery succeeds.
+
+### F-9: Google Cloud KMS calls outlived the policy deadline
+
+Testing the provider through the real `google-cloud-kms` client exposed
+default call settings that the in-memory fakes could not show. `encrypt`,
+`decrypt`, and the `get_*` calls retry by default for up to 60 seconds, with
+a 60-second timeout; `decapsulate` has no default timeout at all. Because
+the provider called the client without arguments, three things followed:
+
+- Its calls ignored the operation's deadline.
+- The library's retries multiplied the policy's bounded attempts, so
+  `provider_max_attempts=5` could mean five minutes.
+- A stuck `Decapsulate` could hang an open indefinitely.
+
+**Decision.** Every call passes `retry=None` and a `timeout` of the seconds
+left before the `ProviderRequest` deadline (60 without one). A request whose
+deadline has passed is not sent; it fails with a retryable
+`PROVIDER_TIMEOUT`.
+
+`tests/provider_packages/test_gcp_kms_client.py` drives the provider through
+the real client, whose method table carries the library's real defaults, over
+an in-process transport. Requests are the official proto types, and
+responses are real protos with real enums and wrappers. Seven of its tests
+fail on the previous code and pass now.
+
+The AWS and Azure SDKs configure retries on the client object, not per
+call. Their packages document building the client with a single attempt.
 
 ### F-5 to F-8
 
@@ -239,6 +267,7 @@ or is equivalent.
 | `tests/integration/test_quorum_ceremony.py` | F-4. |
 | `tests/cli/test_cli.py` | F-6. |
 | `tests/contract/test_trust_claims.py` | F-8. |
+| `tests/provider_packages/test_gcp_kms_client.py` | F-9, and the Google Cloud provider through the real client. |
 | `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py` | Mutation-testing gaps. |
 
 Each finding's regression test fails on `18211e6` and passes after the

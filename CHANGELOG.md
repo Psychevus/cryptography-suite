@@ -210,6 +210,11 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     combination the integrity tag accepts, so one dishonest custodian cannot
     block recovery. Releases that do not lie on the recovered polynomial
     are discarded and listed in `RecoveryCeremony.rejected`.
+  - **Medium.** Google Cloud KMS calls turn the client library's own retry
+    off and carry a timeout of the time left before the deadline. The
+    library's defaults (60-second retries, and no timeout for `Decapsulate`)
+    outlived `provider_timeout_ms` and multiplied the policy's retries. The
+    provider is now also tested through the real `google-cloud-kms` client.
   - **Low.** The CLI escapes non-printing characters (C1 controls,
     bidirectional overrides) from envelope fields in text output.
   - `.gitattributes` keeps checksummed vectors byte-exact on Windows

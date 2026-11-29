@@ -1,9 +1,11 @@
 """Google Cloud KMS key provider for cryptography-suite v4 (RFC-0006, RFC-0016).
 
 The application builds the ``google.cloud.kms.KeyManagementServiceClient``
-(project, credentials, transport, retry settings) and passes it in; this
-package never reads credentials or the environment and does not import the
-Google libraries itself.
+(project, credentials, transport) and passes it in; this package never reads
+credentials or the environment and does not import the Google libraries
+itself. Every call turns the library's own retry off and carries a timeout of
+the time left before the operation's deadline, so the policy's bounded
+retries and ``provider_timeout_ms`` are the only ones that apply (RFC-0031).
 
 * A ``KeyRef``'s ``key_id`` is the CryptoKey resource name
   (``projects/.../locations/.../keyRings/.../cryptoKeys/...``) and its
@@ -69,6 +71,7 @@ __version__ = "4.0.0.dev0"
 PROVIDER_ID: Final = "com.google.cloud.kms"
 WRAPPING_ALGORITHM: Final = "gcp-kms-google-symmetric-encryption"
 _AAD_LABEL: Final = b"cryptography-suite/v4 binding\x00"
+_DEFAULT_TIMEOUT_SECONDS: Final = 60.0
 _VERSION_SEPARATOR: Final = "/cryptoKeyVersions/"
 _SYMMETRIC: Final = "GOOGLE_SYMMETRIC_ENCRYPTION"
 
@@ -282,6 +285,16 @@ def _is_version_of(version: str, key_id: str) -> bool:
     return number != version and number.isascii() and number.isdigit()
 
 
+def _timeout(request: ProviderRequest) -> float:
+    """Seconds left before the request's deadline; 60 without a deadline."""
+    if request.deadline is None:
+        return _DEFAULT_TIMEOUT_SECONDS
+    remaining = (request.deadline - datetime.now(UTC)).total_seconds()
+    if remaining <= 0:
+        raise ProviderError(ErrorCode.PROVIDER_TIMEOUT, retryable=True)
+    return remaining
+
+
 def _corrupted() -> ProviderError:
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE, retryable=True)
 
@@ -324,25 +337,37 @@ class GcpKmsProvider:
         return self._provider_id
 
     def _call(
-        self, operation: str, request: Mapping[str, Any], *, decrypting: bool = False
+        self,
+        operation: str,
+        payload: Mapping[str, Any],
+        request: ProviderRequest,
+        *,
+        decrypting: bool = False,
     ) -> Any:
         method: Callable[..., Any] = getattr(self._client, operation)
+        timeout = _timeout(request)
         try:
-            return method(request=dict(request))
+            # The client library's default retry (up to 60 seconds per call,
+            # and no timeout at all for decapsulate) would stack on the SDK's
+            # bounded retries and outlive the policy deadline (RFC-0006,
+            # RFC-0031), so it is turned off and each call gets only the time
+            # left.
+            return method(request=dict(payload), retry=None, timeout=timeout)
         except Exception as error:
             raise _translate(error, decrypting=decrypting) from None
 
     def describe_key(self, key: KeyRef, *, request: ProviderRequest) -> KeyDescription:
-        del request
         if key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
-        crypto_key = self._call("get_crypto_key", {"name": key.key_id})
+        crypto_key = self._call("get_crypto_key", {"name": key.key_id}, request)
         if key.version is None:
             version = getattr(crypto_key, "primary", None)
         else:
             if not _is_version_of(key.version, key.key_id):
                 raise ProviderError(ErrorCode.KEY_NOT_FOUND)
-            version = self._call("get_crypto_key_version", {"name": key.version})
+            version = self._call(
+                "get_crypto_key_version", {"name": key.version}, request
+            )
         version_name = getattr(version, "name", None)
         if type(version_name) is not str or not version_name:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
@@ -377,12 +402,13 @@ class GcpKmsProvider:
         binding: bytes,
         request: ProviderRequest,
     ) -> WrappedKey:
-        del request
         if key.provider_id != self._provider_id or key.version is None:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
-        algorithm = self._algorithm(key.version)
+        algorithm = self._algorithm(key.version, request)
         if algorithm in _KEM_SUITES:
-            return self._wrap_kem(data_key, key, key.version, algorithm, binding)
+            return self._wrap_kem(
+                data_key, key, key.version, algorithm, binding, request
+            )
         aad = binding_aad(binding)
         view = data_key.readonly_view()
         try:
@@ -396,6 +422,7 @@ class GcpKmsProvider:
                     "plaintext_crc32c": crc32c(plaintext),
                     "additional_authenticated_data_crc32c": crc32c(aad),
                 },
+                request,
             )
         finally:
             view.release()
@@ -420,18 +447,20 @@ class GcpKmsProvider:
             metadata={},
         )
 
-    def _algorithm(self, version: str) -> str:
+    def _algorithm(self, version: str, request: ProviderRequest) -> str:
         with self._lock:
             known = self._algorithms.get(version)
         if known is not None:
             return known
-        described = self._call("get_crypto_key_version", {"name": version})
+        described = self._call("get_crypto_key_version", {"name": version}, request)
         algorithm = _name(getattr(described, "algorithm", None))
         with self._lock:
             self._algorithms[version] = algorithm
         return algorithm
 
-    def _public_key(self, version: str, algorithm: str) -> bytes:
+    def _public_key(
+        self, version: str, algorithm: str, request: ProviderRequest
+    ) -> bytes:
         with self._lock:
             cached = self._public_keys.get(version)
         if cached is not None:
@@ -442,6 +471,7 @@ class GcpKmsProvider:
                 "name": version,
                 "public_key_format": _KEM_SUITES[algorithm].public_key_format,
             },
+            request,
         )
         checksummed = getattr(response, "public_key", None)
         data = getattr(checksummed, "data", None)
@@ -467,9 +497,10 @@ class GcpKmsProvider:
         version: str,
         algorithm: str,
         binding: bytes,
+        request: ProviderRequest,
     ) -> WrappedKey:
         suite = _KEM_SUITES[algorithm]
-        public_key = self._public_key(version, algorithm)
+        public_key = self._public_key(version, algorithm, request)
         try:
             shared, enc = _encapsulate(algorithm, public_key)
         except UnsupportedAlgorithm:
@@ -497,7 +528,11 @@ class GcpKmsProvider:
         )
 
     def _unwrap_kem(
-        self, wrapped_key: WrappedKey, algorithm: str, binding: bytes
+        self,
+        wrapped_key: WrappedKey,
+        algorithm: str,
+        binding: bytes,
+        request: ProviderRequest,
     ) -> SecretBuffer:
         suite = _KEM_SUITES[algorithm]
         opaque = wrapped_key.opaque_bytes
@@ -516,6 +551,7 @@ class GcpKmsProvider:
                 "ciphertext": enc,
                 "ciphertext_crc32c": crc32c(enc),
             },
+            request,
             decrypting=True,
         )
         shared = getattr(response, "shared_secret", None)
@@ -549,12 +585,11 @@ class GcpKmsProvider:
         binding: bytes,
         request: ProviderRequest,
     ) -> SecretBuffer:
-        del request
         if wrapped_key.provider_id != self._provider_id:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         kem_algorithm = _KEM_BY_WRAPPING.get(wrapped_key.wrapping_algorithm)
         if kem_algorithm is not None:
-            return self._unwrap_kem(wrapped_key, kem_algorithm, binding)
+            return self._unwrap_kem(wrapped_key, kem_algorithm, binding, request)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
         aad = binding_aad(binding)
@@ -567,6 +602,7 @@ class GcpKmsProvider:
                 "ciphertext_crc32c": crc32c(wrapped_key.opaque_bytes),
                 "additional_authenticated_data_crc32c": crc32c(aad),
             },
+            request,
             decrypting=True,
         )
         plaintext = getattr(response, "plaintext", None)
@@ -577,11 +613,10 @@ class GcpKmsProvider:
         return SecretBytes(plaintext)
 
     def health_check(self, *, request: ProviderRequest) -> ProviderHealth:
-        del request
         status = ProviderHealthStatus.UNKNOWN
         if self._health_key is not None:
             try:
-                self._call("get_crypto_key", {"name": self._health_key})
+                self._call("get_crypto_key", {"name": self._health_key}, request)
                 status = ProviderHealthStatus.HEALTHY
             except CryptographySuiteError as error:
                 status = (

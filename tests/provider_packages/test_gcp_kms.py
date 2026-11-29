@@ -46,6 +46,12 @@ CONTEXT = EncryptionContext({"tenant": "acme"}, purpose="analytics")
 KEY = "projects/acme/locations/europe-west4/keyRings/data/cryptoKeys/events"
 
 
+def _check_call_options(retry: object, timeout: object) -> None:
+    """The provider turns the client's own retry off and bounds each call."""
+    assert retry is None
+    assert type(timeout) is float and 0 < timeout <= 600
+
+
 class Purpose(enum.Enum):
     ENCRYPT_DECRYPT = 1
     ASYMMETRIC_DECRYPT = 6
@@ -105,7 +111,10 @@ class FakeCloudKms:
             raise _error("NotFound")
         return self.keys[name]
 
-    def get_crypto_key(self, *, request: dict[str, Any]) -> Any:
+    def get_crypto_key(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("get_crypto_key", request)
         key = self._key(request["name"])
         primary = key["versions"][key["primary"]]
@@ -113,7 +122,10 @@ class FakeCloudKms:
             name=request["name"], purpose=key["purpose"], primary=primary
         )
 
-    def get_crypto_key_version(self, *, request: dict[str, Any]) -> Any:
+    def get_crypto_key_version(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("get_crypto_key_version", request)
         name = request["name"]
         key = self._key(name.split("/cryptoKeyVersions/")[0])
@@ -121,7 +133,10 @@ class FakeCloudKms:
             raise _error("NotFound")
         return key["versions"][name]
 
-    def encrypt(self, *, request: dict[str, Any]) -> Any:
+    def encrypt(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("encrypt", request)
         name = request["name"]
         key = self._key(name.split("/cryptoKeyVersions/")[0])
@@ -147,7 +162,10 @@ class FakeCloudKms:
             verified_additional_authenticated_data_crc32c=True,
         )
 
-    def decrypt(self, *, request: dict[str, Any]) -> Any:
+    def decrypt(
+        self, *, request: dict[str, Any], retry: object, timeout: object
+    ) -> Any:
+        _check_call_options(retry, timeout)
         self._enter("decrypt", request)
         key = self._key(request["name"])
         ciphertext: bytes = request["ciphertext"]
@@ -326,8 +344,8 @@ def test_encrypt_integrity_failures_are_retryable(
 ) -> None:
     real = kms.encrypt
 
-    def corrupted(*, request: dict[str, Any]) -> Any:
-        response = real(request=request)
+    def corrupted(*, request: dict[str, Any], **options: Any) -> Any:
+        response = real(request=request, **options)
         for name, value in change.items():
             setattr(response, name, value)
         return response
@@ -366,8 +384,8 @@ def test_wrap_unwrap_refusals(
 
     real_encrypt = kms.encrypt
 
-    def other_version(*, request: dict[str, Any]) -> Any:
-        response = real_encrypt(request=request)
+    def other_version(*, request: dict[str, Any], **options: Any) -> Any:
+        response = real_encrypt(request=request, **options)
         response.name = KEY + "/cryptoKeyVersions/99"
         return response
 
