@@ -116,9 +116,74 @@ with tempfile.TemporaryDirectory() as directory:
         ],
     }
 
+from datetime import datetime, timezone
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
+from cryptography_suite.providers import (
+    KeyCapability, KeyDescription, ProviderKeyState, WrappedKey,
+)
+
+
+class InlineSecret:
+    def __init__(self, value):
+        self._value = bytearray(value)
+
+    def __len__(self):
+        return len(self._value)
+
+    def readonly_view(self):
+        return memoryview(self._value).toreadonly()
+
+    def close(self):
+        self._value[:] = bytes(len(self._value))
+
+
+class InlineProvider:
+    provider_id = "test.inline"
+
+    def __init__(self):
+        self._kek = AESGCM.generate_key(256)
+
+    def describe_key(self, key, *, request):
+        return KeyDescription(
+            key=KeyRef(self.provider_id, key.key_id, "1"),
+            capabilities=frozenset({KeyCapability.WRAP, KeyCapability.UNWRAP}),
+            state=ProviderKeyState.ENABLED,
+            observed_at=datetime.now(timezone.utc),
+        )
+
+    def wrap_data_key(self, data_key, *, key, binding, request):
+        nonce = os.urandom(12)
+        sealed = AESGCM(self._kek).encrypt(
+            nonce, bytes(data_key.readonly_view()), binding
+        )
+        return WrappedKey(
+            self.provider_id, key.key_id, key.version, "inline", nonce + sealed, {}
+        )
+
+    def unwrap_data_key(self, wrapped_key, *, binding, request):
+        data = wrapped_key.opaque_bytes
+        return InlineSecret(AESGCM(self._kek).decrypt(data[:12], data[12:], binding))
+
+    def health_check(self, *, request):
+        raise NotImplementedError
+
+
+inline = InlineProvider()
+protector = Protector(
+    provider=inline,
+    policy=Policy.development(),
+    primary_key=KeyRef(inline.provider_id, "installed-key"),
+)
+context = EncryptionContext(purpose="installed-wheel")
+round_trip = protector.open(
+    protector.seal(b"installed-wheel-payload", context=context), context=context
+) == b"installed-wheel-payload"
+
 print(json.dumps({
     "all": cryptography_suite.__all__,
     "atomic": atomic,
+    "round_trip": round_trip,
     "failures": failures,
     "origin": cryptography_suite.__file__,
     "version": importlib.metadata.version("cryptography-suite"),
@@ -146,7 +211,8 @@ print(json.dumps({
     if os.name == "posix":
         assert snapshot["atomic"]["mode"] == 0o600
     assert snapshot["failures"] == []
-    assert snapshot["version"] == "3.0.0"
+    assert snapshot["version"] == "4.0.0.dev0"
+    assert snapshot["round_trip"] is True
     assert "site-packages" in snapshot["origin"].lower()
     assert snapshot["repo_on_path"] is False
 

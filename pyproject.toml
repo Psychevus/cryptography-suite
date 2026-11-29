@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cryptography-suite"
 dynamic = ["version"]
-description = "An incomplete v4 development skeleton with no operational cryptography."
+description = "Policy-driven envelope encryption SDK for Python: key-committing AEAD, provider-wrapped data keys, transactional streams (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -32,7 +32,7 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Topic :: Security :: Cryptography",
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research"

@@ -4,7 +4,49 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased] - 4.0.0.dev0
+
+v4 is a deliberate rewrite into a small, policy-driven envelope-encryption
+SDK. It is not source- or ciphertext-compatible with 3.x; see
+`docs/v4/rfcs/RFC-0008-legacy-and-migration-policy.md` for the migration plan.
+
+### Added
+- Envelope format v4.0 with a normative specification
+  (`docs/v4/spec/envelope-format.md`) and reproducible positive and negative
+  test vectors checked against an independent reader.
+- Suite 1 (`CS4-AES256GCM-HKDF-SHA512-COMMIT`): AES-256-GCM, HKDF-SHA-512 key
+  schedule, key commitment, DEK-keyed context commitment, and an
+  authenticated recipient manifest.
+- `Protector.seal`, `open`, `inspect`, `rewrap`, `seal_stream`, and
+  `open_stream`, with bounded retries for transient provider failures,
+  cancellation, and secret-free audit events.
+- Immutable `Policy` with a content-derived `policy_id`, built-in
+  `enterprise()` and `development()` profiles, monotonic `restrict()`, and
+  strict JSON round-tripping.
+- `OperationalError` for I/O, existing-output, cancellation, and internal
+  failures.
+- A strict deterministic-CBOR codec for envelope headers.
+- An internal failure-atomic filesystem sink (`TransactionalSink`).
+
+### Changed
+- Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
+  names.
+
+### Removed
+- The entire 3.x API surface: the 111-name root facade, the CLI, keystores,
+  pipelines, primitive helpers, and the PQC, FHE, ZK, Signal, BLS,
+  visualization, code-generation, and formal-export modules. They remain in
+  the 3.0.0 release and Git history.
+
+### Security
+- Typed errors redact detail values and bound detail field names; context,
+  envelope, and wrapped-key reprs never render secret-bearing bytes.
+- The filesystem sink rejects non-regular destinations and every Win32
+  reserved device name, requires a local NTFS volume on Windows, uses
+  `F_FULLFSYNC` on macOS, and becomes uncommittable after any unexpected
+  failure during a write.
+
+## Unreleased 3.x hardening (superseded by v4, never released)
 
 ### Added
 - ``sensitive`` parameter for key generation functions returning
