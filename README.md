@@ -25,6 +25,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Key commitment | An HKDF-SHA-512 commitment binds every recipient to one data key, so an envelope cannot decrypt differently for different recipients ("invisible salamanders") |
 | Context binding | Application context (`tenant`, `purpose`, ...) is authenticated through a data-key-keyed commitment; it is never stored, and envelope holders cannot guess it offline |
 | Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
+| Key-service cost at scale | Hierarchical branch keys with a bounded cache: one KMS call serves thousands of envelopes, with expiry, use limits, LRU eviction, and single-flight fetches |
 | Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
 | Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
 | Quorum recovery | A k-of-n recipient splits the data key with Shamir secret sharing among custodians (classical or post-quantum): no single person can recover anything (split knowledge and dual control) |
@@ -124,6 +125,28 @@ which no private key moves: each custodian runs `release_share` on their
 own machine and returns only their share, encrypted to the coordinator's
 ephemeral key. See [RFC-0021](docs/v4/rfcs/RFC-0021-quorum-recipients.md)
 and [RFC-0025](docs/v4/rfcs/RFC-0025-distributed-quorum-recovery.md).
+
+## One KMS call for thousands of envelopes
+
+```python
+from cryptography_suite.providers.hierarchical import (
+    HierarchicalKeyProvider,
+    InMemoryBranchKeyStore,  # or your database-backed BranchKeyStore
+)
+
+branches = HierarchicalKeyProvider(
+    store=InMemoryBranchKeyStore(),
+    root=kms,
+    root_key=KeyRef(AWS, "alias/payments"),
+    cache_ttl=300,
+    max_uses=100_000,
+)
+tenant_key = branches.create_branch_key("tenant-acme")  # one KMS call
+```
+
+Each envelope's data key is then wrapped locally under a key derived from
+the cached branch key; the KMS sees one unwrap per branch key per cache
+lifetime ([RFC-0026](docs/v4/rfcs/RFC-0026-hierarchical-keys.md)).
 
 ## A production shape: KMS primary, offline escrow
 

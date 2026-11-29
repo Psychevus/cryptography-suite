@@ -1,0 +1,393 @@
+"""Hierarchical keys (RFC-0026): one root key-service call per branch key."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fake_provider import FakeKeyProvider
+
+from cryptography_suite import (
+    AuthenticationError,
+    EncryptionContext,
+    ErrorCode,
+    KeyRef,
+    Policy,
+    Protector,
+    ProviderError,
+)
+from cryptography_suite._internal.secrets import SecretBytes
+from cryptography_suite.providers import (
+    KeyCapability,
+    ProviderHealthStatus,
+    ProviderRequest,
+    WrappedKey,
+)
+from cryptography_suite.providers.conformance import CHECKS, verify_provider
+from cryptography_suite.providers.hierarchical import (
+    DEFAULT_PROVIDER_ID,
+    WRAPPING_ALGORITHM,
+    BranchKeyRecord,
+    HierarchicalKeyProvider,
+    InMemoryBranchKeyStore,
+)
+
+CONTEXT = EncryptionContext({"tenant": "acme"}, purpose="orders")
+REQUEST = ProviderRequest(deadline=None, cancel=None, operation_id="op_branch")
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _setup(
+    **options: Any,
+) -> tuple[HierarchicalKeyProvider, FakeKeyProvider, InMemoryBranchKeyStore]:
+    kms = FakeKeyProvider("test.kms")
+    root_key = kms.add_key("root")
+    store = InMemoryBranchKeyStore()
+    provider = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "root"), **options
+    )
+    assert root_key.version == "1"
+    return provider, kms, store
+
+
+def _kms_unwraps(kms: FakeKeyProvider) -> int:
+    return kms.calls.count("unwrap_data_key")
+
+
+def _wrap(
+    provider: HierarchicalKeyProvider, key: KeyRef, binding: bytes = b"h"
+) -> WrappedKey:
+    with SecretBytes(bytes(range(32))) as dek:
+        return provider.wrap_data_key(dek, key=key, binding=binding, request=REQUEST)
+
+
+def _unwrap(
+    provider: HierarchicalKeyProvider, wrapped: WrappedKey, binding: bytes = b"h"
+) -> bytes:
+    secret = provider.unwrap_data_key(wrapped, binding=binding, request=REQUEST)
+    view = secret.readonly_view()
+    try:
+        return bytes(view)
+    finally:
+        view.release()
+        secret.close()
+
+
+def test_one_root_call_serves_hundreds_of_envelopes() -> None:
+    provider, kms, store = _setup()
+    branch = provider.create_branch_key("tenant-a")
+    assert branch.version is not None and branch.version.startswith("bk-")
+    assert _kms_unwraps(kms) == 0
+    protector = Protector(
+        provider=provider,
+        policy=Policy(),
+        primary_key=KeyRef(DEFAULT_PROVIDER_ID, "tenant-a"),
+    )
+    envelopes = [
+        protector.seal(f"order {n}".encode(), context=CONTEXT) for n in range(500)
+    ]
+    for number, envelope in enumerate(envelopes):
+        assert protector.open(envelope, context=CONTEXT) == f"order {number}".encode()
+        assert protector.inspect(envelope).recipients == (branch,)
+    assert _kms_unwraps(kms) == 1
+    assert provider.root_calls == 1
+
+    # Another process with the same store and root starts cold: one call.
+    other = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "root")
+    )
+    reader = Protector(provider=other, policy=Policy(), primary_key=branch)
+    for envelope in envelopes[:50]:
+        reader.open(envelope, context=CONTEXT)
+    assert _kms_unwraps(kms) == 2
+    assert "cached_branch_keys=1" in repr(other)
+
+
+def test_cache_entries_expire_and_are_overwritten() -> None:
+    clock = Clock()
+    provider, kms, _ = _setup(cache_ttl=60, clock=clock)
+    branch = provider.create_branch_key("tenant-a")
+    _wrap(provider, branch)
+    (entry,) = provider._cache.values()
+    clock.now += 59
+    _wrap(provider, branch)
+    assert provider.root_calls == 1
+    clock.now += 1
+    _wrap(provider, branch)
+    assert provider.root_calls == 2
+    assert entry.material == bytearray(32)  # the expired material was wiped
+
+
+def test_use_limits_and_lru_eviction() -> None:
+    provider, _, _ = _setup(max_uses=3, max_cache_entries=2)
+    branches = [provider.create_branch_key(f"tenant-{n}") for n in range(3)]
+    for _ in range(3):
+        _wrap(provider, branches[0])
+    assert provider.root_calls == 1
+    _wrap(provider, branches[0])  # fourth use: refetched
+    assert provider.root_calls == 2
+
+    first = provider._cache[(branches[0].key_id, str(branches[0].version))]
+    _wrap(provider, branches[1])
+    _wrap(provider, branches[2])  # evicts the least recently used (branch 0)
+    assert (branches[0].key_id, str(branches[0].version)) not in provider._cache
+    assert first.material == bytearray(32)
+    assert provider.root_calls == 4
+    provider.clear_cache()
+    assert provider._cache == {}
+
+
+def test_concurrent_misses_share_one_root_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider, kms, _ = _setup()
+    branch = provider.create_branch_key("tenant-a")
+    real = kms.unwrap_data_key
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(0.05)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(kms, "unwrap_data_key", slow)
+    start = threading.Barrier(16)
+
+    def work(_: int) -> bytes:
+        start.wait()
+        return _unwrap(provider, _wrap(provider, branch))
+
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(work, range(16)))
+    assert results == [bytes(range(32))] * 16
+    assert provider.root_calls == 1
+    assert provider._fetching == {}
+
+
+def test_rotation_keeps_old_versions_readable() -> None:
+    provider, _, store = _setup()
+    first = provider.create_branch_key("tenant-a")
+    protector = Protector(
+        provider=provider,
+        policy=Policy(),
+        primary_key=KeyRef(DEFAULT_PROVIDER_ID, "tenant-a"),
+    )
+    envelope = protector.seal(b"ledger", context=CONTEXT)
+    second = provider.create_branch_key("tenant-a")
+    assert first != second
+    active = store.active("tenant-a")
+    assert active is not None and active.version == second.version
+    assert protector.inspect(protector.seal(b"", context=CONTEXT)).recipients == (
+        second,
+    )
+    assert protector.open(envelope, context=CONTEXT) == b"ledger"
+    moved = protector.rewrap(
+        envelope, destination_key=KeyRef(DEFAULT_PROVIDER_ID, "tenant-a")
+    )
+    assert protector.inspect(moved).recipients == (second,)
+    assert protector.open(moved, context=CONTEXT) == b"ledger"
+
+
+def test_the_conformance_kit_passes() -> None:
+    provider, _, _ = _setup()
+    branch = provider.create_branch_key("conformance")
+    assert verify_provider(provider, branch) == CHECKS
+
+
+def test_binding_tampering_and_refusals() -> None:
+    provider, _, _ = _setup()
+    branch = provider.create_branch_key("tenant-a")
+    wrapped = _wrap(provider, branch)
+    assert wrapped.wrapping_algorithm == WRAPPING_ALGORITHM
+    assert len(wrapped.opaque_bytes) == 16 + 12 + 32 + 16
+    assert _unwrap(provider, wrapped) == bytes(range(32))
+    with pytest.raises(AuthenticationError):
+        _unwrap(provider, wrapped, binding=b"another header")
+    for position in (0, 16, 28, len(wrapped.opaque_bytes) - 1):
+        altered = bytearray(wrapped.opaque_bytes)
+        altered[position] ^= 0x01
+        with pytest.raises(AuthenticationError):
+            _unwrap(provider, replace(wrapped, opaque_bytes=bytes(altered)))
+    with pytest.raises(AuthenticationError):
+        _unwrap(provider, replace(wrapped, opaque_bytes=wrapped.opaque_bytes[:28]))
+    other = provider.create_branch_key("tenant-b")
+    with pytest.raises(AuthenticationError):  # another branch's key
+        _unwrap(
+            provider, replace(wrapped, key_id="tenant-b", version=str(other.version))
+        )
+    for candidate, code in (
+        (replace(wrapped, provider_id="example.other"), ErrorCode.KEY_NOT_FOUND),
+        (
+            replace(wrapped, wrapping_algorithm="other"),
+            ErrorCode.CAPABILITY_UNSUPPORTED,
+        ),
+        (replace(wrapped, version="bk-missing"), ErrorCode.KEY_NOT_FOUND),
+    ):
+        with pytest.raises(ProviderError) as captured:
+            _unwrap(provider, candidate)
+        assert captured.value.code is code
+    for key in (
+        KeyRef("example.other", "tenant-a"),
+        KeyRef(DEFAULT_PROVIDER_ID, "missing"),
+        KeyRef(DEFAULT_PROVIDER_ID, "tenant-a", "bk-missing"),
+    ):
+        with pytest.raises(ProviderError) as captured:
+            provider.describe_key(key, request=REQUEST)
+        assert captured.value.code is ErrorCode.KEY_NOT_FOUND
+    for key in (
+        KeyRef("example.other", "tenant-a", "v"),
+        KeyRef(DEFAULT_PROVIDER_ID, "tenant-a"),
+    ):
+        with pytest.raises(ProviderError):
+            _wrap(provider, key)
+    described = provider.describe_key(branch, request=REQUEST)
+    assert described.capabilities == {KeyCapability.WRAP, KeyCapability.UNWRAP}
+
+
+class SwappingStore(InMemoryBranchKeyStore):
+    """A tampered store that answers with another branch's record."""
+
+    def __init__(
+        self, inner: InMemoryBranchKeyStore, swap: dict[str, BranchKeyRecord]
+    ) -> None:
+        super().__init__()
+        self.inner = inner
+        self.swap = swap
+
+    def get(self, branch_id: str, version: str) -> BranchKeyRecord | None:
+        return self.swap.get(branch_id) or self.inner.get(branch_id, version)
+
+    def active(self, branch_id: str) -> BranchKeyRecord | None:
+        return self.swap.get(branch_id) or self.inner.active(branch_id)
+
+
+def test_tampered_stores_cannot_substitute_branch_keys() -> None:
+    provider, kms, store = _setup()
+    a = provider.create_branch_key("tenant-a")
+    b = provider.create_branch_key("tenant-b")
+    record_b = store.get("tenant-b", str(b.version))
+    assert record_b is not None
+    # A record relabelled as tenant-a still carries tenant-b's root binding.
+    relabelled = BranchKeyRecord(
+        "tenant-a", str(a.version), record_b.wrapped, record_b.created_at
+    )
+    tampered = HierarchicalKeyProvider(
+        store=SwappingStore(store, {"tenant-a": relabelled}),
+        root=kms,
+        root_key=KeyRef("test.kms", "root"),
+    )
+    with pytest.raises(AuthenticationError):
+        _wrap(tampered, a)
+    # A record for a different branch than asked for is not accepted at all.
+    mismatched = HierarchicalKeyProvider(
+        store=SwappingStore(store, {"tenant-a": record_b}),
+        root=kms,
+        root_key=KeyRef("test.kms", "root"),
+    )
+    for action in (
+        lambda: _wrap(mismatched, a),
+        lambda: mismatched.describe_key(
+            KeyRef(DEFAULT_PROVIDER_ID, "tenant-a"), request=REQUEST
+        ),
+    ):
+        with pytest.raises(ProviderError) as captured:
+            action()
+        assert captured.value.code is ErrorCode.KEY_NOT_FOUND
+    assert tampered._fetching == {}
+
+
+def test_root_failures_and_capabilities(monkeypatch: pytest.MonkeyPatch) -> None:
+    provider, kms, _ = _setup()
+    branch = provider.create_branch_key("tenant-a")
+    monkeypatch.setattr(kms, "unwrap_data_key", lambda *a, **k: SecretBytes(bytes(16)))
+    with pytest.raises(AuthenticationError):
+        _wrap(provider, branch)
+    assert provider._fetching == {} and provider._cache == {}
+
+    sealing_only = FakeKeyProvider("test.kms")
+    sealing_only.add_key("root", capabilities=frozenset({KeyCapability.UNWRAP}))
+    limited = HierarchicalKeyProvider(
+        store=InMemoryBranchKeyStore(),
+        root=sealing_only,
+        root_key=KeyRef("test.kms", "root"),
+    )
+    with pytest.raises(ProviderError) as captured:
+        limited.create_branch_key("tenant-a")
+    assert captured.value.code is ErrorCode.CAPABILITY_UNSUPPORTED
+    health = provider.health_check(request=REQUEST)
+    assert health.status is ProviderHealthStatus.HEALTHY
+    assert health.provider_id == DEFAULT_PROVIDER_ID
+
+
+def test_records_serialize_for_persistent_stores() -> None:
+    provider, _, store = _setup()
+    branch = provider.create_branch_key("tenant-a")
+    record = store.get("tenant-a", str(branch.version))
+    assert record is not None
+    text = record.to_json()
+    assert BranchKeyRecord.from_json(text) == record
+    assert '"opaque"' in text and "bk-" in text
+    with pytest.raises(ValueError):
+        store.put(record, active=True)  # versions are immutable
+    # A version can be staged without becoming active.
+    staged = BranchKeyRecord("tenant-a", "bk-staged", record.wrapped, record.created_at)
+    store.put(staged, active=False)
+    assert store.get("tenant-a", "bk-staged") == staged
+    active = store.active("tenant-a")
+    assert active is not None and active.version == branch.version
+    for bad in (
+        "not json",
+        "[]",
+        text.replace("cs-branch-key/1", "cs-branch-key/2"),
+        text.replace('"opaque": "', '"opaque": "!'),
+        text.replace('"created_at": "', '"created_at": "x'),
+        "x" * 300_000,
+    ):
+        with pytest.raises(ValueError):
+            BranchKeyRecord.from_json(bad)
+    with pytest.raises(TypeError):
+        BranchKeyRecord.from_json(b"{}")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        BranchKeyRecord("tenant-a", "v", record.wrapped, datetime(2026, 1, 1))
+    with pytest.raises(TypeError):
+        BranchKeyRecord("tenant-a", "v", object(), datetime.now(UTC))  # type: ignore[arg-type]
+
+
+def test_construction_is_validated() -> None:
+    kms = FakeKeyProvider("test.kms")
+    kms.add_key("root")
+    store = InMemoryBranchKeyStore()
+    root_key = KeyRef("test.kms", "root")
+    base: dict[str, Any] = {"store": store, "root": kms, "root_key": root_key}
+    for changes, error in (
+        ({"store": object()}, TypeError),
+        ({"root": object()}, TypeError),
+        ({"root_key": KeyRef("example.other", "root")}, ValueError),
+        ({"cache_ttl": 0}, ValueError),
+        ({"cache_ttl": 3601}, ValueError),
+        ({"cache_ttl": "60"}, ValueError),
+        ({"max_cache_entries": 0}, ValueError),
+        ({"max_cache_entries": True}, ValueError),
+        ({"max_uses": 0}, ValueError),
+        ({"max_uses": 1.5}, ValueError),
+        ({"clock": 5}, TypeError),
+        ({"provider_id": "Not Valid"}, ValueError),
+    ):
+        with pytest.raises(error):
+            HierarchicalKeyProvider(**{**base, **changes})
+
+
+@pytest.fixture(autouse=True)
+def _no_leaked_threads() -> Iterator[None]:
+    before = threading.active_count()
+    yield
+    assert threading.active_count() <= before + 1

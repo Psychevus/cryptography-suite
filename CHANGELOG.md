@@ -80,6 +80,11 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- Hierarchical keys (RFC-0026): `providers.hierarchical.HierarchicalKeyProvider`
+  wraps data keys under cached branch keys, so one root key-service call
+  serves thousands of envelopes; the cache is bounded by TTL, use count,
+  and size, overwrites evicted material, and fetches each branch key once
+  under concurrency.
 - Distributed quorum recovery (RFC-0025): `RecoveryCeremony`,
   `ShareRequest`, and `release_share` let custodians release their shares
   from their own machines, re-encrypted to an ephemeral (post-quantum when
