@@ -120,6 +120,27 @@ def test_inspect_is_offline_and_redacted() -> None:
     assert "acme" not in repr(metadata)
 
 
+@pytest.mark.parametrize("created_at", [0, 1798761600, 253402300799])
+def test_every_valid_creation_time_is_reported(
+    monkeypatch: pytest.MonkeyPatch, created_at: int
+) -> None:
+    """Regression: datetime.fromtimestamp raised OSError on Windows for the
+    largest valid created_at (9999-12-31T23:59:59Z). Found when envelopes
+    sealed by the JavaScript implementation were opened in Python."""
+
+    protector, _, _ = _protector(record_creation_time=True)
+    monkeypatch.setattr(
+        "cryptography_suite.protector.time.time", lambda: float(created_at)
+    )
+    envelope = protector.seal(SECRET, context=CONTEXT)
+    monkeypatch.undo()
+    created = protector.inspect(envelope).created_at
+    assert created is not None
+    assert int(created.timestamp()) == created_at
+    assert created.tzinfo is not None
+    assert protector.open(envelope, context=CONTEXT) == SECRET
+
+
 # ------------------------------------------------------------ authentication
 
 

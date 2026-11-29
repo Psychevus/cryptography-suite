@@ -67,6 +67,7 @@ T = TypeVar("T")
 _AUDIT_SCHEMA: Final = "cs-audit/1"
 _COMPONENT_ID: Final = "protector"
 _CONTEXT_COMMITMENT_PREFIX: Final = "cs4-ctx:"
+_EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 @dataclass
@@ -1224,10 +1225,13 @@ class Protector:
             context_commitment_id=(
                 _CONTEXT_COMMITMENT_PREFIX + commitment.rstrip(b"=").decode("ascii")
             ),
+            # Epoch arithmetic, not fromtimestamp: the platform C library
+            # cannot represent every valid created_at (up to year 9999), and
+            # Windows raises OSError for large values.
             created_at=(
                 None
                 if header.created_at is None
-                else datetime.fromtimestamp(header.created_at, tz=UTC)
+                else _EPOCH + timedelta(seconds=header.created_at)
             ),
             critical_features=tuple(str(label) for label in header.critical),
             policy_id=header.policy_id,
