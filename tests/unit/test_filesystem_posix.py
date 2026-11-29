@@ -141,6 +141,36 @@ def test_retaining_a_symlink_is_unsafe(staged: Staged, tmp_path: Path) -> None:
     assert _reason(captured) == "destination_unsafe"
 
 
+def test_retaining_a_fifo_is_unsafe_and_releases_it(
+    staged: Staged, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A FIFO that races into the name after inspection must neither block
+    # the open nor be leased; its descriptor is closed before the refusal.
+    filesystem, parent, _ = staged
+    os.mkfifo(tmp_path / "pipe", 0o600)  # type: ignore[attr-defined,unused-ignore]
+    opened: list[int] = []
+    closed: list[int] = []
+    real_open, real_close = os.open, os.close
+
+    def recording_open(*args: Any, **kwargs: Any) -> int:
+        fd = real_open(*args, **kwargs)
+        opened.append(fd)
+        return fd
+
+    def recording_close(fd: int) -> None:
+        closed.append(fd)
+        real_close(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", recording_open)
+        patch.setattr(os, "close", recording_close)
+        with pytest.raises(FilesystemOperationError) as captured:
+            filesystem.retain_destination(parent, "pipe")
+    assert _reason(captured) == "destination_unsafe"
+    assert len(opened) == 1
+    assert closed == opened
+
+
 @pytest.mark.parametrize("failure", [EIO, KeyboardInterrupt()])
 def test_retain_closes_its_descriptor_when_fstat_fails(
     staged: Staged,
