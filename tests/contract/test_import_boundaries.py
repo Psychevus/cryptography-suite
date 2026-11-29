@@ -171,6 +171,9 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.context": {"_internal"},
+        # COSE-HPKE interoperability stands alone: no envelope, policy, or
+        # provider machinery.
+        "cryptography_suite.cose": {"_internal", "errors"},
         "cryptography_suite.envelope": {"_internal", "errors", "providers"},
         "cryptography_suite.errors": set(),
         "cryptography_suite._internal": set(),

@@ -80,6 +80,16 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- COSE-HPKE (RFC-0030): `cryptography_suite.cose` encrypts and decrypts
+  COSE_Encrypt0 (Integrated Encryption) and COSE_Encrypt (Key Encryption)
+  messages per draft-ietf-cose-hpke-27, in all sixteen ciphersuites, in the
+  base and pre-shared-key modes, and encodes and checks COSE_Key. HPKE
+  (RFC 9180) is assembled from pyca/cryptography primitives, because its
+  own HPKE has no additional data or PSK mode. It is pinned to the CFRG test
+  vectors and checked against pyca/cryptography's HPKE in both directions.
+  The draft's examples decrypt; section 5.2's 128-bit AES-GCM IV conflicts
+  with RFC 9053's 96-bit nonce and is rejected, while its HPKE recipient is
+  reproduced exactly.
 - Project Wycheproof (2,827 cases at a pinned C2SP commit, checksummed)
   runs against every primitive the SDK uses, called exactly as the SDK
   calls it: AES-256-GCM, HKDF-SHA-256/512, HMAC-SHA-256, X25519, ECDH

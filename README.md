@@ -155,6 +155,27 @@ Each envelope's data key is then wrapped locally under a key derived from
 the cached branch key; the KMS sees one unwrap per branch key per cache
 lifetime ([RFC-0026](docs/v4/rfcs/RFC-0026-hierarchical-keys.md)).
 
+## COSE-HPKE for devices, wallets, and firmware
+
+```python
+from cryptography_suite import cose
+
+message = cose.encrypt(
+    reading,
+    [cose.Recipient(device_public_key, cose.HpkeAlgorithm.HPKE_1_KE, kid=b"meter-17")],
+)
+reading = cose.decrypt(message, device_private_key, kid=b"meter-17")
+```
+
+`cryptography_suite.cose` reads and writes HPKE-encrypted COSE
+(draft-ietf-cose-hpke), the format of constrained devices, EU digital
+identity wallets, mobile driver's licences, and SUIT firmware updates. It
+covers all sixteen ciphersuites in both modes, base and pre-shared-key, and
+COSE_Key encoding. The keys are the same pyca/cryptography keys the v4 HPKE
+recipients use. It is checked against the draft's own examples, the RFC 9180
+test vectors, and pyca/cryptography's HPKE
+([RFC-0030](docs/v4/rfcs/RFC-0030-cose-hpke.md)).
+
 ## A production shape: KMS primary, offline escrow
 
 ```python
@@ -276,6 +297,7 @@ third-party providers can prove conformance against a real test key.
 | Policy model (RFC-0007) | Implemented except legacy-migration profiles |
 | ML-KEM hybrid HPKE recipients | Implemented (RFC-0017) |
 | HashiCorp Vault Transit provider | Implemented (RFC-0024); tested through the real hvac client over an in-process HTTP transport |
+| COSE-HPKE interoperability | Implemented (RFC-0030) to draft-ietf-cose-hpke-27; identifiers follow the draft until IANA assigns them |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | Legacy v3 format migration (RFC-0008) | Planned |
 | Second-language implementation | JavaScript reader and sealer on WebCrypto, verified against the vectors and differentially against Python in both directions (RFC-0023) |
