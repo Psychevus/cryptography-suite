@@ -71,7 +71,6 @@ from cryptography_suite.streaming.atomic import AtomicFileSink
 
 forbidden = [
     "cryptography_suite.aead",
-    "cryptography_suite.cli",
     "cryptography_suite.experimental",
     "cryptography_suite.keystores",
     "cryptography_suite.labs",
@@ -185,6 +184,10 @@ print(json.dumps({
     "atomic": atomic,
     "round_trip": round_trip,
     "failures": failures,
+    "scripts": sorted(
+        entry.name
+        for entry in importlib.metadata.distribution("cryptography-suite").entry_points
+    ),
     "origin": cryptography_suite.__file__,
     "version": importlib.metadata.version("cryptography-suite"),
     "repo_on_path": any(
@@ -211,10 +214,29 @@ print(json.dumps({
     if os.name == "posix":
         assert snapshot["atomic"]["mode"] == 0o600
     assert snapshot["failures"] == []
+    assert snapshot["scripts"] == ["cryptosuite"]
     assert snapshot["version"] == "4.0.0.dev0"
     assert snapshot["round_trip"] is True
     assert "site-packages" in snapshot["origin"].lower()
     assert snapshot["repo_on_path"] is False
+
+    doctor = subprocess.run(
+        [
+            str(python),
+            "-I",
+            "-m",
+            "cryptography_suite.cli",
+            "--output",
+            "json",
+            "doctor",
+        ],
+        cwd=outside,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(doctor.stdout)["status"] == "ok"
 
     subprocess.run(
         [str(python), "-m", "pip", "check"],

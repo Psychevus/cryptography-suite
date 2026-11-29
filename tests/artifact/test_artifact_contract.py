@@ -19,6 +19,10 @@ RUNTIME_FILES = {
     "cryptography_suite/audit/__init__.py",
     "cryptography_suite/audit/chain.py",
     "cryptography_suite/audit/events.py",
+    "cryptography_suite/cli/__init__.py",
+    "cryptography_suite/cli/__main__.py",
+    "cryptography_suite/cli/config.py",
+    "cryptography_suite/cli/main.py",
     "cryptography_suite/context.py",
     "cryptography_suite/envelope/__init__.py",
     "cryptography_suite/envelope/codec.py",
@@ -45,7 +49,6 @@ RUNTIME_FILES = {
 PROHIBITED_PARTS = {
     "/aead",
     "/asymmetric",
-    "/cli",
     "/codegen",
     "/crypto_backends",
     "/experimental",
@@ -122,16 +125,26 @@ def test_package_discovery_and_data_are_exact_allowlists() -> None:
         "namespaces": False,
     }
     assert setuptools["package-data"] == {"cryptography_suite": ["py.typed"]}
-    assert "scripts" not in data["project"]
+    # RFC-0009: the only executable is the stable command; no plugin groups.
+    assert data["project"]["scripts"] == {
+        "cryptosuite": "cryptography_suite.cli.main:main"
+    }
     assert "entry-points" not in data["project"]
 
 
-def test_wheel_metadata_has_no_entry_points(
+def test_wheel_metadata_exposes_only_the_stable_command(
     built_artifacts: BuiltArtifacts,
 ) -> None:
     with zipfile.ZipFile(built_artifacts.wheel) as archive:
         names = archive.namelist()
-        assert not any(name.endswith("entry_points.txt") for name in names)
+        entry_points = [name for name in names if name.endswith("entry_points.txt")]
+        assert len(entry_points) == 1
+        assert archive.read(entry_points[0]).decode("utf-8").split() == [
+            "[console_scripts]",
+            "cryptosuite",
+            "=",
+            "cryptography_suite.cli.main:main",
+        ]
         metadata_name = next(
             name for name in names if name.endswith(".dist-info/METADATA")
         )

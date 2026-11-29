@@ -1,0 +1,648 @@
+"""The stable ``cryptosuite`` command (RFC-0009, RFC-0015).
+
+The command tree is exactly::
+
+    cryptosuite encrypt | decrypt | inspect | rewrap | migrate
+    cryptosuite provider health
+    cryptosuite policy validate
+    cryptosuite doctor
+
+Protected output is only ever written through the transactional file sink,
+so a failed or interrupted command never leaves partial output. Secrets come
+only from an inherited descriptor, stdin, or a TTY prompt. The final status
+is one ``cryptosuite-status/1`` JSON object (``--output json`` or
+``--status-file``) or a short text summary; it never contains paths,
+context values, key material, or plaintext.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import getpass
+import json
+import platform
+import secrets
+import signal
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import FrameType
+from typing import Any, BinaryIO, Final, NoReturn, TextIO
+
+import cryptography
+from cryptography.hazmat.backends.openssl import backend as openssl_backend
+
+from .. import __version__
+from ..envelope import EnvelopeMetadata
+from ..errors import CryptographySuiteError, ErrorCode, OperationalError, PolicyError
+from ..legacy import LegacyFormat
+from ..policy import Policy
+from ..protector import Protector, inspect_envelope
+from ..providers import KeyProvider, ProviderRequest
+from ..providers.hpke import HpkeKem
+from ..streaming import TransactionalSink, file_sink, filesystem_capabilities
+from .config import (
+    ProviderConfig,
+    UsageError,
+    load_context,
+    load_policy,
+    load_provider_config,
+    open_secret_descriptor,
+    read_secret,
+)
+
+STATUS_SCHEMA: Final = "cryptosuite-status/1"
+_MAX_TIMEOUT_SECONDS: Final = 24 * 60 * 60
+_LOG_LEVELS: Final = {"error": 0, "warning": 1, "info": 2}
+
+#: Error code -> (category, exit code). Anything else is a redacted internal
+#: error (exit 70). Exit codes are stable (RFC-0009).
+_ERROR_CLASSES: Final[dict[ErrorCode, tuple[str, int]]] = {
+    ErrorCode.FORMAT_INVALID: ("envelope", 3),
+    ErrorCode.FORMAT_UNSUPPORTED: ("envelope", 3),
+    ErrorCode.LIMIT_EXCEEDED: ("envelope", 3),
+    ErrorCode.CRITICAL_FIELD_UNSUPPORTED: ("envelope", 3),
+    ErrorCode.TRAILING_DATA: ("envelope", 3),
+    ErrorCode.AUTHENTICATION_FAILED: ("authentication", 4),
+    ErrorCode.CONTEXT_MISMATCH: ("context", 4),
+    ErrorCode.POLICY_INVALID: ("policy", 2),
+    ErrorCode.POLICY_DENIED: ("policy", 5),
+    ErrorCode.KEY_STATE_DENIED: ("policy", 5),
+    ErrorCode.LEGACY_DENIED: ("policy", 5),
+    ErrorCode.PROVIDER_AUTH_FAILED: ("provider", 6),
+    ErrorCode.KEY_NOT_FOUND: ("provider", 6),
+    ErrorCode.KEY_VERSION_STALE: ("provider", 6),
+    ErrorCode.CAPABILITY_UNSUPPORTED: ("provider", 6),
+    ErrorCode.PROVIDER_UNAVAILABLE: ("provider", 7),
+    ErrorCode.PROVIDER_TIMEOUT: ("provider", 7),
+    ErrorCode.PROVIDER_RATE_LIMITED: ("provider", 7),
+    ErrorCode.IO_FAILED: ("operational", 8),
+    ErrorCode.OUTPUT_EXISTS: ("operational", 8),
+    ErrorCode.CANCELLED: ("operational", 9),
+    ErrorCode.MIGRATION_INCOMPLETE: ("migration", 10),
+    ErrorCode.MIGRATION_VERIFY_FAILED: ("migration", 10),
+    ErrorCode.MIGRATION_CONFLICT: ("migration", 10),
+}
+
+
+class _ParserExit(Exception):
+    def __init__(self, status: int) -> None:
+        super().__init__(status)
+        self.status = status
+
+
+class _Cancellation:
+    """Cooperative cancellation: a signal, or the ``--timeout`` deadline."""
+
+    def __init__(
+        self,
+        timeout: float | None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._clock = clock
+        self._deadline = None if timeout is None else clock() + timeout
+        self.interrupted = False
+
+    def __call__(self) -> bool:
+        return self.interrupted or (
+            self._deadline is not None and self._clock() >= self._deadline
+        )
+
+    def on_signal(self, signum: int, frame: FrameType | None) -> None:
+        del signum, frame
+        if self.interrupted:
+            # A second interrupt stops at once; sinks still abort on unwind.
+            raise KeyboardInterrupt
+        self.interrupted = True
+
+
+@contextlib.contextmanager
+def _signals(cancel: _Cancellation) -> Iterator[None]:
+    previous: dict[int, Any] = {}
+    try:
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            previous[signum] = signal.signal(signum, cancel.on_signal)
+    except ValueError:
+        # Signal handlers can only be installed from the main thread; an
+        # embedding application keeps its own handling.
+        pass
+    try:
+        yield
+    finally:
+        for restored, handler in previous.items():
+            signal.signal(restored, handler)
+
+
+@dataclass
+class _Session:
+    args: argparse.Namespace
+    stdin: BinaryIO
+    stderr: TextIO
+    interactive: bool
+    prompt: Callable[[str], str]
+    cancel: _Cancellation
+    operation_id: str
+    warnings: list[str] = field(default_factory=list)
+
+    def log(self, level: str, message: str) -> None:
+        if _LOG_LEVELS[level] <= _LOG_LEVELS[self.args.log_level]:
+            self.stderr.write(f"cryptosuite: {level}: {message}\n")
+
+
+# ---------------------------------------------------------------------------
+# Inputs and outputs
+
+
+@contextlib.contextmanager
+def _input(session: _Session) -> Iterator[BinaryIO]:
+    path: str = session.args.input
+    if path == "-":
+        yield session.stdin
+        return
+    try:
+        handle = open(path, "rb")  # noqa: SIM115 - closed by the with below
+    except OSError:
+        raise OperationalError(ErrorCode.IO_FAILED) from None
+    with handle:
+        yield handle
+
+
+def _output_sink(
+    session: _Session, policy: Policy, source: BinaryIO
+) -> TransactionalSink:
+    path: str = session.args.output_path
+    if path == "-":
+        raise UsageError("protected output must be a file; stdout cannot be committed")
+    target = Path(path).absolute()
+    try:
+        return file_sink(
+            output_root=target.parent,
+            relative_destination=target.name,
+            policy=policy,
+            overwrite=session.args.overwrite,
+            source=source,
+        )
+    except ValueError:
+        raise UsageError("the output path is not allowed") from None
+
+
+def _secret_reader(session: _Session) -> Callable[[], bytes] | None:
+    args = session.args
+    if args.secret_fd is not None:
+
+        def from_descriptor() -> bytes:
+            with open_secret_descriptor(args.secret_fd) as stream:
+                return read_secret(stream)
+
+        return from_descriptor
+    if args.secret_stdin:
+        if args.input == "-":
+            raise UsageError("--secret-stdin cannot be used when the input is stdin")
+        return lambda: read_secret(session.stdin)
+    return None
+
+
+def _password(session: _Session) -> bytes:
+    if not session.interactive:
+        raise UsageError("the private key is encrypted and prompting is disabled")
+    return session.prompt("Private key password: ").encode("utf-8")
+
+
+def _providers(
+    session: _Session, *, needs_secret: bool
+) -> tuple[ProviderConfig, tuple[KeyProvider, ...]]:
+    config = load_provider_config(session.args.provider_config)
+    secret = _secret_reader(session) if needs_secret else None
+    if needs_secret and config.needs_secret and secret is None:
+        raise UsageError("a private key is required: use --secret-fd or --secret-stdin")
+    return config, config.build(secret=secret, password=lambda: _password(session))
+
+
+def _protector(
+    session: _Session, policy: Policy, *, needs_secret: bool
+) -> tuple[Protector, ProviderConfig]:
+    config, providers = _providers(session, needs_secret=needs_secret)
+    try:
+        protector = Protector(
+            providers=providers,
+            policy=policy,
+            primary_key=config.primary_key,
+            additional_keys=config.additional_keys,
+        )
+    except (TypeError, ValueError):
+        raise UsageError("the provider configuration is inconsistent") from None
+    return protector, config
+
+
+def _metadata(metadata: EnvelopeMetadata) -> dict[str, Any]:
+    return {
+        "format_name": metadata.format_name,
+        "profile": metadata.profile,
+        "major_version": metadata.major_version,
+        "minor_version": metadata.minor_version,
+        "algorithm_suite": metadata.algorithm_suite,
+        "recipients": [
+            {
+                "provider_id": key.provider_id,
+                "key_id": key.key_id,
+                "version": key.version,
+            }
+            for key in metadata.recipients
+        ],
+        "plaintext_size": metadata.plaintext_size,
+        "ciphertext_size": metadata.ciphertext_size,
+        "chunk_count": metadata.chunk_count,
+        "context_commitment_id": metadata.context_commitment_id,
+        "created_at": (
+            None if metadata.created_at is None else metadata.created_at.isoformat()
+        ),
+        "critical_features": list(metadata.critical_features),
+        "policy_id": metadata.policy_id,
+        "authentication_status": metadata.authentication_status.value,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Commands
+
+
+def _encrypt(session: _Session) -> dict[str, Any]:
+    policy = load_policy(session.args.policy)
+    protector, _ = _protector(session, policy, needs_secret=False)
+    context = load_context(session.args.context_file)
+    with _input(session) as source:
+        sink = _output_sink(session, policy, source)
+        metadata = protector.seal_stream(
+            source, sink, context=context, cancel=session.cancel
+        )
+    return {"metadata": _metadata(metadata)}
+
+
+def _decrypt(session: _Session) -> dict[str, Any]:
+    policy = load_policy(session.args.policy)
+    protector, _ = _protector(session, policy, needs_secret=True)
+    context = load_context(session.args.context_file)
+    with _input(session) as source:
+        sink = _output_sink(session, policy, source)
+        metadata = protector.open_stream(
+            source, sink, context=context, cancel=session.cancel
+        )
+    return {"metadata": _metadata(metadata)}
+
+
+def _inspect(session: _Session) -> dict[str, Any]:
+    policy = load_policy(session.args.policy)
+    with _input(session) as source:
+        metadata = inspect_envelope(source, policy=policy)
+    return {"metadata": _metadata(metadata)}
+
+
+def _rewrap(session: _Session) -> dict[str, Any]:
+    policy = load_policy(session.args.policy)
+    protector, config = _protector(session, policy, needs_secret=True)
+    destination = config.key(session.args.destination_key)
+    with _input(session) as source:
+        sink = _output_sink(session, policy, source)
+        metadata = protector.rewrap_stream(
+            source, sink, destination_key=destination, cancel=session.cancel
+        )
+    return {"metadata": _metadata(metadata)}
+
+
+def _migrate(session: _Session) -> NoReturn:
+    load_policy(session.args.policy)
+    load_context(session.args.context_file)
+    # The command, its options, and its receipt contract are stable; this
+    # distribution ships no legacy format adapter (RFC-0008), so every
+    # migration, including a dry run, is refused before reading the input.
+    session.warnings.append("no legacy format adapter is installed")
+    raise PolicyError(ErrorCode.LEGACY_DENIED)
+
+
+def _provider_health(session: _Session) -> dict[str, Any]:
+    policy = load_policy(session.args.policy)
+    _, providers = _providers(session, needs_secret=False)
+    request = ProviderRequest(
+        deadline=datetime.now(UTC) + timedelta(milliseconds=policy.provider_timeout_ms),
+        cancel=session.cancel,
+        operation_id=session.operation_id,
+    )
+    results = []
+    for provider in providers:
+        health = provider.health_check(request=request)
+        results.append(
+            {
+                "provider_id": health.provider_id,
+                "status": health.status.value,
+                "observed_at": health.observed_at.isoformat(),
+            }
+        )
+    return {"providers": results}
+
+
+def _policy_validate(session: _Session) -> dict[str, Any]:
+    if session.args.policy is None:
+        raise UsageError("--policy is required for policy validate")
+    policy = load_policy(session.args.policy)
+    return {"policy_id": policy.policy_id, "profile": policy.profile}
+
+
+def _doctor(session: _Session) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "cryptosuite_version": __version__,
+        "python_version": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
+        "platform": sys.platform,
+        "cryptography_version": cryptography.__version__,
+        "openssl_version": openssl_backend.openssl_version_text(),
+        "hpke_kems": [kem.value for kem in HpkeKem],
+        "ml_kem_available": bool(openssl_backend.mlkem_supported()),
+        "filesystem": dict(filesystem_capabilities(tempfile.gettempdir())),
+    }
+    if session.args.policy is not None:
+        result["policy_id"] = load_policy(session.args.policy).policy_id
+    if session.args.provider_config is not None:
+        load_provider_config(session.args.provider_config)
+        result["provider_config"] = "valid"
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Parser
+
+
+def _timeout(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("not a number") from None
+    if not 0 < seconds <= _MAX_TIMEOUT_SECONDS:
+        raise argparse.ArgumentTypeError("out of range")
+    return seconds
+
+
+def _descriptor(value: str) -> int:
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError("not a descriptor")
+    return int(value)
+
+
+def _build_parser(out: TextIO) -> argparse.ArgumentParser:
+    class Parser(argparse.ArgumentParser):
+        def error(self, message: str) -> NoReturn:
+            # argparse messages can echo argument values such as paths.
+            del message
+            raise UsageError("invalid arguments; see --help")
+
+        def exit(self, status: int = 0, message: str | None = None) -> NoReturn:
+            del message
+            raise _ParserExit(status)
+
+        def _print_message(self, message: str, file: Any = None) -> None:
+            del file
+            out.write(message)
+
+    parser = Parser(
+        prog="cryptosuite",
+        description="Policy-driven envelope encryption (cryptography-suite v4).",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"cryptosuite {__version__}"
+    )
+    parser.add_argument("--output", choices=("text", "json"), default="text")
+    parser.add_argument("--status-file", metavar="PATH")
+    parser.add_argument("--policy", metavar="PATH")
+    parser.add_argument("--provider-config", metavar="PATH")
+    parser.add_argument("--timeout", type=_timeout, metavar="SECONDS")
+    parser.add_argument("--non-interactive", action="store_true")
+    parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--log-level", choices=tuple(_LOG_LEVELS), default="warning")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    def command(
+        name: str,
+        handler: Callable[[_Session], dict[str, Any]],
+        help_text: str,
+        container: Any = commands,
+        label: str | None = None,
+    ) -> argparse.ArgumentParser:
+        sub: argparse.ArgumentParser = container.add_parser(name, help=help_text)
+        sub.set_defaults(handler=handler, label=label or name)
+        return sub
+
+    def io_options(sub: argparse.ArgumentParser, *, output: bool = True) -> None:
+        sub.add_argument("--input", required=True, metavar="PATH|-")
+        if output:
+            sub.add_argument(
+                "--output", dest="output_path", required=True, metavar="PATH"
+            )
+            sub.add_argument("--overwrite", action="store_true")
+
+    def secret_options(sub: argparse.ArgumentParser) -> None:
+        group = sub.add_mutually_exclusive_group()
+        group.add_argument("--secret-fd", type=_descriptor, metavar="FD")
+        group.add_argument("--secret-stdin", action="store_true")
+
+    def context_option(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument(
+            "--context-file", action="append", required=True, metavar="PATH"
+        )
+
+    encrypt = command("encrypt", _encrypt, "seal a file to the configured keys")
+    io_options(encrypt)
+    context_option(encrypt)
+
+    decrypt = command("decrypt", _decrypt, "open a file into a new file")
+    io_options(decrypt)
+    context_option(decrypt)
+    secret_options(decrypt)
+
+    inspect = command("inspect", _inspect, "show unverified envelope metadata")
+    io_options(inspect, output=False)
+
+    rewrap = command("rewrap", _rewrap, "move an envelope to another key")
+    io_options(rewrap)
+    rewrap.add_argument("--destination-key", required=True, metavar="NAME")
+    secret_options(rewrap)
+
+    migrate = command("migrate", _migrate, "convert a legacy file (RFC-0008)")
+    io_options(migrate)
+    context_option(migrate)
+    migrate.add_argument(
+        "--legacy-format",
+        required=True,
+        choices=tuple(item.value for item in LegacyFormat),
+    )
+    migrate.add_argument("--receipt", required=True, metavar="PATH")
+    mode = migrate.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", default=True)
+    mode.add_argument("--execute", action="store_true")
+
+    provider = commands.add_parser("provider", help="provider operations")
+    provider_commands = provider.add_subparsers(dest="provider_command", required=True)
+    command(
+        "health",
+        _provider_health,
+        "check the configured providers",
+        provider_commands,
+        "provider health",
+    )
+
+    policy = commands.add_parser("policy", help="policy operations")
+    policy_commands = policy.add_subparsers(dest="policy_command", required=True)
+    command(
+        "validate",
+        _policy_validate,
+        "validate --policy offline",
+        policy_commands,
+        "policy validate",
+    )
+
+    command("doctor", _doctor, "check versions, configuration, and the platform")
+    return parser
+
+
+# ---------------------------------------------------------------------------
+# Status
+
+
+def _error(
+    code: str, category: str, message: str, retryable: bool, details: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        "code": code,
+        "category": category,
+        "message": message,
+        "retryable": retryable,
+        "details": details,
+    }
+
+
+def _classify(failure: BaseException) -> tuple[dict[str, Any], int]:
+    if isinstance(failure, UsageError):
+        return _error("USAGE_INVALID", "usage", str(failure), False, {}), 2
+    if isinstance(failure, KeyboardInterrupt):
+        failure = OperationalError(ErrorCode.CANCELLED)
+    if isinstance(failure, CryptographySuiteError):
+        category, exit_code = _ERROR_CLASSES.get(failure.code, ("internal", 70))
+        return (
+            _error(
+                failure.code.value,
+                category,
+                str(failure),
+                failure.retryable,
+                dict(failure.details),
+            ),
+            exit_code,
+        )
+    internal = OperationalError(ErrorCode.INTERNAL_ERROR)
+    return _error(internal.code.value, "internal", str(internal), False, {}), 70
+
+
+def _text(label: str, status: dict[str, Any]) -> str:
+    result = status["result"]
+    lines = [f"{label}: ok"]
+    metadata = result.get("metadata")
+    if metadata is not None:
+        lines.append(
+            f"  {metadata['profile']} envelope, {metadata['chunk_count']} records, "
+            f"{len(metadata['recipients'])} recipient(s), "
+            f"{metadata['authentication_status']}"
+        )
+        lines.append(f"  policy {metadata['policy_id']}")
+    else:
+        lines.extend(
+            f"  {key}: {json.dumps(value)}"
+            for key, value in result.items()
+            if not isinstance(value, dict)
+        )
+    lines.extend(f"  warning: {warning}" for warning in status["warnings"])
+    return "\n".join(lines) + "\n"
+
+
+def _deliver(
+    session: _Session,
+    out: TextIO,
+    status: dict[str, Any],
+    exit_code: int,
+) -> int:
+    encoded = json.dumps(status, separators=(",", ":"), ensure_ascii=False)
+    if session.args.status_file is not None:
+        try:
+            Path(session.args.status_file).write_text(encoded + "\n", encoding="utf-8")
+        except OSError:
+            session.log("error", "the status file could not be written")
+            exit_code = exit_code or 8
+    if session.args.output == "json":
+        out.write(encoded + "\n")
+    elif status["error"] is not None:
+        error = status["error"]
+        session.stderr.write(f"cryptosuite: {error['message']} ({error['code']})\n")
+    elif not session.args.quiet:
+        out.write(_text(session.args.label, status))
+    return exit_code
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    stdin: BinaryIO | None = None,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+    prompt: Callable[[str], str] = getpass.getpass,
+    interactive: bool | None = None,
+) -> int:
+    """Run one command and return its RFC-0009 exit code."""
+    out = sys.stdout if stdout is None else stdout
+    err = sys.stderr if stderr is None else stderr
+    try:
+        args = _build_parser(out).parse_args(argv)
+    except _ParserExit as exit_request:
+        return exit_request.status
+    except UsageError as usage_error:
+        err.write(f"cryptosuite: {usage_error}\n")
+        return 2
+    session = _Session(
+        args=args,
+        stdin=sys.stdin.buffer if stdin is None else stdin,
+        stderr=err,
+        interactive=(
+            not args.non_interactive
+            and (sys.stdin.isatty() if interactive is None else interactive)
+        ),
+        prompt=prompt,
+        cancel=_Cancellation(args.timeout),
+        operation_id="op_" + secrets.token_hex(16),
+    )
+    session.log("info", f"{args.label} started")
+    result: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+    exit_code = 0
+    with _signals(session.cancel):
+        try:
+            result = args.handler(session)
+        except (Exception, KeyboardInterrupt) as failure:
+            error, exit_code = _classify(failure)
+    # The final status already carries any error; the log line is a trace.
+    session.log(
+        "info",
+        f"{args.label} {'finished' if error is None else 'failed: ' + error['code']}",
+    )
+    status = {
+        "schema_version": STATUS_SCHEMA,
+        "command": args.label,
+        "status": "ok" if error is None else "error",
+        "operation_id": session.operation_id,
+        "result": result,
+        "warnings": session.warnings,
+        "error": error,
+    }
+    return _deliver(session, out, status, exit_code)
+
+
+__all__ = ["STATUS_SCHEMA", "main"]

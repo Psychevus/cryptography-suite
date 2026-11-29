@@ -159,6 +159,17 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.audit": {"errors"},
+        # Rule 6: the CLI calls public application services only.
+        "cryptography_suite.cli": {
+            "context",
+            "envelope",
+            "errors",
+            "legacy",
+            "policy",
+            "protector",
+            "providers",
+            "streaming",
+        },
         "cryptography_suite.context": {"_internal"},
         "cryptography_suite.envelope": {"_internal", "errors", "providers"},
         "cryptography_suite.errors": set(),

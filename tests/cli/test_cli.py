@@ -1,0 +1,675 @@
+"""The stable ``cryptosuite`` command (RFC-0009) end to end."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import runpy
+import sys
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+
+from cryptography_suite.cli import main as cli_main
+from cryptography_suite.cli.main import _Cancellation, _signals, main
+from cryptography_suite.errors import CryptographySuiteError, ErrorCode
+from cryptography_suite.providers.hpke import (
+    HpkeKem,
+    PrivateKey,
+    generate_private_key,
+    public_key_text,
+)
+
+SECRET = b"quarterly results - embargoed until 2027-01-15\n" * 50
+
+
+def _pem(key: PrivateKey, password: bytes | None = None) -> bytes:
+    encryption: serialization.KeySerializationEncryption = (
+        serialization.NoEncryption()
+        if password is None
+        else serialization.BestAvailableEncryption(password)
+    )
+    return key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, encryption
+    )
+
+
+@dataclass
+class Result:
+    code: int
+    out: str
+    err: str
+
+    @property
+    def status(self) -> dict[str, Any]:
+        value: dict[str, Any] = json.loads(self.out)
+        return value
+
+
+@dataclass
+class Workspace:
+    root: Path
+    archive: PrivateKey
+    successor: PrivateKey
+
+    def path(self, name: str) -> str:
+        return str(self.root / name)
+
+    def write_json(self, name: str, document: object) -> str:
+        path = self.root / name
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return str(path)
+
+    def config(self, identity: str | None = "archive", **changes: Any) -> str:
+        provider: dict[str, Any] = {
+            "type": "hpke",
+            "recipients": [
+                {
+                    "key_id": "archive",
+                    "public_key": public_key_text(self.archive.public_key()),
+                },
+                {
+                    "key_id": "next",
+                    "public_key": public_key_text(self.successor.public_key()),
+                },
+            ],
+        }
+        if identity is not None:
+            provider["identity"] = {"key_id": identity}
+        document: dict[str, Any] = {
+            "schema_version": "cryptosuite-provider-config/1",
+            "providers": [provider],
+            "keys": {
+                "archive": {
+                    "provider_id": "cryptography-suite.hpke",
+                    "key_id": "archive",
+                },
+                "next": {"provider_id": "cryptography-suite.hpke", "key_id": "next"},
+            },
+            "primary_key": "archive",
+        }
+        document.update(changes)
+        return self.write_json(f"config-{identity}-{len(changes)}.json", document)
+
+    def secret_fd(self, data: bytes) -> str:
+        """An inherited read-only descriptor, as a parent process would pass."""
+        self._secrets = getattr(self, "_secrets", 0) + 1
+        path = self.root / f"secret-{self._secrets}"
+        path.write_bytes(data)
+        return str(os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0)))
+
+    def run(
+        self,
+        *argv: str,
+        stdin: bytes = b"",
+        interactive: bool = False,
+        prompt: Any = None,
+    ) -> Result:
+        out, err = io.StringIO(), io.StringIO()
+        options: dict[str, Any] = {}
+        if prompt is not None:
+            options["prompt"] = prompt
+        code = main(
+            list(argv),
+            stdin=io.BytesIO(stdin),
+            stdout=out,
+            stderr=err,
+            interactive=interactive,
+            **options,
+        )
+        return Result(code, out.getvalue(), err.getvalue())
+
+
+@pytest.fixture
+def ws(tmp_path: Path) -> Workspace:
+    workspace = Workspace(tmp_path, generate_private_key(), generate_private_key())
+    (tmp_path / "plain.txt").write_bytes(SECRET)
+    workspace.write_json(
+        "context.json",
+        {"schema_version": "cryptosuite-context/1", "values": {"tenant": "acme"}},
+    )
+    workspace.write_json(
+        "purpose.json",
+        {
+            "schema_version": "cryptosuite-context/1",
+            "values": {"purpose": "board-pack", "salt": {"base64url": "AAEC"}},
+        },
+    )
+    return workspace
+
+
+def _encrypt(ws: Workspace, *extra: str, output: str = "sealed.cse") -> Result:
+    return ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        *extra,
+        "encrypt",
+        "--input",
+        ws.path("plain.txt"),
+        "--output",
+        ws.path(output),
+        "--context-file",
+        ws.path("context.json"),
+        "--context-file",
+        ws.path("purpose.json"),
+    )
+
+
+def _decrypt(
+    ws: Workspace, source: str, output: str, *secret: str, config: str | None = None
+) -> Result:
+    return ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        config or ws.config(),
+        "decrypt",
+        "--input",
+        source,
+        "--output",
+        ws.path(output),
+        "--context-file",
+        ws.path("context.json"),
+        "--context-file",
+        ws.path("purpose.json"),
+        *(secret or ("--secret-fd", ws.secret_fd(_pem(ws.archive)))),
+    )
+
+
+def test_encrypt_inspect_decrypt_and_rewrap(ws: Workspace) -> None:
+    sealed = _encrypt(ws)
+    assert sealed.code == 0, sealed.err
+    status = sealed.status
+    assert list(status) == [
+        "schema_version",
+        "command",
+        "status",
+        "operation_id",
+        "result",
+        "warnings",
+        "error",
+    ]
+    assert status["schema_version"] == "cryptosuite-status/1"
+    assert status["command"] == "encrypt"
+    assert status["result"]["metadata"]["recipients"][0]["key_id"] == "archive"
+    assert "acme" not in sealed.out and str(ws.root) not in sealed.out
+
+    inspected = ws.run("--output", "json", "inspect", "--input", ws.path("sealed.cse"))
+    metadata = inspected.status["result"]["metadata"]
+    assert metadata["authentication_status"] == "not_verified"
+    assert metadata["plaintext_size"] == len(SECRET)
+
+    opened = _decrypt(ws, ws.path("sealed.cse"), "opened.txt")
+    assert opened.code == 0, opened.err
+    assert (ws.root / "opened.txt").read_bytes() == SECRET
+    assert opened.status["result"]["metadata"]["authentication_status"] == "verified"
+
+    rewrapped = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        "rewrap",
+        "--input",
+        ws.path("sealed.cse"),
+        "--output",
+        ws.path("rotated.cse"),
+        "--destination-key",
+        "next",
+        "--secret-stdin",
+        stdin=_pem(ws.archive),
+    )
+    assert rewrapped.code == 0, rewrapped.err
+    recipients = rewrapped.status["result"]["metadata"]["recipients"]
+    assert [item["key_id"] for item in recipients] == ["next"]
+    reopened = _decrypt(
+        ws,
+        ws.path("rotated.cse"),
+        "reopened.txt",
+        "--secret-fd",
+        ws.secret_fd(_pem(ws.successor)),
+        config=ws.config(identity="next"),
+    )
+    assert reopened.code == 0, reopened.err
+    assert (ws.root / "reopened.txt").read_bytes() == SECRET
+
+
+def test_stdin_input_and_text_output(ws: Workspace) -> None:
+    sealed = ws.run(
+        "--provider-config",
+        ws.config(),
+        "--log-level",
+        "info",
+        "encrypt",
+        "--input",
+        "-",
+        "--output",
+        ws.path("piped.cse"),
+        "--context-file",
+        ws.path("context.json"),
+        stdin=SECRET,
+    )
+    assert sealed.code == 0
+    assert sealed.out.startswith("encrypt: ok\n  streaming envelope")
+    assert "cryptosuite: info: encrypt started" in sealed.err
+    assert "cryptosuite: info: encrypt finished" in sealed.err
+    inspected = ws.run(
+        "--quiet", "inspect", "--input", "-", stdin=(ws.root / "piped.cse").read_bytes()
+    )
+    assert (inspected.code, inspected.out) == (0, "")
+    validated = ws.run(
+        "--policy",
+        ws.write_json("p.json", json.loads(_policy_json())),
+        "policy",
+        "validate",
+    )
+    assert validated.code == 0
+    assert validated.out.startswith("policy validate: ok\n  policy_id:")
+
+
+def _policy_json(**changes: Any) -> str:
+    from cryptography_suite import Policy
+
+    return Policy(**changes).to_json().decode()
+
+
+def test_status_file_receives_the_final_status(ws: Workspace) -> None:
+    status_path = ws.path("status.json")
+    result = ws.run("--status-file", status_path, "doctor")
+    assert result.code == 0
+    status = json.loads(Path(status_path).read_text(encoding="utf-8"))
+    assert status["command"] == "doctor"
+    assert status["result"]["hpke_kems"] == [kem.value for kem in HpkeKem]
+    assert isinstance(status["result"]["filesystem"]["atomic_replacement"], bool)
+    broken = ws.run("--status-file", str(ws.root), "doctor")
+    assert broken.code == 8
+    assert "status file could not be written" in broken.err
+
+
+def test_doctor_validates_configuration_offline(ws: Workspace) -> None:
+    result = ws.run(
+        "--output",
+        "json",
+        "--policy",
+        ws.write_json("p.json", json.loads(_policy_json())),
+        "--provider-config",
+        ws.config(),
+        "doctor",
+    )
+    assert result.code == 0
+    assert result.status["result"]["provider_config"] == "valid"
+    assert result.status["result"]["policy_id"].startswith("cs-policy-v1:")
+
+
+def test_provider_health_and_policy_validation(ws: Workspace) -> None:
+    health = ws.run(
+        "--output", "json", "--provider-config", ws.config(), "provider", "health"
+    )
+    assert health.code == 0
+    assert health.status["command"] == "provider health"
+    assert health.status["result"]["providers"][0]["status"] == "healthy"
+    missing = ws.run("--output", "json", "policy", "validate")
+    assert (missing.code, missing.status["error"]["code"]) == (2, "USAGE_INVALID")
+    bad = ws.run(
+        "--output",
+        "json",
+        "--policy",
+        ws.write_json("bad.json", {}),
+        "policy",
+        "validate",
+    )
+    assert bad.code == 2
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--help"], "usage: cryptosuite"),
+        (["--version"], "cryptosuite 4.0.0.dev0"),
+        (["provider", "--help"], "health"),
+    ],
+)
+def test_help_and_version(ws: Workspace, argv: list[str], expected: str) -> None:
+    result = ws.run(*argv)
+    assert result.code == 0
+    assert expected in result.out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["frobnicate"],
+        ["--timeout", "abc", "doctor"],
+        ["--timeout", "0", "doctor"],
+        [
+            "decrypt",
+            "--input",
+            "x",
+            "--output",
+            "y",
+            "--context-file",
+            "c",
+            "--secret-fd",
+            "x",
+        ],
+        ["--output", "yaml", "doctor"],
+    ],
+)
+def test_argument_errors_exit_2_without_echoing_values(
+    ws: Workspace, argv: list[str]
+) -> None:
+    result = ws.run(*argv)
+    assert result.code == 2
+    assert result.err == "cryptosuite: invalid arguments; see --help\n"
+
+
+def test_errors_map_to_stable_exit_codes(ws: Workspace) -> None:
+    assert _encrypt(ws).code == 0
+    exists = _encrypt(ws)
+    assert (exists.code, exists.status["error"]["code"]) == (8, "OUTPUT_EXISTS")
+    assert exists.status["error"]["category"] == "operational"
+    assert exists.status["result"] is None
+
+    ws.write_json(
+        "other.json",
+        {"schema_version": "cryptosuite-context/1", "values": {"tenant": "evil"}},
+    )
+    wrong_context = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        "decrypt",
+        "--input",
+        ws.path("sealed.cse"),
+        "--output",
+        ws.path("never.txt"),
+        "--context-file",
+        ws.path("other.json"),
+        "--secret-fd",
+        ws.secret_fd(_pem(ws.archive)),
+    )
+    assert (wrong_context.code, wrong_context.status["error"]["code"]) == (
+        4,
+        "CONTEXT_MISMATCH",
+    )
+    assert not (ws.root / "never.txt").exists()
+
+    tampered = bytearray((ws.root / "sealed.cse").read_bytes())
+    tampered[-3] ^= 1
+    (ws.root / "tampered.cse").write_bytes(bytes(tampered))
+    auth = _decrypt(ws, ws.path("tampered.cse"), "never2.txt")
+    assert (auth.code, auth.status["error"]["code"]) == (4, "AUTHENTICATION_FAILED")
+    assert not (ws.root / "never2.txt").exists()
+
+    (ws.root / "garbage.cse").write_bytes(b"not an envelope at all")
+    garbage = ws.run("--output", "json", "inspect", "--input", ws.path("garbage.cse"))
+    assert (garbage.code, garbage.status["error"]["category"]) == (3, "envelope")
+
+    stranger = _decrypt(
+        ws,
+        ws.path("sealed.cse"),
+        "never3.txt",
+        "--secret-fd",
+        ws.secret_fd(_pem(generate_private_key())),
+    )
+    # The configured "archive" version is wrap-only; the stranger's key is a
+    # different version, so nothing can unwrap.
+    assert (stranger.code, stranger.status["error"]["category"]) == (6, "provider")
+
+    denied = _encrypt(
+        ws,
+        "--policy",
+        ws.write_json(
+            "deny.json",
+            json.loads(_policy_json(allowed_provider_ids=frozenset({"example.kms"}))),
+        ),
+        output="denied.cse",
+    )
+    assert (denied.code, denied.status["error"]["code"]) == (5, "POLICY_DENIED")
+
+    missing = ws.run(
+        "--output",
+        "json",
+        "inspect",
+        "--input",
+        ws.path("does-not-exist.cse"),
+    )
+    assert (missing.code, missing.status["error"]["code"]) == (8, "IO_FAILED")
+    text = ws.run("inspect", "--input", ws.path("does-not-exist.cse"))
+    assert text.err == "cryptosuite: An input or output operation failed. (IO_FAILED)\n"
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (("--output", "-"), "stdout cannot be committed"),
+        (("--output", ".."), "output path is not allowed"),
+    ],
+)
+def test_unsafe_outputs_are_refused(
+    ws: Workspace, extra: tuple[str, str], message: str
+) -> None:
+    result = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        "encrypt",
+        "--input",
+        ws.path("plain.txt"),
+        *extra,
+        "--context-file",
+        ws.path("context.json"),
+    )
+    assert result.code == 2
+    assert message in result.status["error"]["message"]
+
+
+def test_secret_channels(ws: Workspace) -> None:
+    assert _encrypt(ws).code == 0
+    sealed = ws.path("sealed.cse")
+    no_secret = _decrypt(ws, sealed, "a.txt", "--overwrite")
+    assert no_secret.code == 2
+    assert "--secret-fd or --secret-stdin" in no_secret.status["error"]["message"]
+
+    stdin_conflict = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        "decrypt",
+        "--input",
+        "-",
+        "--output",
+        ws.path("b.txt"),
+        "--context-file",
+        ws.path("context.json"),
+        "--secret-stdin",
+    )
+    assert stdin_conflict.code == 2
+    for descriptor, message in (
+        ("1", "standard stream"),
+        ("987654", "could not be opened"),
+    ):
+        result = _decrypt(ws, sealed, "c.txt", "--secret-fd", descriptor)
+        assert result.code == 2
+        assert message in result.status["error"]["message"]
+    empty = _decrypt(ws, sealed, "d.txt", "--secret-fd", ws.secret_fd(b""))
+    assert "empty" in empty.status["error"]["message"]
+    huge = _decrypt(ws, sealed, "e.txt", "--secret-fd", ws.secret_fd(b"x" * 20000))
+    assert "too large" in huge.status["error"]["message"]
+    junk = _decrypt(ws, sealed, "f.txt", "--secret-fd", ws.secret_fd(b"junk"))
+    assert "could not be loaded" in junk.status["error"]["message"]
+
+
+def test_encrypted_private_keys_prompt_only_when_interactive(ws: Workspace) -> None:
+    assert _encrypt(ws).code == 0
+    pem = _pem(ws.archive, b"open sesame")
+    arguments = (
+        "--output",
+        "json",
+        "--provider-config",
+        ws.config(),
+        "decrypt",
+        "--input",
+        ws.path("sealed.cse"),
+        "--context-file",
+        ws.path("context.json"),
+        "--context-file",
+        ws.path("purpose.json"),
+    )
+    prompts: list[str] = []
+
+    def prompt(text: str) -> str:
+        prompts.append(text)
+        return "open sesame"
+
+    ok = ws.run(
+        *arguments,
+        "--output",
+        ws.path("ok.txt"),
+        "--secret-fd",
+        ws.secret_fd(pem),
+        interactive=True,
+        prompt=prompt,
+    )
+    assert ok.code == 0, ok.err
+    assert prompts == ["Private key password: "]
+    refused = ws.run(
+        *arguments, "--output", ws.path("no.txt"), "--secret-fd", ws.secret_fd(pem)
+    )
+    assert refused.code == 2
+    assert "prompting is disabled" in refused.status["error"]["message"]
+
+
+def test_migrate_is_refused_with_a_warning(ws: Workspace) -> None:
+    result = ws.run(
+        "--output",
+        "json",
+        "migrate",
+        "--input",
+        ws.path("plain.txt"),
+        "--output",
+        ws.path("migrated.cse"),
+        "--context-file",
+        ws.path("context.json"),
+        "--legacy-format",
+        "csf-v2",
+        "--receipt",
+        ws.path("receipt.json"),
+    )
+    assert (result.code, result.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    assert result.status["warnings"] == ["no legacy format adapter is installed"]
+    assert not (ws.root / "migrated.cse").exists()
+
+
+def test_timeouts_cancel_cooperatively(ws: Workspace) -> None:
+    result = _encrypt(ws, "--timeout", "0.000000001")
+    assert (result.code, result.status["error"]["code"]) == (9, "CANCELLED")
+    assert not (ws.root / "sealed.cse").exists()
+
+
+def test_interrupts_and_internal_errors(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupted(session: Any) -> Any:
+        raise KeyboardInterrupt
+
+    def broken(session: Any) -> Any:
+        raise RuntimeError("secret detail: /home/alice/key.pem")
+
+    def unknown(session: Any) -> Any:
+        raise CryptographySuiteError(ErrorCode.INTERNAL_ERROR)
+
+    for handler, code, error_code in (
+        (interrupted, 9, "CANCELLED"),
+        (broken, 70, "INTERNAL_ERROR"),
+        (unknown, 70, "INTERNAL_ERROR"),
+    ):
+        monkeypatch.setattr(cli_main, "_doctor", handler)
+        result = ws.run("--output", "json", "doctor")
+        assert (result.code, result.status["error"]["code"]) == (code, error_code)
+        assert "alice" not in result.out
+
+
+def test_signals_request_cooperative_cancellation() -> None:
+    cancel = _Cancellation(None)
+    assert not cancel()
+    cancel.on_signal(2, None)
+    assert cancel()
+    with pytest.raises(KeyboardInterrupt):
+        cancel.on_signal(2, None)
+    ticks = iter([0.0, 5.0, 11.0])
+    timed = _Cancellation(10.0, clock=lambda: next(ticks))
+    assert not timed()
+    assert timed()
+
+
+def test_signal_handlers_are_skipped_off_the_main_thread() -> None:
+    entered: list[bool] = []
+
+    def worker() -> None:
+        with _signals(_Cancellation(None)):
+            entered.append(True)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    thread.join()
+    assert entered == [True]
+
+
+def test_default_streams_and_tty_detection(
+    ws: Workspace, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class FakeStdin:
+        buffer = io.BytesIO(b"")
+
+        def isatty(self) -> bool:
+            return False
+
+    monkeypatch.setattr(sys, "stdin", FakeStdin())
+    assert main(["--output", "json", "doctor"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+
+
+def test_module_entry_point(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["cryptosuite", "--version"])
+    with pytest.raises(SystemExit) as exited:
+        runpy.run_module("cryptography_suite.cli", run_name="__main__")
+    assert exited.value.code == 0
+    assert capsys.readouterr().out == "cryptosuite 4.0.0.dev0\n"
+
+
+def test_inconsistent_provider_configuration(ws: Workspace) -> None:
+    provider = {"type": "hpke"}
+    config = ws.config(providers=[provider, provider])
+    result = ws.run(
+        "--output", "json", "--provider-config", config, "provider", "health"
+    )
+    assert result.code == 0
+    sealed = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        config,
+        "encrypt",
+        "--input",
+        ws.path("plain.txt"),
+        "--output",
+        ws.path("x.cse"),
+        "--context-file",
+        ws.path("context.json"),
+    )
+    assert sealed.code == 2
+    assert "inconsistent" in sealed.status["error"]["message"]

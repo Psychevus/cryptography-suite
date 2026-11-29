@@ -56,6 +56,9 @@ dev = [
 ]
 docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
 
+[project.scripts]
+cryptosuite = "cryptography_suite.cli.main:main"
+
 [project.urls]
 Homepage = "https://github.com/Psychevus/cryptography-suite"
 Documentation = "https://psychevus.github.io/cryptography-suite"

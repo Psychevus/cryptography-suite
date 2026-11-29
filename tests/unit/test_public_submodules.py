@@ -28,7 +28,12 @@ EXPECTED_SUBMODULE_EXPORTS = {
         "SecretBuffer",
         "WrappedKey",
     ],
-    "streaming": ["SinkState", "TransactionalSink", "file_sink"],
+    "streaming": [
+        "SinkState",
+        "TransactionalSink",
+        "file_sink",
+        "filesystem_capabilities",
+    ],
 }
 
 
