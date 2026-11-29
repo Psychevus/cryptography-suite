@@ -31,7 +31,7 @@ import threading
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Final, NoReturn, Protocol, runtime_checkable
 
 from cryptography.exceptions import InvalidSignature
@@ -54,7 +54,7 @@ _RECORD_KEYS: Final = frozenset(
 _EVENT_FIELDS: Final = tuple(item.name for item in fields(AuditEvent))
 
 
-class AuditChainFailure(str, Enum):
+class AuditChainFailure(StrEnum):
     MALFORMED = "malformed"
     WRONG_CHAIN = "wrong_chain"
     SEQUENCE_GAP = "sequence_gap"

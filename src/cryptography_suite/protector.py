@@ -341,7 +341,7 @@ def _inspect(
 
 
 def inspect_envelope(
-    source: Envelope | bytes | BinaryIO,
+    source: Envelope | bytes | bytearray | memoryview | BinaryIO,
     *,
     policy: Policy | None = None,
 ) -> EnvelopeMetadata:
@@ -437,7 +437,7 @@ class Protector:
 
     def seal(
         self,
-        plaintext: bytes,
+        plaintext: bytes | bytearray | memoryview,
         *,
         context: EncryptionContext,
     ) -> Envelope:
@@ -467,7 +467,7 @@ class Protector:
 
     def open(
         self,
-        envelope: Envelope | bytes,
+        envelope: Envelope | bytes | bytearray | memoryview,
         *,
         context: EncryptionContext,
     ) -> bytes:
@@ -488,7 +488,9 @@ class Protector:
 
         return self._run("open", body)
 
-    def inspect(self, envelope: Envelope | bytes) -> EnvelopeMetadata:
+    def inspect(
+        self, envelope: Envelope | bytes | bytearray | memoryview
+    ) -> EnvelopeMetadata:
         data = _envelope_bytes(envelope)
 
         def body(operation: _Operation) -> EnvelopeMetadata:
@@ -511,7 +513,7 @@ class Protector:
 
     def rewrap(
         self,
-        envelope: Envelope | bytes,
+        envelope: Envelope | bytes | bytearray | memoryview,
         *,
         destination_key: KeyRef,
     ) -> Envelope:
@@ -749,7 +751,7 @@ class Protector:
 
     def open_range(
         self,
-        source: Envelope | bytes | BinaryIO,
+        source: Envelope | bytes | bytearray | memoryview | BinaryIO,
         *,
         offset: int,
         length: int,

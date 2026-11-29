@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 
-class SinkState(str, Enum):
+class SinkState(StrEnum):
     OPEN = "open"
     COMMITTED = "committed"
     ABORTED = "aborted"

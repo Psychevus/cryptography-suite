@@ -32,15 +32,19 @@ EXPECTED_SIGNATURES = {
         "audit_sink: 'AuditSink | None' = None) -> 'None'"
     ),
     "seal": (
-        "(self, plaintext: 'bytes', *, context: 'EncryptionContext') -> 'Envelope'"
+        "(self, plaintext: 'bytes | bytearray | memoryview', *, "
+        "context: 'EncryptionContext') -> 'Envelope'"
     ),
     "open": (
-        "(self, envelope: 'Envelope | bytes', *, "
+        "(self, envelope: 'Envelope | bytes | bytearray | memoryview', *, "
         "context: 'EncryptionContext') -> 'bytes'"
     ),
-    "inspect": "(self, envelope: 'Envelope | bytes') -> 'EnvelopeMetadata'",
+    "inspect": (
+        "(self, envelope: 'Envelope | bytes | bytearray | memoryview') "
+        "-> 'EnvelopeMetadata'"
+    ),
     "rewrap": (
-        "(self, envelope: 'Envelope | bytes', *, "
+        "(self, envelope: 'Envelope | bytes | bytearray | memoryview', *, "
         "destination_key: 'KeyRef') -> 'Envelope'"
     ),
     "seal_stream": (
@@ -59,7 +63,8 @@ EXPECTED_SIGNATURES = {
         "None) -> 'EnvelopeMetadata'"
     ),
     "open_range": (
-        "(self, source: 'Envelope | bytes | BinaryIO', *, offset: 'int', "
+        "(self, source: 'Envelope | bytes | bytearray | memoryview | BinaryIO', *, "
+        "offset: 'int', "
         "length: 'int', context: 'EncryptionContext') -> 'bytes'"
     ),
 }

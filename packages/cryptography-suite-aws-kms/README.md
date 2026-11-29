@@ -10,7 +10,9 @@ from botocore.config import Config
 from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
 from cryptography_suite_aws_kms import PROVIDER_ID, AwsKmsProvider
 
-kms = boto3.client("kms", region_name="eu-west-1", config=Config(retries={"max_attempts": 1}))
+kms = boto3.client(
+    "kms", region_name="eu-west-1", config=Config(retries={"max_attempts": 1})
+)
 provider = AwsKmsProvider(kms)
 protector = Protector(
     provider=provider,

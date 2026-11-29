@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 from ..providers.models import KeyRef, _normalize_utc_datetime
 
 _MAX_ENVELOPE_BYTES = 1024**4
 
 
-class AuthenticationStatus(str, Enum):
+class AuthenticationStatus(StrEnum):
     NOT_VERIFIED = "not_verified"
     VERIFIED = "verified"
     PRESERVED_NOT_REVERIFIED = "preserved_not_reverified"

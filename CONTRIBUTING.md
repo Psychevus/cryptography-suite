@@ -12,7 +12,7 @@ a contract need an RFC amendment first.
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 python -m pip install -r requirements-dev.txt
-python -m pip install -e .
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms
 pre-commit install
 ```
 
@@ -21,10 +21,10 @@ Python 3.11 or newer is required.
 ## Checks (identical to CI)
 
 ```bash
-python -m ruff check src tests tools
-python -m ruff format --check src tests tools
-python -m mypy src/cryptography_suite tests tools
-python -m bandit -q -r src/cryptography_suite
+python -m ruff check src tests tools packages
+python -m ruff format --check src tests tools packages
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src tests tools
+python -m bandit -q -r src/cryptography_suite packages
 python -m pip_audit -r requirements.txt --strict
 python tools/generate_envelope_vectors.py --check
 python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml --cov-fail-under=0

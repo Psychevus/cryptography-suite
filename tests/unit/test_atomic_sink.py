@@ -108,7 +108,7 @@ def test_write_bounds_and_type_are_deterministic(tmp_path: Path) -> None:
         sink.write(b"789")
     assert total_error.value.code is ErrorCode.LIMIT_EXCEEDED
     with pytest.raises(TypeError):
-        sink.write(bytearray(b"x"))
+        sink.write(bytearray(b"x"))  # type: ignore[arg-type]
     assert sink.state is AtomicSinkState.OPEN
     sink.abort()
 

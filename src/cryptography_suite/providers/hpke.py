@@ -31,7 +31,7 @@ import struct
 import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Final, TypeAlias
 
 from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
@@ -65,7 +65,7 @@ _MAX_PEM_BYTES: Final = 16 * 1024
 _MAX_TEXT_LENGTH: Final = 512
 
 
-class HpkeKem(str, Enum):
+class HpkeKem(StrEnum):
     """Supported key-encapsulation mechanisms."""
 
     X25519 = "x25519"

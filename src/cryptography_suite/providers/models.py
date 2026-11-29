@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
@@ -118,12 +118,12 @@ class WrappedKey:
         )
 
 
-class KeyCapability(str, Enum):
+class KeyCapability(StrEnum):
     WRAP = "wrap"
     UNWRAP = "unwrap"
 
 
-class ProviderKeyState(str, Enum):
+class ProviderKeyState(StrEnum):
     ENABLED = "enabled"
     DISABLED = "disabled"
     DESTROYED = "destroyed"
@@ -148,7 +148,7 @@ class KeyDescription:
             raise ValueError("described keys require an immutable version")
 
 
-class ProviderHealthStatus(str, Enum):
+class ProviderHealthStatus(StrEnum):
     HEALTHY = "healthy"
     DEGRADED = "degraded"
     UNAVAILABLE = "unavailable"

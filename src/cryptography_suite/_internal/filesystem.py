@@ -9,14 +9,14 @@ import secrets
 import stat
 import sys
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Final, Protocol, runtime_checkable
 
 if sys.platform == "darwin":
     import fcntl
 
 
-class FilesystemFailureReason(str, Enum):
+class FilesystemFailureReason(StrEnum):
     CAPABILITY_UNAVAILABLE = "capability_unavailable"
     CLEANUP_FAILED = "cleanup_failed"
     DESTINATION_EXISTS = "destination_exists"

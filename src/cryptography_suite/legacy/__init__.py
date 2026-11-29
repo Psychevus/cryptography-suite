@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 
-class LegacyFormat(str, Enum):
+class LegacyFormat(StrEnum):
     CSF_V2 = "csf-v2"
     CSF_V1 = "csf-v1"
     RAW_AES = "raw-aes"

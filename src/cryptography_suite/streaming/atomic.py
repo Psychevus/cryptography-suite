@@ -11,7 +11,7 @@ import os
 import sys
 import threading
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from types import TracebackType
 from typing import Final
 
@@ -52,7 +52,7 @@ _WINDOWS_RESERVED_BASENAMES: Final = frozenset(
 )
 
 
-class AtomicSinkState(str, Enum):
+class AtomicSinkState(StrEnum):
     OPEN = "open"
     PUBLISHING = "publishing"
     COMMITTED = "committed"
@@ -62,7 +62,7 @@ class AtomicSinkState(str, Enum):
     CLEANUP_INCOMPLETE = "cleanup_incomplete"
 
 
-class CommitOutcome(str, Enum):
+class CommitOutcome(StrEnum):
     NOT_PUBLISHED = "not_published"
     PUBLISHED = "published"
     PUBLISHED_DURABILITY_UNCERTAIN = "published_durability_uncertain"

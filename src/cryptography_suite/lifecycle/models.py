@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from ..providers import KeyRef
 
 
-class KeyState(str, Enum):
+class KeyState(StrEnum):
     PENDING = "PENDING"
     PRIMARY = "PRIMARY"
     DECRYPT_ONLY = "DECRYPT_ONLY"
