@@ -56,4 +56,5 @@ jobs:
           tests/integration/test_open_range.py
           tests/integration/test_quorum_recipients.py
           tests/negative/test_untrusted_input_boundaries.py
+          tests/integration/test_untrusted_input_properties.py
           tests/contract/test_javascript_interop.py
