@@ -11,6 +11,13 @@ before it (64 zeros for the first). ``signature`` is an Ed25519 signature over
 the hash. Anyone holding only the public key can therefore verify the trail
 with :func:`verify_audit_chain`, and cannot forge it.
 
+A :class:`HybridSigningKey` signs every record with Ed25519 *and* ML-DSA-65
+(FIPS 204) under schema ``cs-audit-chain/2`` (RFC-0020). Such a trail stays
+unforgeable while either scheme holds, including after a quantum computer
+breaks Ed25519. The schema is inside the signed hash, and the verifier's key
+type fixes the schema it accepts, so a hybrid trail cannot be passed off as
+an Ed25519-only one: verify it with the :class:`HybridVerifyingKey`.
+
 A verifier detects any edited, inserted, deleted, reordered, or re-signed
 record. Removing records from the *end* is detected only against a
 checkpoint held somewhere the writer cannot change, such as a WORM bucket, a
@@ -35,16 +42,19 @@ from enum import StrEnum
 from typing import Any, Final, NoReturn, Protocol, runtime_checkable
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
 
 from ..errors import ErrorCode
 from .events import AuditEvent
 
 SCHEMA: Final = "cs-audit-chain/1"
+HYBRID_SCHEMA: Final = "cs-audit-chain/2"
 GENESIS: Final = "0" * 64
 
 _HASH_LABEL: Final = b"cryptography-suite/v4 audit chain record\x00"
 _SIGNATURE_LABEL: Final = b"cryptography-suite/v4 audit chain signature\x00"
+_MLDSA_CONTEXT: Final = b"cryptography-suite/v4 audit chain"
+_ED25519_SIGNATURE_LENGTH: Final = 64
 _CHAIN_ID_RE: Final = re.compile(r"[a-z][a-z0-9_.:-]{0,127}")
 _HASH_RE: Final = re.compile(r"[0-9a-f]{64}")
 _MAX_LINE_BYTES: Final = 64 * 1024
@@ -52,6 +62,91 @@ _RECORD_KEYS: Final = frozenset(
     {"chain_id", "event", "hash", "previous", "schema", "sequence", "signature"}
 )
 _EVENT_FIELDS: Final = tuple(item.name for item in fields(AuditEvent))
+
+
+class HybridVerifyingKey:
+    """The public half of a :class:`HybridSigningKey`."""
+
+    __slots__ = ("_ed25519", "_mldsa")
+
+    def __init__(
+        self,
+        ed25519_key: ed25519.Ed25519PublicKey,
+        mldsa_key: mldsa.MLDSA65PublicKey,
+    ) -> None:
+        if not isinstance(ed25519_key, ed25519.Ed25519PublicKey) or not isinstance(
+            mldsa_key, mldsa.MLDSA65PublicKey
+        ):
+            raise TypeError("a hybrid verifying key pairs Ed25519 with ML-DSA-65")
+        self._ed25519 = ed25519_key
+        self._mldsa = mldsa_key
+
+    @property
+    def ed25519_key(self) -> ed25519.Ed25519PublicKey:
+        return self._ed25519
+
+    @property
+    def mldsa_key(self) -> mldsa.MLDSA65PublicKey:
+        return self._mldsa
+
+    def verify(self, signature: bytes, message: bytes) -> None:
+        """Raise ``InvalidSignature`` unless *both* signatures verify."""
+        if len(signature) <= _ED25519_SIGNATURE_LENGTH:
+            raise InvalidSignature()
+        self._ed25519.verify(signature[:_ED25519_SIGNATURE_LENGTH], message)
+        self._mldsa.verify(
+            signature[_ED25519_SIGNATURE_LENGTH:], message, _MLDSA_CONTEXT
+        )
+
+    def __repr__(self) -> str:
+        return "HybridVerifyingKey(ed25519+ml-dsa-65)"
+
+
+class HybridSigningKey:
+    """Ed25519 and ML-DSA-65 (FIPS 204) signing every record together.
+
+    The signature is the Ed25519 signature followed by the ML-DSA-65
+    signature (with a fixed signing context), 3,373 bytes in all. ML-DSA
+    needs a backend that implements it; :meth:`generate` raises
+    ``cryptography.exceptions.UnsupportedAlgorithm`` otherwise.
+    """
+
+    __slots__ = ("_ed25519", "_mldsa")
+
+    def __init__(
+        self,
+        ed25519_key: ed25519.Ed25519PrivateKey,
+        mldsa_key: mldsa.MLDSA65PrivateKey,
+    ) -> None:
+        if not isinstance(ed25519_key, ed25519.Ed25519PrivateKey) or not isinstance(
+            mldsa_key, mldsa.MLDSA65PrivateKey
+        ):
+            raise TypeError("a hybrid signing key pairs Ed25519 with ML-DSA-65")
+        self._ed25519 = ed25519_key
+        self._mldsa = mldsa_key
+
+    @classmethod
+    def generate(cls) -> HybridSigningKey:
+        return cls(
+            ed25519.Ed25519PrivateKey.generate(), mldsa.MLDSA65PrivateKey.generate()
+        )
+
+    @property
+    def ed25519_key(self) -> ed25519.Ed25519PrivateKey:
+        return self._ed25519
+
+    @property
+    def mldsa_key(self) -> mldsa.MLDSA65PrivateKey:
+        return self._mldsa
+
+    def public_key(self) -> HybridVerifyingKey:
+        return HybridVerifyingKey(self._ed25519.public_key(), self._mldsa.public_key())
+
+    def sign(self, message: bytes) -> bytes:
+        return self._ed25519.sign(message) + self._mldsa.sign(message, _MLDSA_CONTEXT)
+
+    def __repr__(self) -> str:
+        return "HybridSigningKey(ed25519+ml-dsa-65)"
 
 
 class AuditChainFailure(StrEnum):
@@ -143,21 +238,24 @@ class AuditChain:
     def __init__(
         self,
         writer: AuditRecordWriter,
-        signing_key: ed25519.Ed25519PrivateKey,
+        signing_key: ed25519.Ed25519PrivateKey | HybridSigningKey,
         *,
         chain_id: str,
         resume_from: AuditCheckpoint | None = None,
     ) -> None:
         if not isinstance(writer, AuditRecordWriter):
             raise TypeError("writer must implement AuditRecordWriter")
-        if not isinstance(signing_key, ed25519.Ed25519PrivateKey):
-            raise TypeError("signing_key must be an Ed25519 private key")
+        if not isinstance(signing_key, ed25519.Ed25519PrivateKey | HybridSigningKey):
+            raise TypeError("signing_key must be Ed25519 or a HybridSigningKey")
         _validate_chain_id(chain_id)
         start = resume_from or AuditCheckpoint.genesis(chain_id)
         if not isinstance(start, AuditCheckpoint) or start.chain_id != chain_id:
             raise ValueError("resume_from must be a checkpoint of this chain")
         self._writer = writer
         self._signing_key = signing_key
+        self._schema = (
+            HYBRID_SCHEMA if isinstance(signing_key, HybridSigningKey) else SCHEMA
+        )
         self._chain_id = chain_id
         self._head = start
         self._lock = threading.Lock()
@@ -179,7 +277,7 @@ class AuditChain:
                 "chain_id": self._chain_id,
                 "event": _event_document(event),
                 "previous": head.hash,
-                "schema": SCHEMA,
+                "schema": self._schema,
                 "sequence": head.sequence + 1,
             }
             record_hash = _record_hash(document)
@@ -212,7 +310,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
-def _parse_line(raw: str | bytes, number: int) -> dict[str, Any]:
+def _parse_line(raw: str | bytes, number: int, schema: str) -> dict[str, Any]:
     if isinstance(raw, bytes):
         try:
             raw = raw.decode("utf-8")
@@ -235,7 +333,7 @@ def _parse_line(raw: str | bytes, number: int) -> dict[str, Any]:
     if (
         not isinstance(document, dict)
         or set(document) != _RECORD_KEYS
-        or document["schema"] != SCHEMA
+        or document["schema"] != schema
         or type(document["sequence"]) is not int
         or _canonical(document) != line
     ):
@@ -258,7 +356,7 @@ def _rebuild_event(document: object, number: int) -> None:
 
 def verify_audit_chain(
     lines: Iterable[str | bytes],
-    public_key: ed25519.Ed25519PublicKey,
+    public_key: ed25519.Ed25519PublicKey | HybridVerifyingKey,
     *,
     chain_id: str,
     start: AuditCheckpoint | None = None,
@@ -271,9 +369,17 @@ def verify_audit_chain(
     outside the writer's control; the trail must contain that exact record,
     which detects records removed from the end up to that point. Records
     after it are verified like any other.
+
+    The key type fixes the schema: an Ed25519 key accepts only
+    ``cs-audit-chain/1`` records and a :class:`HybridVerifyingKey` only
+    ``cs-audit-chain/2`` records.
     """
-    if not isinstance(public_key, ed25519.Ed25519PublicKey):
-        raise TypeError("public_key must be an Ed25519 public key")
+    if isinstance(public_key, HybridVerifyingKey):
+        schema = HYBRID_SCHEMA
+    elif isinstance(public_key, ed25519.Ed25519PublicKey):
+        schema = SCHEMA
+    else:
+        raise TypeError("public_key must be Ed25519 or a HybridVerifyingKey")
     _validate_chain_id(chain_id)
     head = start or AuditCheckpoint.genesis(chain_id)
     for checkpoint in (head, expected_end):
@@ -285,7 +391,7 @@ def verify_audit_chain(
     reached = expected_end is None or expected_end == head
     number = 0
     for number, raw in enumerate(lines, start=1):
-        document = _parse_line(raw, number)
+        document = _parse_line(raw, number, schema)
         if document["chain_id"] != chain_id:
             _fail(AuditChainFailure.WRONG_CHAIN, number)
         if document["sequence"] != head.sequence + 1:
@@ -324,11 +430,14 @@ def verify_audit_chain(
 
 __all__ = [
     "GENESIS",
+    "HYBRID_SCHEMA",
     "SCHEMA",
     "AuditChain",
     "AuditChainError",
     "AuditChainFailure",
     "AuditCheckpoint",
     "AuditRecordWriter",
+    "HybridSigningKey",
+    "HybridVerifyingKey",
     "verify_audit_chain",
 ]
