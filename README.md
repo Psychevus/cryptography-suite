@@ -27,11 +27,12 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
 | Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
 | Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
+| Quorum recovery | A k-of-n recipient splits the data key with Shamir secret sharing among custodians (classical or post-quantum): no single person can recover anything (split knowledge and dual control) |
 | Cloud key services | Separate distributions for AWS Key Management Service, Google Cloud KMS, and Azure Key Vault / Managed HSM; you construct the SDK client, they never read credentials |
 | Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
 | Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
-| Tamper-evident audit | Optional `cs-audit/1` events, which can be written as an Ed25519-signed hash chain that auditors verify with only the public key |
+| Tamper-evident audit | Optional `cs-audit/1` events, written as a hash chain signed with Ed25519 or with Ed25519 and ML-DSA-65 together, so the trail stays unforgeable after quantum computers; auditors need only the public key |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
 | Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
 | Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
@@ -94,6 +95,25 @@ pem_bundle = private_key_pem(identity, password=b"...")  # two PKCS #8 keys
 Add the hybrid key as an additional recipient next to an existing primary
 key, then `rewrap` older envelopes to it; nothing in the envelope format
 changes. See [RFC-0017](docs/v4/rfcs/RFC-0017-post-quantum-hybrid-recipients.md).
+
+## Quorum recovery: no single person holds the keys
+
+```python
+from cryptography_suite.providers.quorum import QuorumRecipientProvider
+
+board = QuorumRecipientProvider()
+recovery = board.add_quorum(
+    "board-recovery",
+    [cfo_public_key, ciso_public_key, general_counsel_public_key],
+    threshold=2,
+)
+```
+
+Added as an additional recipient, the quorum key lets any two of the three
+custodians recover an envelope together, and no one alone. Custodian keys
+can be post-quantum hybrids, and each share is bound to its envelope,
+quorum version, and position. See
+[RFC-0021](docs/v4/rfcs/RFC-0021-quorum-recipients.md).
 
 ## A production shape: KMS primary, offline escrow
 
@@ -159,7 +179,10 @@ verify_audit_chain(lines, signing_key.public_key(), chain_id="prod.payments",
 ```
 
 Each event becomes a canonical JSON record with a sequence number, the
-previous record's hash, and an Ed25519 signature. Any edit, insertion,
+previous record's hash, and an Ed25519 signature; with
+`HybridSigningKey.generate()` each record is also signed with ML-DSA-65
+(FIPS 204) and verifies only when both signatures do
+([RFC-0020](docs/v4/rfcs/RFC-0020-post-quantum-audit-chain.md)). Any edit, insertion,
 deletion, or reordering is reported with its line number; publishing
 `chain.checkpoint()` somewhere the writer cannot change also exposes
 truncation.

@@ -59,6 +59,15 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   `post_quantum_available()`, and `private_key_pem()` cover key handling;
   hybrid identities load from a two-key PKCS #8 bundle, and backends without
   ML-KEM refuse hybrids instead of downgrading.
+- Post-quantum audit trails (RFC-0020): `audit.chain.HybridSigningKey`
+  signs every record with Ed25519 and ML-DSA-65 under schema
+  `cs-audit-chain/2`; a record verifies only when both signatures do, and
+  the verifier's key type prevents downgrading a hybrid trail.
+- Quorum recipients (RFC-0021): `providers.quorum.QuorumRecipientProvider`
+  splits the data key with Shamir secret sharing among 2 to 16 HPKE
+  custodians (classical or post-quantum) so that recovery needs any
+  `threshold` of them; shares are bound to the envelope, quorum version,
+  and position.
 - `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
   Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
   envelope header with an encrypted digest checked in constant time.

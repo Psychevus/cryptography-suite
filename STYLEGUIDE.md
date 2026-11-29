@@ -13,9 +13,9 @@ and enforced by `tests/contract/test_import_boundaries.py`.
 | `protector` | Orchestration of seal, open, inspect, rewrap, and streams |
 | `policy`, `context`, `errors` | Immutable value types and the typed error taxonomy |
 | `envelope.codec`, `envelope.suites` | Wire format and cryptographic suite (internal) |
-| `providers` | The provider protocol, its value models, bounded retries, the HPKE recipient provider, and the conformance kit |
+| `providers` | The provider protocol, its value models, bounded retries, the HPKE and quorum recipient providers, and the conformance kit |
 | `streaming` | `TransactionalSink`, `file_sink`, and the internal atomic filesystem sink |
-| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, and the signed audit chain |
+| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, and the signed (classical or post-quantum hybrid) audit chain |
 | `cli` | The `cryptosuite` command; calls public services only and is never imported by the root |
 | `_internal` | Private helpers; never imported by users |
 | `packages/*` | Separately distributed providers that import only `errors` and `providers` |

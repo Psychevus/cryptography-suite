@@ -39,6 +39,7 @@ RUNTIME_FILES = {
     "cryptography_suite/providers/conformance.py",
     "cryptography_suite/providers/hpke.py",
     "cryptography_suite/providers/models.py",
+    "cryptography_suite/providers/quorum.py",
     "cryptography_suite/providers/retry.py",
     "cryptography_suite/py.typed",
     "cryptography_suite/streaming/__init__.py",

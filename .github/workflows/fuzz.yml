@@ -54,4 +54,5 @@ jobs:
           tests/integration/test_exhaustive_tampering.py
           tests/integration/test_keyring_state_machine.py
           tests/integration/test_open_range.py
+          tests/integration/test_quorum_recipients.py
           tests/negative/test_untrusted_input_boundaries.py
