@@ -112,6 +112,7 @@ source_pkgs = [
     "cryptography_suite_gcp_kms",
     "cryptography_suite_azure_keyvault",
     "cryptography_suite_hashicorp_vault",
+    "cryptography_suite_opentelemetry",
 ]
 relative_files = true
 parallel = true
@@ -144,6 +145,11 @@ hashicorp_vault = [
     "packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
     "*/packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
     "*\\packages\\cryptography-suite-hashicorp-vault\\src\\cryptography_suite_hashicorp_vault",
+]
+opentelemetry = [
+    "packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*/packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*\\packages\\cryptography-suite-opentelemetry\\src\\cryptography_suite_opentelemetry",
 ]
 
 [tool.coverage.report]

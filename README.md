@@ -33,6 +33,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
 | Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
+| Observability | `cryptography-suite-opentelemetry` exports operation counts, failure causes, and latency histograms, and adds span events to the current trace; nothing secret and no high-cardinality identifiers reach metrics |
 | Tamper-evident audit | Optional `cs-audit/1` events, written as a hash chain signed with Ed25519 or with Ed25519 and ML-DSA-65 together, so the trail stays unforgeable after quantum computers; auditors need only the public key |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers and wrapping algorithms, requires context keys, and only ever narrows when composed |
 | FIPS mode | `Policy.fips()` admits only FIPS-approved recipients (P-384, ML-KEM, RSA-OAEP, cloud KMS symmetric keys) and refuses to run unless pyca/cryptography is in FIPS mode |
@@ -292,9 +293,9 @@ Python 3.11 through 3.15 are tested.
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 python -m pytest
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src tests tools
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools
 python -m ruff check src tests tools packages
 python -m ruff format --check src tests tools packages
 python tools/generate_envelope_vectors.py --check

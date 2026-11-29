@@ -15,10 +15,10 @@ and enforced by `tests/contract/test_import_boundaries.py`.
 | `envelope.codec`, `envelope.suites` | Wire format and cryptographic suite (internal) |
 | `providers` | The provider protocol, its value models, bounded retries, the HPKE, quorum, and hierarchical providers, and the conformance kit |
 | `streaming` | `TransactionalSink`, `file_sink`, and the internal atomic filesystem sink |
-| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, and the signed (classical or post-quantum hybrid) audit chain |
+| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, fan-out, and the signed (classical or post-quantum hybrid) audit chain |
 | `cli` | The `cryptosuite` command; calls public services only and is never imported by the root |
 | `_internal` | Private helpers; never imported by users |
-| `packages/*` | Separately distributed providers that import only `errors` and `providers` |
+| `packages/*` | Separate distributions: providers import only `errors` and `providers`; the OpenTelemetry sink may also import `audit` |
 
 ## Code
 

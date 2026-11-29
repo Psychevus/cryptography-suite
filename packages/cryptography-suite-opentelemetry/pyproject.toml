@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cryptography-suite-opentelemetry"
+version = "4.0.0.dev0"
+description = "OpenTelemetry metrics and span events for cryptography-suite v4 (pre-release; not independently audited)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["cryptography-suite==4.0.0.dev0"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security :: Cryptography",
+    "Topic :: System :: Monitoring",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+otel = ["opentelemetry-api>=1.20"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["cryptography_suite_opentelemetry*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+cryptography_suite_opentelemetry = ["py.typed"]

@@ -80,6 +80,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- OpenTelemetry (RFC-0028): `cryptography-suite-opentelemetry` records
+  operations, failures by error type, and durations as metrics, and span
+  events on the current span; `audit.fanout.FanOutAuditSink` feeds it and
+  the signed audit chain together without one failure costing the other.
 - FIPS mode (RFC-0027): `Policy.fips()`, `approved_wrapping_algorithms`,
   and `require_fips_backend` restrict recipients to FIPS-approved
   algorithms on a FIPS-mode backend; earlier policy identifiers are

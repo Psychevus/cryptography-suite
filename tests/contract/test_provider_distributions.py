@@ -11,6 +11,18 @@ from conftest import REPO_ROOT
 PACKAGES = sorted((REPO_ROOT / "packages").glob("cryptography-suite-*"))
 #: The only parts of the core a provider distribution may import.
 ALLOWED_CORE_MODULES = {"cryptography_suite.errors", "cryptography_suite.providers"}
+#: Distributions that observe the audit stream may also read audit events.
+EXTRA_CORE_MODULES = {"cryptography-suite-opentelemetry": {"cryptography_suite.audit"}}
+#: Client libraries the application constructs and passes in (rule 16).
+SDK_ROOTS = {
+    "azure",
+    "boto3",
+    "botocore",
+    "google",
+    "hvac",
+    "opentelemetry",
+    "requests",
+}
 FORBIDDEN_TOKENS = ("getenv", "os.environ", "sys.path", "entry_points", "__path__")
 
 
@@ -24,12 +36,14 @@ def test_every_provider_distribution_is_checked() -> None:
         "cryptography-suite-azure-keyvault",
         "cryptography-suite-gcp-kms",
         "cryptography-suite-hashicorp-vault",
+        "cryptography-suite-opentelemetry",
     ]
 
 
 def test_provider_distributions_import_only_public_provider_contracts() -> None:
     violations: list[str] = []
     for package in PACKAGES:
+        allowed = ALLOWED_CORE_MODULES | EXTRA_CORE_MODULES.get(package.name, set())
         for path in _sources(package):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
@@ -41,20 +55,10 @@ def test_provider_distributions_import_only_public_provider_contracts() -> None:
                     continue
                 for name in names:
                     root = name.split(".", 1)[0]
-                    if (
-                        root == "cryptography_suite"
-                        and name not in ALLOWED_CORE_MODULES
-                    ):
+                    if root == "cryptography_suite" and name not in allowed:
                         violations.append(f"{path.name}: {name}")
                     # SDKs are the application's to construct (rule 16).
-                    if root in {
-                        "azure",
-                        "boto3",
-                        "botocore",
-                        "google",
-                        "hvac",
-                        "requests",
-                    }:
+                    if root in SDK_ROOTS:
                         violations.append(f"{path.name}: {name}")
     assert violations == []
 
