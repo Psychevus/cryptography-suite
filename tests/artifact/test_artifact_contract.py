@@ -17,6 +17,7 @@ RUNTIME_FILES = {
     "cryptography_suite/_internal/secrets.py",
     "cryptography_suite/_internal/validation.py",
     "cryptography_suite/audit/__init__.py",
+    "cryptography_suite/audit/chain.py",
     "cryptography_suite/audit/events.py",
     "cryptography_suite/context.py",
     "cryptography_suite/envelope/__init__.py",
