@@ -89,8 +89,11 @@ jobs:
           python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault
 
       # Coverage is gated at 100% on the combined Linux, macOS, and Windows
-      # data in the Platform Matrix workflow.
+      # data in the Platform Matrix workflow. The runner's Node.js runs the
+      # independent JavaScript reader; CS_REQUIRE_NODE makes its absence fail.
       - name: Tests
+        env:
+          CS_REQUIRE_NODE: "1"
         run: python -m pytest
 
   oldest-dependencies:

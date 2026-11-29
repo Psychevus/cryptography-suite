@@ -372,4 +372,6 @@ their expected error code. A conforming reader, given a provider that returns
 vector with the listed code. The repository checks the vectors against the
 Python implementation and against an independent reader that is written only
 from this document (`tests/unit/test_envelope_vectors.py`). A second-language
-implementation is a release gate (RFC-0005, RFC-0010).
+implementation is a release gate (RFC-0005, RFC-0010); the JavaScript reader
+in `interop/javascript` (RFC-0023) opens every vector and agrees with the
+Python implementation on random and tampered envelopes.

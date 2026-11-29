@@ -72,6 +72,11 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   wraps to `ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` key-encapsulation
   keys as standard RFC 9180 HPKE ciphertexts (verified against
   pyca/cryptography's HPKE); only `Decapsulate` reaches Cloud KMS.
+- An independent JavaScript reader (RFC-0023, `interop/javascript`):
+  dependency-free, on WebCrypto, written from the specification; it opens
+  every vector with every intermediate value, rejects every negative
+  vector with its code, and agrees with Python on thousands of random and
+  tampered envelopes in a differential test.
 - `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
   Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
   envelope header with an encrypted digest checked in constant time.

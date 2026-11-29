@@ -1,0 +1,18 @@
+{
+  "name": "@cryptography-suite/envelope-reader",
+  "version": "4.0.0-dev.0",
+  "description": "Independent, dependency-free reader for cryptography-suite envelope format v4.0, built on WebCrypto (pre-release; not independently audited).",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": "./src/envelope-reader.mjs",
+  "files": [
+    "src/envelope-reader.mjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

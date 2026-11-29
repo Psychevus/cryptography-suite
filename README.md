@@ -35,6 +35,7 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Tamper-evident audit | Optional `cs-audit/1` events, written as a hash chain signed with Ed25519 or with Ed25519 and ML-DSA-65 together, so the trail stays unforgeable after quantum computers; auditors need only the public key |
 | Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
 | Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
+| Beyond Python | A dependency-free JavaScript reader on WebCrypto opens envelopes in browsers, Node.js, Deno, and edge runtimes, with the same verification |
 | Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
 | Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
 
@@ -243,7 +244,8 @@ third-party providers can prove conformance against a real test key.
 | HashiCorp Vault Transit provider | Planned |
 | Key lifecycle service (rotation, CAS, reconciliation) | Models only |
 | Legacy v3 format migration (RFC-0008) | Planned |
-| Second-language decoder and independent audit | Release gates for 4.0.0 |
+| Second-language reader | JavaScript reader on WebCrypto, verified against the vectors and differentially against Python (RFC-0023) |
+| Independent audit | Release gate for 4.0.0 |
 
 The design is recorded in the [RFCs](docs/v4/rfcs/) and the
 [architecture documents](docs/v4/architecture/); phase evidence lives under
