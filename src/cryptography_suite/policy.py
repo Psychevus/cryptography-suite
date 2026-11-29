@@ -9,6 +9,12 @@ The identifier, not the policy, is written into every envelope. Policies are
 composed only by :meth:`Policy.restrict`, which can never widen authority:
 allowlists intersect, maxima take the minimum, and requirements accumulate.
 Importing this module reads no environment and performs no I/O.
+
+:meth:`Policy.fips` (RFC-0027) restricts recipients to FIPS-approved
+wrapping algorithms and requires a pyca/cryptography backend running in FIPS
+mode. Fields added after the first release are written to the canonical
+document only when they differ from their defaults, so existing policy
+documents and identifiers are unchanged.
 """
 
 from __future__ import annotations
@@ -21,12 +27,43 @@ from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from typing import Any, Final, NoReturn
 
+from cryptography.hazmat.backends.openssl.backend import backend as _backend
+
 from ._internal import limits as hard
 from ._internal.validation import validate_provider_id
 
 SCHEMA: Final = "cs-policy/1"
 POLICY_ID_PREFIX: Final = "cs-policy-v1:"
-PROFILES: Final = frozenset({"custom", "development", "enterprise"})
+PROFILES: Final = frozenset({"custom", "development", "enterprise", "fips"})
+#: Wrapping algorithms whose primitives are all FIPS-approved: AES-GCM,
+#: HKDF and HMAC with SHA-2, ECDH on P-384, ML-KEM (FIPS 203), and RSA-OAEP.
+#: X25519-based recipients (including X-Wing), quorum shares, and Vault
+#: Transit (whose key type the identifier does not reveal) are excluded.
+FIPS_WRAPPING_ALGORITHMS: Final = frozenset(
+    {
+        "cs4-hpke-p384-hkdf-sha384-aes-256-gcm",
+        "cs4-hpke-mlkem1024-p384-hkdf-sha384-aes-256-gcm",
+        "cs4-hierarchical-hkdf-sha256-aes-256-gcm",
+        "aws-kms-symmetric-default",
+        "gcp-kms-google-symmetric-encryption",
+        "gcp-kms-ml-kem-768-hpke-sha256-aes-256-gcm",
+        "gcp-kms-ml-kem-1024-hpke-sha384-aes-256-gcm",
+        "azure-keyvault-rsa-oaep-256-bound",
+    }
+)
+_MAX_ALGORITHM_LENGTH: Final = 256
+#: Fields added after 4.0's first policies; omitted from the canonical
+#: document at their defaults so that earlier identifiers stay valid.
+_OPTIONAL_DEFAULTS: Final[dict[str, object]] = {
+    "approved_wrapping_algorithms": None,
+    "require_fips_backend": False,
+}
+
+
+def fips_backend_active() -> bool:
+    """Whether pyca/cryptography's OpenSSL backend runs in FIPS mode."""
+    return bool(getattr(_backend, "_fips_enabled", False))
+
 
 _INTEGER_BOUNDS: Final = {
     "max_context_bytes": (0, hard.MAX_CONTEXT_BYTES),
@@ -44,6 +81,7 @@ _BOOLEAN_FIELDS: Final = (
     "record_creation_time",
     "audit_required",
     "allow_overwrite",
+    "require_fips_backend",
 )
 _MAX_CONTEXT_KEY_LENGTH: Final = 256
 _MAX_POLICY_DOCUMENT_BYTES: Final = 64 * 1024
@@ -78,11 +116,30 @@ class Policy:
     allow_overwrite: bool = False
     provider_timeout_ms: int = 30_000
     provider_max_attempts: int = 3
+    approved_wrapping_algorithms: frozenset[str] | None = None
+    require_fips_backend: bool = False
     policy_id: str = field(init=False, compare=False)
 
     def __post_init__(self) -> None:
         if type(self.profile) is not str or self.profile not in PROFILES:
-            raise ValueError("profile must be custom, development, or enterprise")
+            raise ValueError("profile must be custom, development, enterprise, or fips")
+        algorithms = self.approved_wrapping_algorithms
+        if algorithms is not None:
+            if isinstance(algorithms, str | bytes) or not isinstance(
+                algorithms, Iterable
+            ):
+                raise TypeError("approved_wrapping_algorithms must be an iterable")
+            algorithms = frozenset(algorithms)
+            if not algorithms:
+                raise ValueError("approved_wrapping_algorithms must not be empty")
+            for algorithm in algorithms:
+                if (
+                    type(algorithm) is not str
+                    or not 1 <= len(algorithm) <= _MAX_ALGORITHM_LENGTH
+                    or not algorithm.isprintable()
+                ):
+                    raise ValueError("wrapping algorithms must be bounded text")
+            object.__setattr__(self, "approved_wrapping_algorithms", algorithms)
         allowed = self.allowed_provider_ids
         if allowed is not None:
             if isinstance(allowed, str | bytes) or not isinstance(allowed, Iterable):
@@ -117,6 +174,18 @@ class Policy:
                 )
             if not self.audit_required:
                 raise ValueError("enterprise policies require audit")
+        if self.profile == "fips":
+            if (
+                not self.allowed_provider_ids
+                or not self.audit_required
+                or not self.require_fips_backend
+                or self.approved_wrapping_algorithms is None
+                or not self.approved_wrapping_algorithms <= FIPS_WRAPPING_ALGORITHMS
+            ):
+                raise ValueError(
+                    "fips policies require providers, audit, a FIPS backend, "
+                    "and only FIPS-approved wrapping algorithms"
+                )
         object.__setattr__(self, "policy_id", self._derive_id())
 
     # ------------------------------------------------------------------
@@ -131,6 +200,31 @@ class Policy:
             profile="enterprise",
             allowed_provider_ids=frozenset(approved_providers),
             audit_required=True,
+        )
+
+    @classmethod
+    def fips(
+        cls,
+        *,
+        approved_providers: Iterable[str],
+        approved_wrapping_algorithms: Iterable[str] = FIPS_WRAPPING_ALGORITHMS,
+    ) -> Policy:
+        """The enterprise profile restricted to FIPS-approved algorithms.
+
+        Recipients must use a wrapping algorithm from
+        ``approved_wrapping_algorithms`` (a subset of
+        :data:`FIPS_WRAPPING_ALGORITHMS`), and a ``Protector`` refuses to run
+        unless the backend is in FIPS mode. This restricts algorithms; it does
+        not by itself make a product FIPS 140-3 validated.
+        """
+        if isinstance(approved_providers, str | bytes):
+            raise TypeError("approved_providers must be an iterable of ids")
+        return cls(
+            profile="fips",
+            allowed_provider_ids=frozenset(approved_providers),
+            audit_required=True,
+            approved_wrapping_algorithms=frozenset(approved_wrapping_algorithms),
+            require_fips_backend=True,
         )
 
     @classmethod
@@ -179,13 +273,28 @@ class Policy:
         values["chunk_size"] = min(
             self.chunk_size, overlay.chunk_size, values["max_chunk_size"]
         )
+        if self.approved_wrapping_algorithms is None:
+            algorithms = overlay.approved_wrapping_algorithms
+        elif overlay.approved_wrapping_algorithms is None:
+            algorithms = self.approved_wrapping_algorithms
+        else:
+            algorithms = (
+                self.approved_wrapping_algorithms & overlay.approved_wrapping_algorithms
+            )
+            if not algorithms:
+                raise ValueError("restriction leaves no approved wrapping algorithm")
         profile = self.profile
-        if overlay.profile == "enterprise":
+        if "fips" in (self.profile, overlay.profile):
+            profile = "fips"
+        elif overlay.profile == "enterprise":
             profile = "enterprise"
         return replace(
             self,
             profile=profile,
             allowed_provider_ids=allowed,
+            approved_wrapping_algorithms=algorithms,
+            require_fips_backend=self.require_fips_backend
+            or overlay.require_fips_backend,
             required_context_keys=self.required_context_keys
             | overlay.required_context_keys,
             record_creation_time=self.record_creation_time
@@ -193,6 +302,12 @@ class Policy:
             audit_required=self.audit_required or overlay.audit_required,
             allow_overwrite=self.allow_overwrite and overlay.allow_overwrite,
             **values,
+        )
+
+    def permits_wrapping_algorithm(self, algorithm: str) -> bool:
+        return (
+            self.approved_wrapping_algorithms is None
+            or algorithm in self.approved_wrapping_algorithms
         )
 
     def permits_provider(self, provider_id: str) -> bool:
@@ -208,6 +323,11 @@ class Policy:
             if item.name == "policy_id":
                 continue
             value = getattr(self, item.name)
+            if (
+                item.name in _OPTIONAL_DEFAULTS
+                and value == _OPTIONAL_DEFAULTS[item.name]
+            ):
+                continue
             if isinstance(value, frozenset):
                 value = sorted(value)
             document[item.name] = value
@@ -251,13 +371,19 @@ class Policy:
         unknown = set(document) - known - {"schema"}
         if unknown:
             raise ValueError("policy document has unknown fields")
-        missing = known - set(document)
+        missing = known - set(document) - set(_OPTIONAL_DEFAULTS)
         if missing:
             raise ValueError("policy document is missing fields")
-        arguments = {name: document[name] for name in known}
-        for name in ("allowed_provider_ids", "required_context_keys"):
+        arguments = {
+            name: document.get(name, _OPTIONAL_DEFAULTS.get(name)) for name in known
+        }
+        for name in (
+            "allowed_provider_ids",
+            "required_context_keys",
+            "approved_wrapping_algorithms",
+        ):
             value = arguments[name]
-            if value is None and name == "allowed_provider_ids":
+            if value is None and name != "required_context_keys":
                 continue
             if not isinstance(value, list):
                 raise TypeError(f"{name} must be a list")
@@ -270,4 +396,4 @@ class Policy:
         return POLICY_ID_PREFIX + encoded
 
 
-__all__ = ["Policy"]
+__all__ = ["FIPS_WRAPPING_ALGORITHMS", "Policy", "fips_backend_active"]

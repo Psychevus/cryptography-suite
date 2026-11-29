@@ -48,7 +48,7 @@ from .errors import (
     PolicyError,
     ProviderError,
 )
-from .policy import Policy
+from .policy import Policy, fips_backend_active
 from .providers import (
     KeyCapability,
     KeyDescription,
@@ -422,6 +422,9 @@ class Protector:
             raise PolicyError(ErrorCode.POLICY_DENIED)
         if policy.audit_required and audit_sink is None:
             raise PolicyError(ErrorCode.POLICY_INVALID)
+        # RFC-0027: a FIPS policy runs only on a FIPS-mode backend.
+        if policy.require_fips_backend and not fips_backend_active():
+            raise PolicyError(ErrorCode.POLICY_DENIED)
         self._providers = configured
         self._policy = policy
         self._recipient_keys = recipient_keys
@@ -630,6 +633,12 @@ class Protector:
                 and replaced.key_id == target.key_id
                 and replaced.key_version == target.version
             ):
+                # Asking for a destination the policy does not approve is
+                # refused even when the envelope already holds it.
+                if not self._policy.permits_wrapping_algorithm(
+                    replaced.wrapping_algorithm
+                ):
+                    raise PolicyError(ErrorCode.POLICY_DENIED)
                 return prefix.recipients, prefix.recipients_mac
             replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
             # Replacement never adds an entry, so the parsed count bound
@@ -963,6 +972,9 @@ class Protector:
             or wrapped.version != key.version
         ):
             raise ProviderError(ErrorCode.KEY_VERSION_STALE)
+        # No envelope carries a recipient the policy does not approve.
+        if not self._policy.permits_wrapping_algorithm(wrapped.wrapping_algorithm):
+            raise PolicyError(ErrorCode.POLICY_DENIED)
         recipient = codec.Recipient.from_wrapped_key(wrapped)
         entry_size = len(cbor.encode(recipient.to_cbor_map()))
         if entry_size > self._policy.max_recipient_entry_bytes:
@@ -979,12 +991,19 @@ class Protector:
         prefix: codec.EnvelopePrefix,
         operation: _Operation,
     ) -> tuple[SecretBytes, SuiteKeys, codec.Recipient]:
-        candidates = [
+        configured = [
             recipient
             for recipient in prefix.recipients
             if recipient.provider_id in self._providers
         ]
+        candidates = [
+            recipient
+            for recipient in configured
+            if self._policy.permits_wrapping_algorithm(recipient.wrapping_algorithm)
+        ]
         if not candidates:
+            if configured:
+                raise PolicyError(ErrorCode.POLICY_DENIED)
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         failure: CryptographySuiteError = ProviderError(ErrorCode.KEY_NOT_FOUND)
         for recipient in candidates:

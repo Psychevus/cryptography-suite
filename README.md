@@ -34,7 +34,8 @@ back by byte range, and can be moved to new keys without re-encrypting.
 | Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
 | Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
 | Tamper-evident audit | Optional `cs-audit/1` events, written as a hash chain signed with Ed25519 or with Ed25519 and ML-DSA-65 together, so the trail stays unforgeable after quantum computers; auditors need only the public key |
-| Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers, requires context keys, and only ever narrows when composed |
+| Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers and wrapping algorithms, requires context keys, and only ever narrows when composed |
+| FIPS mode | `Policy.fips()` admits only FIPS-approved recipients (P-384, ML-KEM, RSA-OAEP, cloud KMS symmetric keys) and refuses to run unless pyca/cryptography is in FIPS mode |
 | Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
 | Beyond Python | A dependency-free JavaScript implementation on WebCrypto seals and opens envelopes in browsers, Node.js, Deno, and edge runtimes, interoperating with Python in both directions |
 | Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |

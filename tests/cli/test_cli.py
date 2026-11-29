@@ -287,6 +287,7 @@ def test_status_file_receives_the_final_status(ws: Workspace) -> None:
     status = json.loads(Path(status_path).read_text(encoding="utf-8"))
     assert status["command"] == "doctor"
     assert status["result"]["hpke_kems"] == [kem.value for kem in HpkeKem]
+    assert status["result"]["fips_backend"] is False
     assert isinstance(status["result"]["filesystem"]["atomic_replacement"], bool)
     broken = ws.run("--status-file", str(ws.root), "doctor")
     assert broken.code == 8

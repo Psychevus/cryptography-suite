@@ -41,7 +41,7 @@ from .. import __version__
 from ..envelope import EnvelopeMetadata
 from ..errors import CryptographySuiteError, ErrorCode, OperationalError, PolicyError
 from ..legacy import LegacyFormat
-from ..policy import Policy
+from ..policy import Policy, fips_backend_active
 from ..protector import Protector, inspect_envelope
 from ..providers import KeyProvider, ProviderRequest
 from ..providers.hpke import HpkeKem
@@ -362,6 +362,7 @@ def _doctor(session: _Session) -> dict[str, Any]:
         "openssl_version": openssl_backend.openssl_version_text(),
         "hpke_kems": [kem.value for kem in HpkeKem],
         "ml_kem_available": bool(openssl_backend.mlkem_supported()),
+        "fips_backend": fips_backend_active(),
         "filesystem": dict(filesystem_capabilities(tempfile.gettempdir())),
     }
     if session.args.policy is not None:

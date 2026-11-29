@@ -80,6 +80,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   every vector with every intermediate value, rejects every negative
   vector with its code, and agrees with Python on thousands of random and
   tampered envelopes in a differential test.
+- FIPS mode (RFC-0027): `Policy.fips()`, `approved_wrapping_algorithms`,
+  and `require_fips_backend` restrict recipients to FIPS-approved
+  algorithms on a FIPS-mode backend; earlier policy identifiers are
+  unchanged. `cryptosuite doctor` reports `fips_backend`.
 - Hierarchical keys (RFC-0026): `providers.hierarchical.HierarchicalKeyProvider`
   wraps data keys under cached branch keys, so one root key-service call
   serves thousands of envelopes; the cache is bounded by TTL, use count,
