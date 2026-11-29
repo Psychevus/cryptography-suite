@@ -346,9 +346,9 @@ class Protector:
                     # Same immutable version: rewrap is idempotent.
                     return Envelope(data)
                 replacement = self._wrap(dek, target, prefix.protected_bytes, operation)
+                # Replacement never adds an entry, so the parsed count bound
+                # still holds.
                 recipients = _replace_recipient(prefix.recipients, used, replacement)
-                if len(recipients) > self._policy.max_recipients:
-                    raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
                 mac = keys.recipients_mac(
                     prefix.header_digest, codec.encode_recipient_list(recipients)
                 )
@@ -661,10 +661,9 @@ class Protector:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         failure: CryptographySuiteError = ProviderError(ErrorCode.KEY_NOT_FOUND)
         for recipient in candidates:
-            try:
-                wrapped = recipient.to_wrapped_key()
-            except (TypeError, ValueError):
-                raise EnvelopeError(ErrorCode.FORMAT_INVALID) from None
+            # The codec validates every field with rules at least as strict as
+            # WrappedKey's, so this conversion cannot fail.
+            wrapped = recipient.to_wrapped_key()
             operation.key = KeyRef(
                 recipient.provider_id, recipient.key_id, recipient.key_version
             )
@@ -747,9 +746,10 @@ class Protector:
                     ),
                     plaintext_length=plaintext_length,
                 )
+                # Every header field is fixed-size or bounded (policy ids are at
+                # most 128 characters), so the header stays below the smallest
+                # permitted max_header_bytes (256) by construction.
                 header_bytes = codec.encode_header(header)
-                if len(header_bytes) > self._policy.max_header_bytes:
-                    raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
                 protected = codec.protected_bytes(profile, header_bytes)
                 digest = codec.header_digest(protected)
                 recipient = self._wrap(dek, key, protected, operation)

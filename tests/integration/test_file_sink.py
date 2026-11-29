@@ -169,3 +169,13 @@ def test_factory_validates_arguments(tmp_path: Path) -> None:
         )
     with pytest.raises(ValueError):
         file_sink(output_root="relative", relative_destination="x", policy=Policy())
+
+
+def test_source_descriptor_is_used_only_when_it_is_real(tmp_path: Path) -> None:
+    from cryptography_suite.streaming import files
+
+    assert files._source_fd(None) is None
+    assert files._source_fd(object()) is None
+    assert files._source_fd(io.BytesIO(b"in memory")) is None
+    with (tmp_path / "real.bin").open("wb") as handle:
+        assert files._source_fd(handle) == handle.fileno()

@@ -205,10 +205,6 @@ class ByteSource:
         self._data = memoryview(data)
         self._offset = 0
 
-    @property
-    def offset(self) -> int:
-        return self._offset
-
     def read_exact(self, count: int) -> bytes:
         end = self._offset + count
         if end > len(self._data):

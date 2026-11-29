@@ -582,9 +582,7 @@ class StandardFilesystemOS:
                 file_stat = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
             except FileNotFoundError:
                 return None
-            except OSError as error:
-                if error.errno == errno.ENOENT:
-                    return None
+            except OSError:
                 raise _operation_error(
                     FilesystemFailureReason.IO_FAILED,
                     "destination_inspection",
@@ -592,7 +590,7 @@ class StandardFilesystemOS:
             return _posix_destination_info(file_stat)
         if os.name == "nt":
             path = ntpath.join(parent.path, name)
-            handle = self._windows_open_existing(path, share_delete=True)
+            handle = self._windows_open_existing(path)
             if handle is None:
                 return None
             try:
@@ -651,10 +649,7 @@ class StandardFilesystemOS:
                 )
             return DestinationLease(info=info, posix_fd=fd)
         if os.name == "nt":
-            handle = self._windows_open_existing(
-                ntpath.join(parent.path, name),
-                share_delete=True,
-            )
+            handle = self._windows_open_existing(ntpath.join(parent.path, name))
             if handle is None:
                 return None
             try:
@@ -818,8 +813,7 @@ class StandardFilesystemOS:
             handle = self._windows_temporary_handle(temporary)
             handle_identity, _, attributes = self._windows_handle_info(handle)
             named_handle = self._windows_open_existing(
-                ntpath.join(parent.path, temporary.name),
-                share_delete=True,
+                ntpath.join(parent.path, temporary.name)
             )
             if named_handle is None:
                 raise _operation_error(
@@ -1033,7 +1027,7 @@ class StandardFilesystemOS:
             return
         if os.name == "nt":
             path = ntpath.join(parent.path, temporary.name)
-            handle = self._windows_open_existing(path, share_delete=True)
+            handle = self._windows_open_existing(path)
             if handle is None:
                 return
             try:
@@ -1391,15 +1385,10 @@ class StandardFilesystemOS:
                 _KERNEL32.DeleteFileW(path)
                 raise
 
-        def _windows_open_existing(
-            self,
-            path: str,
-            *,
-            share_delete: bool,
-        ) -> int | None:
-            share = _FILE_SHARE_READ | _FILE_SHARE_WRITE
-            if share_delete:
-                share |= _FILE_SHARE_DELETE
+        def _windows_open_existing(self, path: str) -> int | None:
+            # Delete sharing lets a retained destination be replaced while its
+            # handle stays open (POSIX-semantics rename).
+            share = _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE
             handle = _KERNEL32.CreateFileW(
                 path,
                 _READ_CONTROL,

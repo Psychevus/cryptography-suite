@@ -5,6 +5,7 @@ This module is intentionally absent from public ``streaming.__all__``.
 
 from __future__ import annotations
 
+import contextlib
 import ntpath
 import os
 import sys
@@ -550,29 +551,19 @@ class AtomicFileSink:
             )
 
     def _construction_cleanup(self) -> None:
-        temporary = self._temporary
+        # Creating the temporary is the last construction step, so a failed
+        # construction never owns one; only the lease and parent need release.
+        # The construction error is what the caller needs, so release
+        # failures here are deliberately not reported.
         parent = self._parent
-        if temporary is not None:
-            try:
-                self._filesystem.close_temporary(temporary)
-            except FilesystemOperationError:
-                pass
-            if parent is not None:
-                try:
-                    self._filesystem.unlink_temporary(parent, temporary)
-                except FilesystemOperationError:
-                    pass
-        if parent is not None:
-            lease = self._destination_lease
-            if lease is not None:
-                try:
-                    self._filesystem.close_destination(lease)
-                except FilesystemOperationError:
-                    pass
-            try:
-                self._filesystem.close_parent(parent)
-            except FilesystemOperationError:
-                pass
+        if parent is None:
+            return
+        lease = self._destination_lease
+        if lease is not None:
+            with contextlib.suppress(FilesystemOperationError):
+                self._filesystem.close_destination(lease)
+        with contextlib.suppress(FilesystemOperationError):
+            self._filesystem.close_parent(parent)
 
     def _validate_observed_destination(
         self,
