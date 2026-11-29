@@ -1,60 +1,67 @@
 # Contributing
 
-Thanks for helping improve `cryptography-suite`.
+Thank you for helping build `cryptography-suite`. The project is a small,
+policy-driven envelope-encryption SDK; its design contracts are the
+[v4 RFCs](docs/v4/rfcs/) and the
+[envelope specification](docs/v4/spec/envelope-format.md). Changes that alter
+a contract need an RFC amendment first.
 
-## Branching and pull requests
-
-- Branch from `main` and keep each PR focused.
-- Open PRs against `main`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
-
-## Local setup
+## Setup
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip==24.2
-pip install -r requirements-dev.txt
-pip install -e .
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+python -m pip install -e .
 pre-commit install
 ```
 
-## Quality gate (must match CI)
+Python 3.11 or newer is required.
 
-CI enforces formatting, lint, and type checks on changed Python files and enforces security/tests gates repository-wide.
-
-Run all checks locally before pushing:
+## Checks (identical to CI)
 
 ```bash
-pre-commit run
-ruff check <changed-python-files>
-mypy --follow-imports=skip --ignore-missing-imports --disable-error-code=no-any-return --disable-error-code=no-untyped-def --disable-error-code=misc --disable-error-code=type-arg <changed-python-files>
-bandit -q -r cryptography_suite -x tests,docs,examples -s B101,B110,B301,B311,B403,B404,B413,B603,B701
-pip-audit -r requirements.txt --strict
-pytest --ignore=tests/generated --cov=cryptography_suite --cov-branch --cov-report=term-missing
+python -m ruff check src tests tools
+python -m ruff format --check src tests tools
+python -m mypy src/cryptography_suite tests tools
+python -m bandit -q -r src/cryptography_suite
+python -m pip_audit -r requirements.txt --strict
+python tools/generate_envelope_vectors.py --check
+python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml
 ```
 
-If you need to format your branch before commit:
+CI runs these on every pull request, the full suite on Python 3.11–3.14, and
+the suite again on Linux, Windows, and macOS. Every check is required; none
+is limited to changed files, and no rule is suppressed globally.
 
-```bash
-pre-commit run --all-files
-```
+## Pull requests
 
-CI runs on every push and pull request. Any failure blocks merges.
+- Branch from `main`, keep each pull request focused, and use
+  [Conventional Commits](https://www.conventionalcommits.org/)
+  (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `build:`, `chore:`).
+- Every change needs a code-owner review; changes to the envelope format,
+  suites, secret handling, or workflows need a security-focused review.
+- Add tests that fail without your change. Security fixes need a regression
+  test named for the property they protect.
+- Changes to `src/cryptography_suite/envelope/` must keep the published
+  vectors reproducible (`tools/generate_envelope_vectors.py --check`). A
+  change that alters envelope bytes is a format change and needs a spec
+  amendment and new vectors.
+- Pull requests that touch cryptography, key handling, or parsing include a
+  **Threat considerations** section: what an attacker controls, what could
+  go wrong, and how the change prevents it.
 
-## Release policy and process
+## Releases
 
-- Versioning follows **Semantic Versioning (SemVer)**.
-- Release tags must match `vMAJOR.MINOR.PATCH` (example: `v3.1.0`).
-- Update `CHANGELOG.md` under the matching version header before tagging.
-- Release workflow validates the tag format, verifies changelog entry, reruns quality checks, then builds and publishes artifacts.
-- Build tooling is pinned in `requirements-release.txt` for reproducible release builds.
+Releases follow [RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.md):
 
-See:
+1. Set `cryptography_suite.__version__` and add the matching `CHANGELOG.md`
+   entry in a reviewed pull request.
+2. Push a tag `v<version>` (PEP 440, for example `v4.0.0a1`).
+3. The release workflow verifies the tag, changelog, and full quality gate;
+   builds reproducibly; generates a CycloneDX SBOM; attests build provenance;
+   and, after approval of the protected `pypi` environment, publishes through
+   PyPI Trusted Publishing and creates the GitHub release.
 
-- `docs/release_checklist.md`
-- `docs/release_process.md`
-
-## Security-sensitive changes
-
-PRs that touch cryptographic logic or key handling must include a **Threat Considerations** section describing misuse risks and mitigations.
+Verify a downloaded artifact with
+`gh attestation verify <file> --repo Psychevus/cryptography-suite`.

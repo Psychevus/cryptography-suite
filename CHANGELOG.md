@@ -31,12 +31,28 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
 ### Changed
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
   names.
+- Python 3.11 is the minimum (3.10 reached end of life in October 2026); CI
+  tests 3.11 through 3.14, and Linux, Windows, and macOS.
+- CI checks the whole repository with Ruff (lint and format), strict mypy for
+  the package, tests, and tools, and Bandit with no suppressions; Black and
+  changed-files-only checks were removed.
+- Every GitHub Action is pinned to a full commit SHA with least-privilege
+  permissions; Dependabot keeps pins and tooling current; CodeQL, OpenSSF
+  Scorecard, and dependency review run on the repository.
+- Releases verify the tag, version, and changelog; build reproducibly;
+  generate a CycloneDX SBOM; attest build provenance; and publish through
+  PyPI Trusted Publishing from a protected environment.
+- Documentation describes only the v4 SDK: the specification, RFCs,
+  architecture, evidence, and a generated API reference.
 
 ### Removed
 - The entire 3.x API surface: the 111-name root facade, the CLI, keystores,
   pipelines, primitive helpers, and the PQC, FHE, ZK, Signal, BLS,
   visualization, code-generation, and formal-export modules. They remain in
   the 3.0.0 release and Git history.
+- v3 documentation, `API_CLI_CONTRACT.md`, `RELEASE_NOTES.md`, `setup.py`,
+  `setup.cfg`, `tox.ini`, `mkdocs.yml`, `.coveragerc`, and maintenance scripts
+  that only applied to v3 modules.
 
 ### Security
 - Typed errors redact detail values and bound detail field names; context,

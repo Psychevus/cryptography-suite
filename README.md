@@ -1,6 +1,6 @@
 # Cryptography Suite
 
-[![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
+[![Python Version](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Build Status](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
 
@@ -103,7 +103,7 @@ and the specification states.
 
 ## Development
 
-Python 3.10 or newer is required.
+Python 3.11 or newer is required.
 
 ```bash
 python -m pip install -e ".[dev]"
