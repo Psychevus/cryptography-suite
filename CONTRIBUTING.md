@@ -115,11 +115,13 @@ Releases follow [RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.m
    core in the same pull request.
 2. Push a tag `v<version>` (PEP 440, for example `v4.0.0a1`). Before the
    first release of a distribution, register a pending trusted publisher
-   for it on PyPI (workflow `release.yml`, environment `pypi`); PyPI refuses
-   the files of a distribution it has no publisher for.
+   for it on PyPI: workflow `release.yml`, environment `pypi` for the core
+   and `pypi-<provider>` for a provider (for example `pypi-aws-kms`). PyPI
+   refuses the files of a distribution it has no publisher for.
 3. The release workflow verifies the tag, changelog, and full quality gate;
    builds every distribution reproducibly; generates a CycloneDX SBOM; attests build provenance;
-   and, after approval of the protected `pypi` environment, publishes through
+   and, after approval of the protected `pypi` and `pypi-<provider>`
+   environments (one dialog approves them all), publishes through
    PyPI Trusted Publishing and creates the GitHub release.
 4. Releases are immutable once published. For a prerelease, the workflow
    leaves the GitHub release as a draft with its assets attached; review it
