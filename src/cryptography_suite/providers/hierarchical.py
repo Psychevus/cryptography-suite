@@ -366,6 +366,11 @@ class HierarchicalKeyProvider:
                 if cached is not None:
                     return cached
                 material = self._unwrap_branch_key(branch_id, version, request)
+                # Copy before the cache shares the buffer: once the lock is
+                # released, another thread's eviction or clear_cache() may
+                # overwrite it with zeros, and a copy taken then would wrap
+                # data keys under a publicly known key.
+                result = bytes(material)
                 with self._lock:
                     self._root_calls += 1
                     self._cache[key] = _CacheEntry(
@@ -374,7 +379,7 @@ class HierarchicalKeyProvider:
                     while len(self._cache) > self._max_entries:
                         _, evicted = self._cache.popitem(last=False)
                         evicted.material[:] = bytes(len(evicted.material))
-                return bytes(material)
+                return result
             finally:
                 # Waiters already hold this gate; later misses find the cache.
                 with self._lock:

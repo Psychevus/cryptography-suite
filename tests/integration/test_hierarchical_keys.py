@@ -573,3 +573,48 @@ def test_a_waiter_keeps_to_its_own_deadline_and_cancellation() -> None:
         kms.release.set()
         holder.join()
     assert _kms_unwraps(kms) == 2
+
+
+class _EvictAfterInsert:
+    """The provider's lock, letting "another thread" clear the cache at once.
+
+    The first time a critical section leaves a branch key in the cache, the
+    cache is cleared before the caller continues: the interleaving in which
+    a concurrent eviction or ``clear_cache()`` overwrites the cached buffer
+    between the release of the lock and the copy taken for the caller.
+    """
+
+    def __init__(self, provider: HierarchicalKeyProvider) -> None:
+        self._inner = threading.Lock()
+        self._provider = provider
+        self.fired = False
+
+    def __enter__(self) -> _EvictAfterInsert:
+        self._inner.acquire()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._inner.release()
+        if not self.fired and self._provider._cache:
+            self.fired = True
+            self._provider.clear_cache()
+
+
+def test_a_branch_key_is_copied_before_the_cache_shares_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Codex review of #204 (P1): the copy was taken after the lock.
+
+    A wrap that lost the race used 32 zero bytes as its branch key, so its
+    data key was wrapped under a publicly derivable key, and the real
+    branch key could not open it.
+    """
+    provider, _, _ = _setup(max_cache_entries=1)
+    branch = provider.create_branch_key("tenant-a")
+    racing = _EvictAfterInsert(provider)
+    monkeypatch.setattr(provider, "_lock", racing)
+    wrapped = _wrap(provider, branch)
+    assert racing.fired
+    monkeypatch.setattr(provider, "_lock", threading.Lock())
+    provider.clear_cache()
+    assert _unwrap(provider, wrapped) == bytes(range(32))

@@ -261,6 +261,12 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   unlink reported `IO_FAILED` instead of `OUTPUT_EXISTS`.
 
 ### Security
+- A hierarchical provider that lost a race with a concurrent cache eviction
+  could wrap a data key under 32 zero bytes; the branch key is now copied
+  before the cache shares it (found by the automated review of #204,
+  RFC-0035 PROV-8).
+- The command line refuses JSON nested more than 32 levels deep, counted
+  before parsing, on every Python version.
 - Record framing rules are enforced by one shared generator for open,
   inspect, rewrap, and streams, replacing three copies.
 - Typed errors redact detail values and bound detail field names; context,
