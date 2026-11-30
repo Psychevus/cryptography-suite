@@ -8,7 +8,7 @@ current evidence for each of its gates is in the
 
 ## Release stage
 
-`4.0.0.dev0` is a development pre-release. Releases advance through
+`4.0.0b1` is the first beta pre-release. Releases advance through
 alphas, betas, and release candidates, and each stage has entry criteria:
 
 | Stage | What it promises |

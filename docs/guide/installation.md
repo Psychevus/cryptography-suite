@@ -1,11 +1,11 @@
 # Installation
 
 ```{warning}
-`4.0.0.dev0` is a pre-release, not yet published to PyPI. It is
-not independently audited, and the envelope format may still change before
-the first release candidate. Do not protect production data with it yet.
-`cryptography-suite` 3.0.0 on PyPI is the retired v3 toolkit and has nothing
-in common with this API.
+`4.0.0b1` is a beta pre-release. It is not independently audited, and
+the envelope format may still change before the first release candidate. Do
+not protect production data with it yet. Without `--pre`, pip selects
+`cryptography-suite` 3.0.0, the retired v3 toolkit, which has nothing in
+common with this API.
 ```
 
 ## Requirements
@@ -17,9 +17,15 @@ in common with this API.
   ML-KEM, and the post-quantum audit chain one that provides ML-DSA; the
   official 50.0.2 wheels provide both.
 
-## From source
+## From PyPI
 
-Until the first release, install from a checkout:
+```console
+python -m pip install --pre "cryptography-suite==4.0.0b1"
+```
+
+Pin the exact version: a beta may change its API and its format.
+
+## From source
 
 ```console
 git clone https://github.com/Psychevus/cryptography-suite.git
@@ -27,8 +33,8 @@ cd cryptography-suite
 python -m pip install .
 ```
 
-The key-service integrations are separate distributions, each in
-`packages/`. Install only the ones you use, together with the vendor SDK they
+The key-service integrations are not yet published; each is a separate
+distribution in `packages/`. Install only the ones you use, together with the vendor SDK they
 are written against:
 
 | Distribution | Install from a checkout | Vendor SDK |

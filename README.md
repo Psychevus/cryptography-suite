@@ -9,11 +9,11 @@ under a fresh key, wraps that key for every recipient you configure (a cloud
 key service, an offline escrow key, a quorum of custodians), binds the result
 to its context, and opens it only when every byte and every binding verifies.
 
-> **Status: 4.0.0.dev0 is a pre-release.** It is not independently audited, the
-> envelope format may change before the first release candidate, and no
-> package has been published. Do not protect production data with it yet.
-> `cryptography-suite` 3.0.0 on PyPI is the retired v3 educational toolkit and
-> is unrelated to this API.
+> **Status: 4.0.0b1 is a beta pre-release.** It is not independently audited,
+> and the envelope format may change before the first release candidate. Do
+> not protect production data with it yet. Install it with
+> `pip install --pre cryptography-suite`; without `--pre`, pip selects 3.0.0,
+> the retired v3 educational toolkit, which is unrelated to this API.
 
 ## Why
 

@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 4.0.0.dev0
+## [Unreleased]
+
+## [4.0.0b1] - 2026-11-30
 
 v4 is a deliberate rewrite into a small, policy-driven envelope-encryption
 SDK. It is not source- or ciphertext-compatible with 3.x; see
@@ -204,7 +206,7 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   public classes and `Protector` methods have complete docstrings; the
   provider distributions carry full package metadata; the JavaScript
   package exports the sealer as well as the reader.
-- Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
+- Version is `4.0.0b1`, the first v4 beta; the package root exports exactly the 15 RFC-0004
   names.
 - Python 3.11 is the minimum (3.10 reached end of life in October 2026); CI
   tests 3.11 through 3.15, and Linux, Windows, and macOS. A separate job tests

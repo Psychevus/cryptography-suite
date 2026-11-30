@@ -81,8 +81,8 @@ def test_provider_distributions_pin_the_core_and_ship_types() -> None:
             (package / "pyproject.toml").read_text(encoding="utf-8")
         )
         metadata = project["project"]
-        assert metadata["dependencies"] == ["cryptography-suite==4.0.0.dev0"]
-        assert metadata["version"] == "4.0.0.dev0"
+        assert metadata["dependencies"] == ["cryptography-suite==4.0.0b1"]
+        assert metadata["version"] == "4.0.0b1"
         assert metadata["requires-python"] == core["project"]["requires-python"]
         assert "scripts" not in metadata and "entry-points" not in metadata
         module = package.name.replace("-", "_")

@@ -8,10 +8,11 @@ its context, and opens it only when every byte and every binding verifies.
 
 .. warning::
 
-   ``4.0.0.dev0`` is a pre-release. It is not independently audited, and the
-   envelope format may change before the first release candidate. Do not
-   protect production data with it yet. Version 3.0.0 on PyPI is the retired
-   v3 educational toolkit and is unrelated to this API.
+   ``4.0.0b1`` is a beta pre-release. It is not independently audited, and
+   the envelope format may change before the first release candidate. Do not
+   protect production data with it yet. Install it with
+   ``pip install --pre cryptography-suite``; version 3.0.0 on PyPI is the
+   retired v3 educational toolkit and is unrelated to this API.
 
 .. code-block:: python
 

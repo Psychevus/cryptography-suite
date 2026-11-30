@@ -75,7 +75,7 @@ EXPECTED_SIGNATURES = {
 def test_root_all_is_exact() -> None:
     assert suite.__all__ == EXPECTED_ROOT
     assert len(suite.__all__) == 15
-    assert suite.__version__ == "4.0.0.dev0"
+    assert suite.__version__ == "4.0.0b1"
     assert "__version__" not in suite.__all__
 
 

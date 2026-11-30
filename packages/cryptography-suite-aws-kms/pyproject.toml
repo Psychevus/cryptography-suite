@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cryptography-suite-aws-kms"
-version = "4.0.0.dev0"
+version = "4.0.0b1"
 description = "AWS KMS key provider for cryptography-suite v4 envelope encryption (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-dependencies = ["cryptography-suite==4.0.0.dev0"]
+dependencies = ["cryptography-suite==4.0.0b1"]
 authors = [{name = "Mojtaba Zaferanloo"}]
 keywords = [
     "aws",
@@ -19,7 +19,7 @@ keywords = [
     "cryptography",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",

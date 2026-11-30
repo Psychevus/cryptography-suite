@@ -66,7 +66,7 @@ from cryptography_suite.providers import (
     WrappedKey,
 )
 
-__version__ = "4.0.0.dev0"
+__version__ = "4.0.0b1"
 
 PROVIDER_ID: Final = "com.google.cloud.kms"
 WRAPPING_ALGORITHM: Final = "gcp-kms-google-symmetric-encryption"
