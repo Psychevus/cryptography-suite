@@ -444,6 +444,29 @@ class Protector:
     trust is not accepted as authentic (RFC-0031). A trusted key given by alias
     is matched through the provider's canonical identifier, such as the key ARN
     an AWS alias names; that resolution is cached for five minutes.
+
+    Args:
+        policy: The limits and permissions every operation is checked against.
+        primary_key: The first recipient of every sealed envelope.
+        provider: The provider that owns the keys, when there is only one.
+        providers: Several providers, each with a distinct ``provider_id``.
+            Give exactly one of ``provider`` and ``providers``.
+        additional_keys: Further recipients of every sealed envelope, such as
+            an escrow key, a second region, or a quorum.
+        decryption_keys: Keys trusted for opening and rewrapping only, never
+            for sealing, such as a retired primary key.
+        audit_sink: Receives secret-free events as each operation starts
+            and ends; required when ``policy.audit_required`` is set.
+
+    Raises:
+        PolicyError: The policy does not allow a provider or this many
+            recipients, requires an audit sink that is missing, or requires a
+            FIPS-mode backend that is not active.
+        TypeError: An argument has the wrong type.
+        ValueError: The keys and providers do not match each other.
+
+    A ``Protector`` is immutable after construction and safe to share between
+    threads.
     """
 
     def __init__(
@@ -500,6 +523,28 @@ class Protector:
         *,
         context: EncryptionContext,
     ) -> Envelope:
+        """Encrypt ``plaintext`` into a new envelope bound to ``context``.
+
+        A fresh data key encrypts the plaintext, and every recipient key wraps
+        it, the primary key first. If any recipient key cannot be resolved or
+        cannot wrap, no envelope is returned: a missing escrow recipient would
+        otherwise surface only during an incident.
+
+        Args:
+            plaintext: Up to ``policy.max_plaintext_bytes`` bytes. Use
+                :meth:`seal_stream` for larger data.
+            context: Authenticated, never stored; :meth:`open` needs the same
+                context.
+
+        Returns:
+            The envelope. It is not secret; store it anywhere.
+
+        Raises:
+            EnvelopeError: The plaintext or context exceeds a policy limit.
+            PolicyError: The context lacks a required key, or a recipient's
+                key or algorithm is not allowed.
+            ProviderError: A key service failed after the policy's retries.
+        """
         data = _plaintext_view(plaintext)
         if len(data) > self._policy.max_plaintext_bytes:
             raise EnvelopeError(ErrorCode.LIMIT_EXCEEDED)
@@ -530,6 +575,30 @@ class Protector:
         *,
         context: EncryptionContext,
     ) -> bytes:
+        """Verify ``envelope`` completely and return its plaintext.
+
+        Only recipients that name a trusted key are unwrapped, in envelope
+        order; a recipient whose key is disabled or unreachable falls back to
+        the next one. Nothing is returned until every record and the end of
+        the envelope have been authenticated.
+
+        Args:
+            envelope: An :class:`Envelope` or its bytes.
+            context: The context the envelope was sealed with.
+
+        Returns:
+            The plaintext.
+
+        Raises:
+            AuthenticationError: The envelope was changed, truncated, or
+                extended, or no trusted key opens it.
+            ContextMismatchError: The context differs from the sealing one.
+                Its message is the same as an authentication failure's.
+            EnvelopeError: The envelope is malformed, unsupported, or over a
+                policy limit.
+            ProviderError: No recipient names a trusted key
+                (``KEY_NOT_FOUND``), or a key service failed.
+        """
         data = _envelope_bytes(envelope)
 
         def body(operation: _Operation) -> bytes:
@@ -550,6 +619,17 @@ class Protector:
     def inspect(
         self, envelope: Envelope | bytes | bytearray | memoryview
     ) -> EnvelopeMetadata:
+        """Describe ``envelope`` without keys, provider calls, or decryption.
+
+        The structure and record framing are checked, but nothing is
+        authenticated, so the result is marked ``not_verified``. It never
+        contains plaintext or context values; the context appears only as an
+        opaque commitment identifier.
+
+        Raises:
+            EnvelopeError: The envelope is malformed, unsupported, or over a
+                policy limit.
+        """
         data = _envelope_bytes(envelope)
 
         def body(operation: _Operation) -> EnvelopeMetadata:
@@ -576,6 +656,34 @@ class Protector:
         *,
         destination_key: KeyRef,
     ) -> Envelope:
+        """Move ``envelope`` to ``destination_key`` without re-encrypting it.
+
+        A trusted key unwraps the data key, which is wrapped again for the
+        destination. When the envelope already has a recipient for the
+        destination's logical key, that recipient is replaced (rotation to a
+        new version); otherwise the recipient that unwrapped is (migration to
+        another key). Every other recipient, such as an escrow key, is kept,
+        and every record byte is copied unchanged. Rewrapping to a version the
+        envelope already holds returns it unchanged.
+
+        No context is needed, because the content is not decrypted. Its
+        authentication is preserved, not reverified: use :meth:`open` to
+        verify the content.
+
+        Args:
+            envelope: An :class:`Envelope` or its bytes.
+            destination_key: A key of a configured provider. Without a
+                version, the provider's current version is used.
+
+        Raises:
+            AuthenticationError: No trusted key opens the envelope, or its
+                recipient section was changed.
+            EnvelopeError: The envelope is malformed or over a policy limit.
+            PolicyError: The destination's algorithm is not allowed.
+            ProviderError: The destination belongs to no configured provider
+                (``CAPABILITY_UNSUPPORTED``), no recipient names a trusted key
+                (``KEY_NOT_FOUND``), or a key service failed.
+        """
         data = _envelope_bytes(envelope)
         self._check_destination(destination_key)
 
@@ -712,6 +820,31 @@ class Protector:
         context: EncryptionContext,
         cancel: Callable[[], bool] | None = None,
     ) -> EnvelopeMetadata:
+        """Encrypt ``source`` into ``destination`` in bounded memory.
+
+        The plaintext is read in ``policy.chunk_size`` records, up to
+        ``policy.max_stream_bytes``. The sink is committed only after the
+        final record is written, and any failure, including cancellation,
+        aborts it, so a partial envelope is never published.
+
+        Args:
+            source: A readable binary stream.
+            destination: A :class:`~cryptography_suite.streaming.TransactionalSink`,
+                such as :func:`~cryptography_suite.streaming.file_sink`.
+            context: Authenticated, never stored.
+            cancel: Polled between records; returning ``True`` stops the
+                operation with ``CANCELLED``.
+
+        Returns:
+            Metadata of the envelope written.
+
+        Raises:
+            EnvelopeError: The stream exceeds ``policy.max_stream_bytes``.
+            OperationalError: Reading, writing, or committing failed, or the
+                operation was cancelled.
+            PolicyError: The context lacks a required key.
+            ProviderError: A key service failed after the policy's retries.
+        """
         reader_stream = _validate_source(source)
         sink = _validate_sink(destination)
         check_cancel = _validate_cancel(cancel)
@@ -775,6 +908,29 @@ class Protector:
         context: EncryptionContext,
         cancel: Callable[[], bool] | None = None,
     ) -> EnvelopeMetadata:
+        """Verify and decrypt ``source`` into ``destination``.
+
+        Each record is authenticated before its plaintext is written, and the
+        sink is committed only after the final record and the end of the
+        input verify. A tampered, truncated, or extended envelope aborts the
+        sink, so no unauthenticated plaintext is ever published.
+
+        Args:
+            source: A readable binary stream holding the envelope.
+            destination: A :class:`~cryptography_suite.streaming.TransactionalSink`.
+            context: The context the envelope was sealed with.
+            cancel: Polled between records; returning ``True`` stops the
+                operation with ``CANCELLED``.
+
+        Returns:
+            Metadata of the envelope, marked ``verified``.
+
+        Raises:
+            AuthenticationError, ContextMismatchError, EnvelopeError,
+            ProviderError: As for :meth:`open`.
+            OperationalError: Reading, writing, or committing failed, or the
+                operation was cancelled.
+        """
         reader_stream = _validate_source(source)
         sink = _validate_sink(destination)
         check_cancel = _validate_cancel(cancel)

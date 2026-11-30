@@ -12,6 +12,14 @@ _MAX_ENVELOPE_BYTES = 1024**4
 
 
 class AuthenticationStatus(StrEnum):
+    """How much of an envelope a result vouches for.
+
+    ``not_verified``: nothing was authenticated (``inspect``, and the result
+    of sealing). ``verified``: every byte was (``open_stream``).
+    ``preserved_not_reverified``: only the recipient section changed, and the
+    content was copied without being decrypted again (``rewrap_stream``).
+    """
+
     NOT_VERIFIED = "not_verified"
     VERIFIED = "verified"
     PRESERVED_NOT_REVERIFIED = "preserved_not_reverified"

@@ -9,6 +9,8 @@ from ..providers import KeyRef
 
 
 class KeyState(StrEnum):
+    """Lifecycle states of a key version (RFC-0006)."""
+
     PENDING = "PENDING"
     PRIMARY = "PRIMARY"
     DECRYPT_ONLY = "DECRYPT_ONLY"
@@ -18,6 +20,8 @@ class KeyState(StrEnum):
 
 @dataclass(frozen=True)
 class KeyRecord:
+    """A key version's lifecycle state within a logical key."""
+
     logical_key_id: str
     key: KeyRef
     state: KeyState

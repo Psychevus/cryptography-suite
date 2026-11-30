@@ -1,6 +1,10 @@
 API reference
 =============
 
+The package root exports exactly the names an application needs to seal and
+open envelopes. Providers, streaming, audit, and COSE live in their own
+modules and are imported explicitly.
+
 Package root
 ------------
 
@@ -39,10 +43,34 @@ Envelope models
 .. automodule:: cryptography_suite.envelope
    :members:
 
-Providers
----------
+Provider contract
+-----------------
 
 .. automodule:: cryptography_suite.providers
+   :members:
+
+HPKE recipients
+---------------
+
+.. automodule:: cryptography_suite.providers.hpke
+   :members:
+
+Quorum recipients
+-----------------
+
+.. automodule:: cryptography_suite.providers.quorum
+   :members:
+
+Hierarchical keys
+-----------------
+
+.. automodule:: cryptography_suite.providers.hierarchical
+   :members:
+
+Provider conformance
+--------------------
+
+.. automodule:: cryptography_suite.providers.conformance
    :members:
 
 Streaming
@@ -51,10 +79,28 @@ Streaming
 .. automodule:: cryptography_suite.streaming
    :members:
 
-Audit
------
+Audit events
+------------
 
 .. automodule:: cryptography_suite.audit
+   :members:
+
+Audit chain
+-----------
+
+.. automodule:: cryptography_suite.audit.chain
+   :members:
+
+Audit fan-out
+-------------
+
+.. automodule:: cryptography_suite.audit.fanout
+   :members:
+
+COSE-HPKE
+---------
+
+.. automodule:: cryptography_suite.cose
    :members:
 
 Lifecycle

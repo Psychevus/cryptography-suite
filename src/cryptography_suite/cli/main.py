@@ -421,18 +421,60 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
     parser = Parser(
         prog="cryptosuite",
         description="Policy-driven envelope encryption (cryptography-suite v4).",
+        epilog=(
+            "Exit codes: 0 success, 2 usage or policy invalid, 3 malformed "
+            "envelope, 4 authentication or context failure, 5 policy denied, "
+            "6 key or provider refused, 7 provider unavailable, 8 I/O or "
+            "existing output, 9 cancelled, 10 migration, 70 internal error. "
+            "Private keys are read only from --secret-fd or --secret-stdin, "
+            "and their password only from a terminal prompt."
+        ),
     )
     parser.add_argument(
         "--version", action="version", version=f"cryptosuite {__version__}"
     )
-    parser.add_argument("--output", choices=("text", "json"), default="text")
-    parser.add_argument("--status-file", metavar="PATH")
-    parser.add_argument("--policy", metavar="PATH")
-    parser.add_argument("--provider-config", metavar="PATH")
-    parser.add_argument("--timeout", type=_timeout, metavar="SECONDS")
-    parser.add_argument("--non-interactive", action="store_true")
-    parser.add_argument("--quiet", action="store_true")
-    parser.add_argument("--log-level", choices=tuple(_LOG_LEVELS), default="warning")
+    parser.add_argument(
+        "--output",
+        choices=("text", "json"),
+        default="text",
+        help="status on stdout: a short summary, or one cryptosuite-status/1 "
+        "JSON object (default: text)",
+    )
+    parser.add_argument(
+        "--status-file",
+        metavar="PATH",
+        help="also write the JSON status to PATH",
+    )
+    parser.add_argument(
+        "--policy",
+        metavar="PATH",
+        help="policy JSON document (default: the built-in default policy)",
+    )
+    parser.add_argument(
+        "--provider-config",
+        metavar="PATH",
+        help="cryptosuite-provider-config/1 file naming the keys to use",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=_timeout,
+        metavar="SECONDS",
+        help="cancel the operation after SECONDS; output is never left partial",
+    )
+    parser.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="never prompt; fail instead of asking for a password",
+    )
+    parser.add_argument(
+        "--quiet", action="store_true", help="no text summary on success"
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=tuple(_LOG_LEVELS),
+        default="warning",
+        help="diagnostics on stderr (default: warning)",
+    )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     def command(
@@ -447,21 +489,47 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
         return sub
 
     def io_options(sub: argparse.ArgumentParser, *, output: bool = True) -> None:
-        sub.add_argument("--input", required=True, metavar="PATH|-")
+        sub.add_argument(
+            "--input",
+            required=True,
+            metavar="PATH|-",
+            help="input file, or - for stdin",
+        )
         if output:
             sub.add_argument(
-                "--output", dest="output_path", required=True, metavar="PATH"
+                "--output",
+                dest="output_path",
+                required=True,
+                metavar="PATH",
+                help="output file; it appears only once the operation succeeds",
             )
-            sub.add_argument("--overwrite", action="store_true")
+            sub.add_argument(
+                "--overwrite",
+                action="store_true",
+                help="replace an existing output file, if the policy allows it",
+            )
 
     def secret_options(sub: argparse.ArgumentParser) -> None:
         group = sub.add_mutually_exclusive_group()
-        group.add_argument("--secret-fd", type=_descriptor, metavar="FD")
-        group.add_argument("--secret-stdin", action="store_true")
+        group.add_argument(
+            "--secret-fd",
+            type=_descriptor,
+            metavar="FD",
+            help="read the private key PEM from inherited descriptor FD (3 or above)",
+        )
+        group.add_argument(
+            "--secret-stdin",
+            action="store_true",
+            help="read the private key PEM from stdin",
+        )
 
     def context_option(sub: argparse.ArgumentParser) -> None:
         sub.add_argument(
-            "--context-file", action="append", required=True, metavar="PATH"
+            "--context-file",
+            action="append",
+            required=True,
+            metavar="PATH",
+            help="cryptosuite-context/1 file; repeat to merge several",
         )
 
     encrypt = command("encrypt", _encrypt, "seal a file to the configured keys")
@@ -478,7 +546,12 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
 
     rewrap = command("rewrap", _rewrap, "move an envelope to another key")
     io_options(rewrap)
-    rewrap.add_argument("--destination-key", required=True, metavar="NAME")
+    rewrap.add_argument(
+        "--destination-key",
+        required=True,
+        metavar="NAME",
+        help="name of the destination key in the provider configuration",
+    )
     secret_options(rewrap)
 
     migrate = command("migrate", _migrate, "convert a legacy file (RFC-0008)")
@@ -488,11 +561,22 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
         "--legacy-format",
         required=True,
         choices=tuple(item.value for item in LegacyFormat),
+        help="the legacy format of the input",
     )
-    migrate.add_argument("--receipt", required=True, metavar="PATH")
+    migrate.add_argument(
+        "--receipt",
+        required=True,
+        metavar="PATH",
+        help="where to write the migration receipt",
+    )
     mode = migrate.add_mutually_exclusive_group()
-    mode.add_argument("--dry-run", action="store_true", default=True)
-    mode.add_argument("--execute", action="store_true")
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=True,
+        help="check the input without writing output (default)",
+    )
+    mode.add_argument("--execute", action="store_true", help="write the output")
 
     provider = commands.add_parser("provider", help="provider operations")
     provider_commands = provider.add_subparsers(dest="provider_command", required=True)
