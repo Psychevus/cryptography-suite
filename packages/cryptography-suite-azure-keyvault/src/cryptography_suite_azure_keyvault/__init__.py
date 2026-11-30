@@ -49,7 +49,7 @@ from cryptography_suite.providers import (
     WrappedKey,
 )
 
-__version__ = "4.0.0b1"
+__version__ = "4.0.0b2"
 
 PROVIDER_ID: Final = "com.azure.keyvault"
 WRAPPING_ALGORITHM: Final = "azure-keyvault-rsa-oaep-256-bound"

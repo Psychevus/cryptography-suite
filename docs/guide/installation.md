@@ -1,7 +1,7 @@
 # Installation
 
 ```{warning}
-`4.0.0b1` is a beta pre-release. It is not independently audited, and
+`4.0.0b2` is a beta pre-release. It is not independently audited, and
 the envelope format may still change before the first release candidate. Do
 not protect production data with it yet. Without `--pre`, pip selects
 `cryptography-suite` 3.0.0, the retired v3 toolkit, which has nothing in
@@ -20,7 +20,7 @@ common with this API.
 ## From PyPI
 
 ```console
-python -m pip install --pre "cryptography-suite==4.0.0b1"
+python -m pip install --pre "cryptography-suite==4.0.0b2"
 ```
 
 Pin the exact version: a beta may change its API and its format.
@@ -33,17 +33,17 @@ cd cryptography-suite
 python -m pip install .
 ```
 
-The key-service integrations are not yet published; each is a separate
-distribution in `packages/`. Install only the ones you use, together with the vendor SDK they
-are written against:
+The key-service integrations are separate distributions, released with
+the core at the same version (each pins it exactly). Install only the ones
+you use, together with the vendor SDK they are written against:
 
-| Distribution | Install from a checkout | Vendor SDK |
+| Distribution | Install | Vendor SDK |
 | --- | --- | --- |
-| `cryptography-suite-aws-kms` | `python -m pip install "./packages/cryptography-suite-aws-kms[boto3]"` | boto3 |
-| `cryptography-suite-gcp-kms` | `python -m pip install "./packages/cryptography-suite-gcp-kms[google]"` | google-cloud-kms |
-| `cryptography-suite-azure-keyvault` | `python -m pip install "./packages/cryptography-suite-azure-keyvault[azure]"` | azure-keyvault-keys, azure-identity |
-| `cryptography-suite-hashicorp-vault` | `python -m pip install "./packages/cryptography-suite-hashicorp-vault[hvac]"` | hvac |
-| `cryptography-suite-opentelemetry` | `python -m pip install "./packages/cryptography-suite-opentelemetry[otel]"` | opentelemetry-api |
+| `cryptography-suite-aws-kms` | `python -m pip install --pre "cryptography-suite-aws-kms[boto3]==4.0.0b2"` | boto3 |
+| `cryptography-suite-gcp-kms` | `python -m pip install --pre "cryptography-suite-gcp-kms[google]==4.0.0b2"` | google-cloud-kms |
+| `cryptography-suite-azure-keyvault` | `python -m pip install --pre "cryptography-suite-azure-keyvault[azure]==4.0.0b2"` | azure-keyvault-keys, azure-identity |
+| `cryptography-suite-hashicorp-vault` | `python -m pip install --pre "cryptography-suite-hashicorp-vault[hvac]==4.0.0b2"` | hvac |
+| `cryptography-suite-opentelemetry` | `python -m pip install --pre "cryptography-suite-opentelemetry[otel]==4.0.0b2"` | opentelemetry-api |
 
 The core package has one dependency, pyca/cryptography. No integration is
 discovered or imported implicitly: you import a provider and construct it

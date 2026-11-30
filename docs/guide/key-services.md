@@ -23,7 +23,7 @@ The examples below use `Policy.enterprise`, which requires an audit sink; see
 ## AWS Key Management Service
 
 ```console
-python -m pip install "./packages/cryptography-suite-aws-kms[boto3]"
+python -m pip install --pre "cryptography-suite-aws-kms[boto3]==4.0.0b2"
 ```
 
 <!-- not-run: needs an AWS account -->
@@ -68,7 +68,7 @@ but cannot interrupt a call in flight, so keep `connect_timeout` plus
 ## Google Cloud KMS
 
 ```console
-python -m pip install "./packages/cryptography-suite-gcp-kms[google]"
+python -m pip install --pre "cryptography-suite-gcp-kms[google]==4.0.0b2"
 ```
 
 <!-- not-run: needs a Google Cloud project -->
@@ -117,7 +117,7 @@ pq_key = KeyRef(PROVIDER_ID, pq_version.rsplit("/cryptoKeyVersions/", 1)[0], pq_
 ## Azure Key Vault and Managed HSM
 
 ```console
-python -m pip install "./packages/cryptography-suite-azure-keyvault[azure]"
+python -m pip install --pre "cryptography-suite-azure-keyvault[azure]==4.0.0b2"
 ```
 
 <!-- not-run: needs an Azure subscription -->
@@ -159,7 +159,7 @@ so opening falls back to another recipient.
 ## HashiCorp Vault Transit
 
 ```console
-python -m pip install "./packages/cryptography-suite-hashicorp-vault[hvac]"
+python -m pip install --pre "cryptography-suite-hashicorp-vault[hvac]==4.0.0b2"
 ```
 
 <!-- not-run: needs a Vault server -->

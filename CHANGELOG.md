@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [4.0.0b2] - 2026-12-01
+
+### Added
+- The five provider distributions (`cryptography-suite-aws-kms`,
+  `-gcp-kms`, `-azure-keyvault`, `-hashicorp-vault`, and `-opentelemetry`)
+  are published to PyPI, each pinned to the same core version.
+
 ### Changed
 - The release workflow builds, checks, attests, and publishes the five
   provider distributions under `packages/` together with the core, at the
