@@ -17,6 +17,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/review.test.mjs test/seal.test.mjs test/vectors.test.mjs"
   }
 }

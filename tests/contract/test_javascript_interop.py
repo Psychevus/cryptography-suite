@@ -109,8 +109,14 @@ def _python_outcome(
 
 def test_the_javascript_reader_passes_the_published_vectors() -> None:
     assert NODE is not None
+    # Name the files: the Node.js releases on CI read a bare directory
+    # argument as a module path, and the helpers in test/ are not tests.
+    tests = sorted(
+        f"test/{path.name}" for path in (JS_ROOT / "test").glob("*.test.mjs")
+    )
+    assert len(tests) >= 3
     result = subprocess.run(
-        [NODE, "--test", "test/"],
+        [NODE, "--test", *tests],
         cwd=JS_ROOT,
         capture_output=True,
         text=True,

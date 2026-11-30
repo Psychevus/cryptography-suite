@@ -72,5 +72,5 @@ stay in Python. `inspectEnvelope` returns unauthenticated metadata without
 any key.
 
 ```console
-npm test   # node --test test/
+npm test   # node --test, on every test/*.test.mjs
 ```

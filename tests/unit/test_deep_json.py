@@ -20,7 +20,7 @@ from cryptography_suite.audit.chain import (
     AuditChainFailure,
     verify_audit_chain,
 )
-from cryptography_suite.cli.config import UsageError, parse_json
+from cryptography_suite.cli.config import MAX_JSON_DEPTH, UsageError, parse_json
 from cryptography_suite.providers.hierarchical import BranchKeyRecord
 from cryptography_suite.providers.quorum import RecoveryCeremony, ShareRequest
 
@@ -69,3 +69,31 @@ def test_every_other_parser_reports_its_own_error(payload: str) -> None:
         RecoveryCeremony().accept(payload)
     with pytest.raises(UsageError):
         parse_json(payload.encode(), "provider config")
+
+
+def test_the_command_line_limit_is_the_same_on_every_interpreter() -> None:
+    """Python 3.12 and later parse 5,000 levels; the command line never does.
+
+    The depth is counted before parsing, so the refusal does not depend on
+    how deep ``json`` can go on the running interpreter.
+    """
+    deepest = "[" * MAX_JSON_DEPTH + "]" * MAX_JSON_DEPTH
+    assert parse_json(deepest.encode(), "context file") is not None
+    too_deep = "[" + deepest + "]"
+    with pytest.raises(UsageError, match="nests more than 32 levels deep"):
+        parse_json(too_deep.encode(), "context file")
+
+
+def test_brackets_and_quotes_inside_strings_do_not_count() -> None:
+    text = '{"a": "[[[{{{\\"]]]", "b": [{"c": "\\\\"}]}'
+    assert parse_json(text.encode(), "context file") == {
+        "a": '[[[{{{"]]]',
+        "b": [{"c": "\\"}],
+    }
+    nested_in_string = '"' + "[" * 100 + '"'
+    assert parse_json(nested_in_string.encode(), "context file") == "[" * 100
+
+
+def test_invalid_utf8_is_invalid_json() -> None:
+    with pytest.raises(UsageError, match="not valid JSON"):
+        parse_json(b"\xff", "context file")

@@ -31,6 +31,7 @@ PROVIDER_CONFIG_SCHEMA: Final = "cryptosuite-provider-config/1"
 CONTEXT_SCHEMA: Final = "cryptosuite-context/1"
 MAX_CONFIG_BYTES: Final = 256 * 1024
 MAX_CONTEXT_FILE_BYTES: Final = 1024 * 1024
+MAX_JSON_DEPTH: Final = 32
 MAX_SECRET_BYTES: Final = 16 * 1024
 _ENCRYPTED_PEM_MARKER: Final = b"-----BEGIN ENCRYPTED PRIVATE KEY-----"
 
@@ -64,17 +65,48 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _within_depth(text: str) -> bool:
+    """Whether no array or object in ``text`` nests deeper than MAX_JSON_DEPTH.
+
+    Counted before parsing, so the limit is the same everywhere: how deep
+    ``json`` itself can go depends on the interpreter version and platform.
+    """
+    depth = 0
+    in_string = escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                return False
+        elif char in "]}":
+            depth -= 1
+    return True
+
+
 def parse_json(data: bytes, what: str) -> Any:
     try:
+        text = data.decode("utf-8")
+    except ValueError:
+        raise UsageError(f"{what} is not valid JSON") from None
+    if not _within_depth(text):
+        raise UsageError(f"{what} nests more than {MAX_JSON_DEPTH} levels deep")
+    try:
         return json.loads(
-            data.decode("utf-8"),
+            text,
             parse_float=_reject_number,
             parse_constant=_reject_number,
             object_pairs_hook=_unique,
         )
-    except (ValueError, RecursionError):
-        # UnicodeDecodeError and JSONDecodeError are both ValueErrors; deep
-        # nesting raises RecursionError.
+    except ValueError:
         raise UsageError(f"{what} is not valid JSON") from None
 
 

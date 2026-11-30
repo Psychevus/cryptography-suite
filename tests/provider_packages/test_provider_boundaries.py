@@ -19,6 +19,7 @@ from test_gcp_kms_post_quantum import KEY, FakeKemKms
 
 from cryptography_suite import AuthenticationError, ErrorCode, ProviderError
 from cryptography_suite.providers import ProviderKeyState, ProviderRequest, WrappedKey
+from cryptography_suite.providers.hpke import post_quantum_available
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
@@ -63,6 +64,7 @@ def test_azure_refuses_a_deadline_reached_exactly(
     assert azure._options(_request(NOW + timedelta(seconds=2)))["read_timeout"] == 2.0
 
 
+@pytest.mark.skipif(not post_quantum_available(), reason="backend has no ML-KEM")
 @pytest.mark.parametrize("shortfall", [0, 1], ids=["encapsulation-only", "shorter"])
 def test_a_kem_ciphertext_without_a_payload_never_reaches_kms(shortfall: int) -> None:
     """A wrapped key no longer than its encapsulation is refused locally."""
