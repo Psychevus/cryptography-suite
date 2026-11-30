@@ -115,6 +115,9 @@ Releases follow [RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.m
    builds reproducibly; generates a CycloneDX SBOM; attests build provenance;
    and, after approval of the protected `pypi` environment, publishes through
    PyPI Trusted Publishing and creates the GitHub release.
+4. Releases are immutable once published. For a prerelease, the workflow
+   leaves the GitHub release as a draft with its assets attached; review it
+   and publish it.
 
 Verify a downloaded artifact with
 `gh attestation verify <file> --repo Psychevus/cryptography-suite`.

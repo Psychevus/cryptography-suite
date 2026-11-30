@@ -12,11 +12,18 @@ name: Release
 # provenance (SLSA), uploaded to PyPI through Trusted Publishing (with PEP 740
 # attestations), and attached to a GitHub release with the CycloneDX SBOM.
 #
-# Repository settings this relies on, outside this file: a tag ruleset for
-# `v*`, the `pypi` environment with a required reviewer, no administrator
+# Repository settings this relies on, outside this file, applied 2026-11-30:
+# a ruleset that lets only administrators create, move, or delete tags; a
+# ruleset that requires pull requests into `main` and blocks force pushes and
+# deletion; the `pypi` environment with a required reviewer, no administrator
 # bypass, and a `v*` deployment-tag rule (prevent self-review too once the
-# project has a second maintainer; with one, it would block every release),
-# and the PyPI trusted publisher bound to that environment.
+# project has a second maintainer; with one, it would block every release);
+# immutable releases; and the PyPI trusted publisher bound to that
+# environment.
+#
+# Immutable releases lock assets once a release is published, so the
+# release is published only after its assets are uploaded. A prerelease is
+# left as a draft for a maintainer to publish (RFC-0035 follow-up).
 
 on:
   push:
@@ -272,5 +279,8 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
+          # A published prerelease would be created before its assets
+          # upload, which immutable releases refuse; keep it a draft.
+          draft: ${{ needs.verify.outputs.prerelease == 'true' }}
           generate_release_notes: true
           files: dist/*
