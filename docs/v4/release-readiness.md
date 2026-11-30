@@ -45,7 +45,7 @@ independent audit remains open as the separate `audited` level.
 | 1. Public review period of at least 60 days from the RC1 announcement, call for review in three public venues | Open | Starts at RC1. |
 | 2. At least one external review, published with scope, commit, and findings | External | |
 | 3. No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. The residual risks of both have rationale and compensating controls, but no named owner or expiry yet. |
-| 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Partial | Property tests on every untrusted input, 25 times the budget weekly, and exhaustive bit-flip and truncation tests; no coverage-guided fuzzer yet. |
+| 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Met | ClusterFuzzLite with atheris (`fuzz/`, `.github/workflows/fuzzing.yml`) fuzzes the envelope readers, both CBOR decoders, the COSE-HPKE decoders, the JSON documents, audit-chain verification, the HPKE, PEM, and v3 key readers, and the four v3 file readers, on every pull request that touches the code and nightly on `main`, with the corpus kept between runs. Property tests at 25 times the budget still run weekly. |
 | 5. Independent rebuild of the tagged release, digests published | External | Builds are byte-for-byte reproducible across Linux, Windows, and macOS in CI (`tools/reproducible_build.py`); nobody outside the project has rebuilt a release yet. |
 | 6. External trial with a real key service on a release candidate | External | |
 | 7. CodeQL, OpenSSF Scorecard, `pip-audit`, and Bandit clean on the release commit | Partial | All four run in CI (`codeql.yml`, `scorecard.yml`, `quality-gate.yml`); CodeQL, `pip-audit`, and Bandit are clean. Scorecard has open checks: pip installs in workflows without hashes, no fuzzing, no OpenSSF Best Practices badge, and single-maintainer review. Its vulnerability check is resolved: the `cryptography` floor is 50.0.0, which has no known vulnerability. |
@@ -76,10 +76,9 @@ independent audit remains open as the separate `audited` level.
 
 ## Next steps, in order
 
-1. Add coverage-guided fuzzing (gate 4).
-2. Freeze the format and the public surface at RC1, publish the call for
+1. Freeze the format and the public surface at RC1, publish the call for
    review, and start the review period.
-3. Find an external reviewer, a rebuilder, and a trial user during the
+2. Find an external reviewer, a rebuilder, and a trial user during the
    review period; exercise the runbooks.
-4. Keep applying for audit funding; the `audited` level follows whenever an
+3. Keep applying for audit funding; the `audited` level follows whenever an
    audit is funded.

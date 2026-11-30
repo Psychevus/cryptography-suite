@@ -42,7 +42,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final, TypeAlias, cast
 
-from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
+from cryptography.exceptions import InternalError, InvalidTag, UnsupportedAlgorithm
 from cryptography.hazmat.backends.openssl.backend import backend as _backend
 from cryptography.hazmat.primitives import hpke, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, mlkem, x25519
@@ -431,9 +431,10 @@ def load_public_key_text(text: str) -> PublicKey:
 def _load_pem_part(data: bytes, password: bytes | None) -> object:
     try:
         return serialization.load_pem_private_key(data, password=password)
-    except (TypeError, ValueError, UnsupportedAlgorithm):
+    except (TypeError, ValueError, UnsupportedAlgorithm, InternalError):
         # The library's message can describe the password or the key; it is
-        # replaced rather than chained.
+        # replaced rather than chained. OpenSSL reports a raw key of the wrong
+        # length (X25519, Ed25519) as an internal error, found by fuzzing.
         raise ValueError("not a usable private key") from None
 
 

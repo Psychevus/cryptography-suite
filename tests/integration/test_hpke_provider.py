@@ -304,6 +304,27 @@ def test_private_keys_load_from_standard_pem() -> None:
             load_private_key_pem(data, password=password)
 
 
+@pytest.mark.parametrize("size", [0, 31, 33])
+def test_a_raw_private_key_of_the_wrong_length_is_a_value_error(size: int) -> None:
+    """Found by the coverage-guided fuzzer (fuzz/fuzz_keys.py, #210).
+
+    OpenSSL reports an X25519 key of the wrong length as an internal error,
+    which escaped as ``cryptography.exceptions.InternalError``.
+    """
+    import base64
+
+    inner = bytes([0x04, size]) + bytes(size)
+    body = bytes.fromhex("020100300506032b656e") + bytes([0x04, len(inner)]) + inner
+    der = bytes([0x30, len(body)]) + body
+    pem = (
+        b"-----BEGIN PRIVATE KEY-----\n"
+        + base64.encodebytes(der)
+        + b"-----END PRIVATE KEY-----\n"
+    )
+    with pytest.raises(ValueError, match="not a usable private key"):
+        load_private_key_pem(pem)
+
+
 def test_public_key_text_has_one_spelling_and_no_low_order_keys() -> None:
     """RFC-0035 PROV-6."""
     import base64

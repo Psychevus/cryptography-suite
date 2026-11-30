@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+- Coverage-guided fuzzing with ClusterFuzzLite and atheris (RFC-0036
+  gate 4): harnesses in `fuzz/` for the envelope readers, both CBOR
+  decoders, the COSE-HPKE decoders, the JSON documents (policy, branch-key
+  records, quorum messages, command-line configuration), audit-chain
+  verification, the key readers, and the four v3 file readers. They run on
+  every pull request that touches the code and nightly on `main`; the
+  strict CBOR decoder is also checked to accept only what it would encode
+  byte for byte.
+
+### Fixed
+- A PKCS #8 private key whose raw X25519, Ed25519, X448, or Ed448 key has
+  the wrong length made `load_private_key_pem` and the v3 key reader raise
+  `cryptography.exceptions.InternalError`, which OpenSSL reports for such a
+  key, instead of their documented `ValueError` and `EnvelopeError`
+  (`FORMAT_INVALID`). A caller that handled the documented errors, such as
+  a key import, failed with an unexpected exception instead. Found by the
+  new coverage-guided fuzzer on its first run.
+
 ### Changed
 - RFC-0036 amends RFC-0010's path to 4.0.0: a public review period of at
   least 60 days, at least one external review, an external trial, an

@@ -38,13 +38,13 @@ jobs:
           python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 
       - name: Ruff lint
-        run: python -m ruff check src tests tools packages examples
+        run: python -m ruff check src tests tools packages examples fuzz
 
       - name: Ruff format
-        run: python -m ruff format --check src tests tools packages examples
+        run: python -m ruff format --check src tests tools packages examples fuzz
 
       - name: Strict mypy (package, tests, tools, examples)
-        run: python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
+        run: python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples fuzz
 
       - name: Bandit (no suppressions)
         run: python -m bandit -q -r src/cryptography_suite packages

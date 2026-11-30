@@ -113,7 +113,7 @@ jobs:
         run: |
           python -m ruff check src tests tools
           python -m ruff format --check src tests tools
-          python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
+          python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples fuzz
           python -m bandit -q -r src/cryptography_suite
           python -m pip_audit -r requirements.txt --strict
           python tools/generate_envelope_vectors.py --check
