@@ -82,12 +82,9 @@ def _encode_into(value: object, parts: list[bytes], *, depth: int) -> None:
             if type(key) is not int and type(key) is not str:
                 raise CBORError("map keys must be unsigned integers or text")
             encoded_items.append((encode(key), item))
+        # Distinct dict keys of type int or str always encode differently, so
+        # sorting the encodings yields a strictly increasing key order.
         encoded_items.sort(key=lambda pair: pair[0])
-        for (left, _), (right, _) in zip(
-            encoded_items, encoded_items[1:], strict=False
-        ):
-            if left == right:
-                raise CBORError("duplicate map key")
         parts.append(_head(_MAJOR_MAP, len(encoded_items)))
         for encoded_key, item in encoded_items:
             parts.append(encoded_key)

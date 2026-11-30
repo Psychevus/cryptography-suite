@@ -3,7 +3,8 @@
 
 The wheel in ``dist/`` is installed into a fresh virtual environment, and
 ``cyclonedx-py environment`` describes exactly what that installation pulls
-in. Requires ``cyclonedx-bom`` (pinned in requirements-release.txt).
+in. Requires ``cyclonedx-bom`` 9 (pinned in requirements-release.txt); the
+output is reproducible, with its timestamp taken from ``SOURCE_DATE_EPOCH``.
 """
 
 from __future__ import annotations
@@ -51,7 +52,8 @@ def main() -> int:
                 "environment",
                 "--output-format",
                 "JSON",
-                "--outfile",
+                "--output-reproducible",
+                "--output-file",
                 str(OUTPUT),
                 str(python),
             ]

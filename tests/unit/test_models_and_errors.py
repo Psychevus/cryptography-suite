@@ -175,3 +175,12 @@ def test_policy_is_frozen_and_identified_by_content() -> None:
         policy.profile = "changed"  # type: ignore[misc]
     assert policy.policy_id.startswith("cs-policy-v1:")
     assert policy == Policy.enterprise(approved_providers=["example.provider"])
+
+
+def test_context_keys_and_storage_at_their_limits() -> None:
+    """RFC-0031: an empty key, and the 1 MiB storage bound from both sides."""
+    with pytest.raises(ValueError):
+        EncryptionContext({"": "x"})
+    EncryptionContext({"k": "v" * (1024 * 1024 - 1)})
+    with pytest.raises(ValueError):
+        EncryptionContext({"k": "v" * (1024 * 1024)})

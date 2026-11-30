@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from enum import Enum
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Final, TypeAlias
 
@@ -16,7 +16,7 @@ _DETAIL_KEY_RE: Final = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _DROPPED_DETAILS_KEY: Final = "redacted_fields"
 
 
-class ErrorCode(str, Enum):
+class ErrorCode(StrEnum):
     """Stable machine-readable v4 error codes.
 
     Unknown serialized codes remain representable so operational readers can

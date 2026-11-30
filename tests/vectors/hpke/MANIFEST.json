@@ -1,0 +1,10 @@
+{
+  "commit": "b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb",
+  "file": "test-vectors.json",
+  "files": {
+    "rfc9180-cose-suites.json": "7c0d4ccff0d1ed892cabcb41fe82fd4bf95d4ee7573ea1a0b9fbcefe648bb1fb"
+  },
+  "selection": "modes base and psk; the (KEM, KDF, AEAD) triples of draft-ietf-cose-hpke section 4; first encryption of each case",
+  "source": "https://github.com/cfrg/draft-irtf-cfrg-hpke",
+  "upstream_sha256": "61fc662f01996cd06d713dacf5e133167bd309a1f329442d53f1e21a47b3ede6"
+}

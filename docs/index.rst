@@ -1,33 +1,87 @@
 Cryptography Suite
 ==================
 
-Policy-driven envelope encryption for Python. A small API seals application
-data under a fresh data key, wraps that key with an explicitly chosen key
-provider, binds the result to the application context, and opens it again
-only when every byte and every binding verifies.
+Policy-driven envelope encryption for Python. One small API seals data under
+a fresh key, wraps that key for every recipient you configure (a cloud key
+service, an offline escrow key, a quorum of custodians), binds the result to
+its context, and opens it only when every byte and every binding verifies.
 
 .. warning::
 
-   ``4.0.0.dev0`` is a pre-release. The core is implemented and tested, but it
-   is not independently audited and the envelope format is not yet frozen.
-   Do not use it to protect production data yet. Version 3.0.0 on PyPI is the
+   ``4.0.0b1`` is a beta pre-release. It is not independently audited, and
+   the envelope format may change before the first release candidate. Do not
+   protect production data with it yet. Install it with
+   ``pip install --pre cryptography-suite``; version 3.0.0 on PyPI is the
    retired v3 educational toolkit and is unrelated to this API.
 
+.. code-block:: python
+
+   from cryptography_suite import EncryptionContext, Policy, Protector
+   from cryptography_suite.providers.hpke import HpkeRecipientProvider, generate_private_key
+
+   provider = HpkeRecipientProvider()
+   key = provider.add_identity("invoices", generate_private_key())
+   protector = Protector(provider=provider, policy=Policy(), primary_key=key)
+
+   context = EncryptionContext({"tenant": "acme"}, purpose="invoices")
+   envelope = protector.seal(b"confidential", context=context)
+   assert protector.open(envelope, context=context) == b"confidential"
+
+Start with the :doc:`quick start <guide/quickstart>`, then :doc:`connect a key
+service <guide/key-services>`. The design is recorded in the RFCs and the
+architecture documents, listed in the sidebar.
+
 .. toctree::
    :maxdepth: 1
-   :caption: Specification
+   :caption: Getting started
 
-   v4/spec/envelope-format
+   guide/installation
+   guide/quickstart
+   guide/concepts
 
 .. toctree::
    :maxdepth: 1
-   :caption: API reference
+   :caption: Guides
+
+   guide/key-services
+   guide/rotation-and-recovery
+   guide/streaming
+   guide/post-quantum
+   guide/quorum-recovery
+   guide/multi-tenant
+   guide/audit-and-observability
+   guide/policy
+   guide/cose
+   guide/cli
+   guide/javascript
+   guide/custom-providers
+   guide/production
+   guide/runbooks
+   guide/migrating-from-v3
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Reference
 
    api/modules
    api/public_api_table
+   reference/errors
+   reference/support
+   v4/spec/envelope-format
+   v4/benchmarks
 
 .. toctree::
    :maxdepth: 1
+   :caption: Security
+
+   v4/security/threat-model
+   v4/security/audit-scope
+   v4/rfcs/RFC-0031-security-audit
+   v4/release-readiness
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
    :caption: Design RFCs
    :glob:
 
@@ -35,6 +89,7 @@ only when every byte and every binding verifies.
 
 .. toctree::
    :maxdepth: 1
+   :hidden:
    :caption: Architecture
    :glob:
 
@@ -42,6 +97,7 @@ only when every byte and every binding verifies.
 
 .. toctree::
    :maxdepth: 1
+   :hidden:
    :caption: Phase evidence
    :glob:
 
