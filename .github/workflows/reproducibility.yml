@@ -51,6 +51,24 @@ jobs:
           diff -u first.txt second.txt
           cp first.txt "digests-${{ matrix.os }}.txt"
 
+      - name: List member digests
+        # When platforms disagree, comparing these lists names the member.
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, tarfile, zipfile
+          for path in sorted(pathlib.Path("dist").iterdir()):
+              if path.suffix == ".whl":
+                  with zipfile.ZipFile(path) as archive:
+                      for info in archive.infolist():
+                          digest = hashlib.sha256(archive.read(info)).hexdigest()
+                          print("member", digest[:16], info.external_attr, info.filename)
+              elif path.name.endswith(".tar.gz"):
+                  with tarfile.open(path) as archive:
+                      for member in archive.getmembers():
+                          data = archive.extractfile(member).read() if member.isfile() else b""
+                          print("member", hashlib.sha256(data).hexdigest()[:16], member.mode, member.name)
+          PY
+
       - name: Upload digests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
