@@ -27,6 +27,7 @@ def test_every_harness_is_listed() -> None:
         "fuzz_documents",
         "fuzz_envelope",
         "fuzz_keys",
+        "fuzz_legacy_files",
     ]
 
 

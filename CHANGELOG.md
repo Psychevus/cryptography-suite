@@ -11,9 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   gate 4): harnesses in `fuzz/` for the envelope readers, both CBOR
   decoders, the COSE-HPKE decoders, the JSON documents (policy, branch-key
   records, quorum messages, command-line configuration), audit-chain
-  verification, and the key readers. They run on every pull request that
-  touches the code and nightly on `main`; the strict CBOR decoder is also
-  checked to accept only what it would encode byte for byte.
+  verification, the key readers, and the four v3 file readers. They run on
+  every pull request that touches the code and nightly on `main`; the
+  strict CBOR decoder is also checked to accept only what it would encode
+  byte for byte.
 
 ### Changed
 - RFC-0036 amends RFC-0010's path to 4.0.0: a public review period of at
