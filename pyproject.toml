@@ -98,6 +98,11 @@ python_version = "3.11"
 strict = true
 warn_unused_configs = true
 
+# The fuzz harnesses import atheris only when ClusterFuzzLite runs them.
+[[tool.mypy.overrides]]
+module = ["atheris"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 xfail_strict = true

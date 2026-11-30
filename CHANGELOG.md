@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+- Coverage-guided fuzzing with ClusterFuzzLite and atheris (RFC-0036
+  gate 4): harnesses in `fuzz/` for the envelope readers, both CBOR
+  decoders, the COSE-HPKE decoders, the JSON documents (policy, branch-key
+  records, quorum messages, command-line configuration), audit-chain
+  verification, and the key readers. They run on every pull request that
+  touches the code and nightly on `main`; the strict CBOR decoder is also
+  checked to accept only what it would encode byte for byte.
+
 ## [4.0.0b2] - 2026-12-01
 
 ### Added

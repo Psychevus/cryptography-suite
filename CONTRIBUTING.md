@@ -23,9 +23,9 @@ Node.js 20 or newer (`cd interop/javascript && npm test`).
 ## Checks (identical to CI)
 
 ```bash
-python -m ruff check src tests tools packages examples
-python -m ruff format --check src tests tools packages examples
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
+python -m ruff check src tests tools packages examples fuzz
+python -m ruff format --check src tests tools packages examples fuzz
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples fuzz
 python -m bandit -q -r src/cryptography_suite packages
 python -m pip_audit -r requirements.txt --strict
 python tools/generate_envelope_vectors.py --check
