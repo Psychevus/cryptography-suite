@@ -10,6 +10,12 @@ are then rewritten so that nothing of the machine that built them remains:
   attributes, and fixed timestamps, so a build on Windows, where files carry
   no Unix modes, matches one on Linux (RFC-0035 SC-2).
 
+setuptools writes ``PKG-INFO`` and the sdist's ``setup.cfg`` in text mode,
+so on Windows they end lines with CRLF, and the wheel's ``METADATA`` is a
+copy of ``PKG-INFO``. Those generated files, and only those, get LF line
+endings, and the wheel's ``RECORD`` is rebuilt from the final bytes. Files
+from the checkout are copied unchanged.
+
 Releases build with ``--no-isolation`` inside the hashed environment of
 ``requirements-build.txt``, which also fixes the setuptools version that the
 wheel names as its generator.
@@ -18,7 +24,9 @@ wheel names as its generator.
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
+import hashlib
 import io
 import os
 import subprocess
@@ -37,11 +45,34 @@ DEFAULT_EPOCH = "1700000000"
 _ZIP_EPOCH = 315532800
 
 
+def _generated_text(name: str) -> bool:
+    """Whether setuptools wrote ``name`` in text mode (see the module notes)."""
+    return name.rsplit("/", 1)[-1] in {"PKG-INFO", "setup.cfg"} or name.endswith(
+        ".dist-info/METADATA"
+    )
+
+
+def _lf(name: str, data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n") if _generated_text(name) else data
+
+
+def _record(name: str, entries: list[tuple[str, bytes]]) -> bytes:
+    """``RECORD`` for ``entries``: a SHA-256 digest and size for every file."""
+    rows = []
+    for entry, data in entries:
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest())
+        rows.append(f"{entry},sha256={digest.rstrip(b'=').decode()},{len(data)}")
+    return "".join(row + "\n" for row in [*rows, f"{name},,"]).encode()
+
+
 def _normalize_sdist(source: Path, target: Path, epoch: int) -> None:
     with tarfile.open(source, "r:gz") as archive:
         members = sorted(archive.getmembers(), key=lambda member: member.name)
         payload = {
-            member.name: archive.extractfile(member).read()  # type: ignore[union-attr]
+            member.name: _lf(
+                member.name,
+                archive.extractfile(member).read(),  # type: ignore[union-attr]
+            )
             for member in members
             if member.isfile()
         }
@@ -59,6 +90,7 @@ def _normalize_sdist(source: Path, target: Path, epoch: int) -> None:
                     out.addfile(member)
                 elif member.isfile():
                     member.mode = 0o644
+                    member.size = len(payload[member.name])
                     out.addfile(member, io.BytesIO(payload[member.name]))
     target.write_bytes(buffer.getvalue())
 
@@ -66,13 +98,16 @@ def _normalize_sdist(source: Path, target: Path, epoch: int) -> None:
 def _normalize_wheel(source: Path, target: Path, epoch: int) -> None:
     date_time = time.gmtime(max(epoch, _ZIP_EPOCH))[:6]
     with zipfile.ZipFile(source) as archive:
-        entries = [
-            (info.filename, archive.read(info))
+        entries = sorted(
+            (info.filename, _lf(info.filename, archive.read(info)))
             for info in archive.infolist()
             if not info.is_dir()
-        ]
-    # RECORD lists every other file, so tools expect it last.
-    entries.sort(key=lambda entry: (entry[0].endswith(".dist-info/RECORD"), entry[0]))
+        )
+    # RECORD lists every other file, so tools expect it last; it is rebuilt
+    # because line endings may have changed above.
+    record = next(name for name, _ in entries if name.endswith(".dist-info/RECORD"))
+    files = [(name, data) for name, data in entries if name != record]
+    entries = [*files, (record, _record(record, files))]
     buffer = io.BytesIO()
     with zipfile.ZipFile(
         buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
