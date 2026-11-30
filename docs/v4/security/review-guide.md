@@ -27,7 +27,8 @@ week on the whole core.
    ```console
    git clone https://github.com/Psychevus/cryptography-suite.git
    cd cryptography-suite
-   python -m pip install -r requirements-dev.txt -e .
+   python -m pip install -r requirements-dev.txt
+   python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
    python -m pytest
    ```
 
