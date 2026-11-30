@@ -1,69 +1,107 @@
-.. cryptography-suite documentation master file, created by
-   sphinx-quickstart on Thu Jul 24 04:04:41 2025.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
+Cryptography Suite
+==================
 
-cryptography-suite documentation
-================================
+Policy-driven envelope encryption for Python. One small API seals data under
+a fresh key, wraps that key for every recipient you configure (a cloud key
+service, an offline escrow key, a quorum of custodians), binds the result to
+its context, and opens it only when every byte and every binding verifies.
 
-Welcome to the **Cryptography Suite** documentation. The API reference is
-generated from the package's docstrings.
-See the `reStructuredText <https://www.sphinx-doc.org/en/master/usage/restructuredtext/index.html>`_
-documentation for details.
+.. warning::
 
-What's new in 3.0.0
--------------------
+   ``4.0.0b1`` is a beta pre-release. It is not independently audited, and
+   the envelope format may change before the first release candidate. Do not
+   protect production data with it yet. Install it with
+   ``pip install --pre cryptography-suite``; version 3.0.0 on PyPI is the
+   retired v3 educational toolkit and is unrelated to this API.
 
-Cryptography Suite 3.0.0 introduced the current pipeline-oriented structure,
-typed hardening helpers, and optional research modules. The project is in
-pre-v4 hardening, is not independently audited, and is not recommended for
-protecting production secrets.
+.. code-block:: python
 
-- Backend-Agnostic Core (Crypto Abstraction Layer)
-- Pipeline DSL for Crypto Workflows
-- Mypy plugin experiment for selected API checks
-- Best-effort zeroization helpers
-- Formal model export stubs (ProVerif/Tamarin)
-- Auto-Stub Generator for App Skeletons
-- Rich Logging & Jupyter Widgets for Visualization
-- Local, mock HSM, PKCS#11, and AWS KMS keystore experiments
-- Fuzzing Harness & Property-Based Testing
-- Release tooling for SBOM, signatures, provenance metadata, and reproducibility checks
-- Signal Protocol components (X3DH + Double Ratchet) for demo use (*experimental*)
-- Post-Quantum primitives: *experimental/demo-only* ML-KEM/Kyber envelopes, Dilithium signatures, and SPHINCS+ (requires `pip install "cryptography-suite[pqc]"`)
-- Homomorphic encryption helpers via Pyfhel under ``cryptography_suite.experimental.fhe`` (*experimental, opt-in only, no pickle context loading*)
-- Zero-knowledge proof demos (Bulletproofs, zk-SNARK) (*experimental*)
+   from cryptography_suite import EncryptionContext, Policy, Protector
+   from cryptography_suite.providers.hpke import HpkeRecipientProvider, generate_private_key
 
+   provider = HpkeRecipientProvider()
+   key = provider.add_identity("invoices", generate_private_key())
+   protector = Protector(provider=provider, policy=Policy(), primary_key=key)
+
+   context = EncryptionContext({"tenant": "acme"}, purpose="invoices")
+   envelope = protector.seal(b"confidential", context=context)
+   assert protector.open(envelope, context=context) == b"confidential"
+
+Start with the :doc:`quick start <guide/quickstart>`, then :doc:`connect a key
+service <guide/key-services>`. The design is recorded in the RFCs and the
+architecture documents, listed in the sidebar.
 
 .. toctree::
-   :maxdepth: 2
-   :caption: Contents:
+   :maxdepth: 1
+   :caption: Getting started
 
-   architecture.md
-   protocols.md
-   pipeline.md
-   pipeline_coverage.md
-   cli.md
-   keystore.md
-   keystore_plugins.md
-   pkcs11.md
-   formal.md
-   fuzzing.md
-   testing.md
-   mypy_plugin.md
-   release_process.md
-   release_checklist.md
-   migration_3.0.md
-   migration_4.0.md
-   migration_pipeline_api.md
-   threat_model.md
-   visualization.md
-   backend_consistency.md
-   feature_maturity.md
-   roadmap.md
-   zeroization_faq.md
-   security.rst
+   guide/installation
+   guide/quickstart
+   guide/concepts
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Guides
+
+   guide/key-services
+   guide/rotation-and-recovery
+   guide/streaming
+   guide/post-quantum
+   guide/quorum-recovery
+   guide/multi-tenant
+   guide/audit-and-observability
+   guide/policy
+   guide/cose
+   guide/cli
+   guide/javascript
+   guide/custom-providers
+   guide/production
+   guide/runbooks
+   guide/migrating-from-v3
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Reference
+
    api/modules
-   api/pipeline
    api/public_api_table
+   reference/errors
+   reference/support
+   v4/spec/envelope-format
+   v4/benchmarks
 
+.. toctree::
+   :maxdepth: 1
+   :caption: Security
+
+   v4/security/threat-model
+   v4/security/audit-scope
+   v4/rfcs/RFC-0031-security-audit
+   v4/release-readiness
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
+   :caption: Design RFCs
+   :glob:
+
+   v4/rfcs/*
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
+   :caption: Architecture
+   :glob:
+
+   v4/architecture/*
+
+.. toctree::
+   :maxdepth: 1
+   :hidden:
+   :caption: Phase evidence
+   :glob:
+
+   v4/phase-2-summary
+   v4/phase-3/*
+   v4/phase-4a/*
+   v4/baseline/*

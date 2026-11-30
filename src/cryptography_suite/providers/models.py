@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
@@ -35,11 +35,19 @@ def _normalize_utc_datetime(value: datetime, field_name: str) -> datetime:
         raise TypeError(f"{field_name} must be a datetime")
     if value.utcoffset() is None:
         raise ValueError(f"{field_name} must be timezone-aware")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 @dataclass(frozen=True)
 class KeyRef:
+    """A reference to a key of one provider, optionally to one version.
+
+    ``key_id`` is the provider's name for the key, such as an AWS key ARN or
+    alias, a Cloud KMS CryptoKey resource name, or a Vault Transit key name.
+    Without a ``version``, the provider's current version is used for
+    sealing; envelopes always record the exact version that wrapped them.
+    """
+
     provider_id: str
     key_id: str
     version: str | None = None
@@ -53,6 +61,13 @@ class KeyRef:
 
 @dataclass(frozen=True)
 class ProviderRequest:
+    """Per-call controls a ``Protector`` passes to its providers.
+
+    ``deadline`` is when the whole operation must finish; providers should
+    give their own calls no more than the time left. ``cancel`` returns
+    ``True`` once the caller has cancelled.
+    """
+
     deadline: datetime | None
     cancel: Callable[[], bool] | None
     operation_id: str
@@ -71,6 +86,11 @@ class ProviderRequest:
 
 @dataclass(frozen=True)
 class WrappedKey:
+    """A data key wrapped by one provider, as recorded in an envelope.
+
+    ``opaque_bytes`` is meaningful only to the provider that produced it.
+    """
+
     provider_id: str
     key_id: str
     version: str
@@ -118,12 +138,16 @@ class WrappedKey:
         )
 
 
-class KeyCapability(str, Enum):
+class KeyCapability(StrEnum):
+    """What a key version can do for this caller."""
+
     WRAP = "wrap"
     UNWRAP = "unwrap"
 
 
-class ProviderKeyState(str, Enum):
+class ProviderKeyState(StrEnum):
+    """The lifecycle state of a key version at its provider."""
+
     ENABLED = "enabled"
     DISABLED = "disabled"
     DESTROYED = "destroyed"
@@ -132,6 +156,8 @@ class ProviderKeyState(str, Enum):
 
 @dataclass(frozen=True)
 class KeyDescription:
+    """A key resolved to an immutable version, with its state and capabilities."""
+
     key: KeyRef
     capabilities: frozenset[KeyCapability]
     state: ProviderKeyState
@@ -148,7 +174,9 @@ class KeyDescription:
             raise ValueError("described keys require an immutable version")
 
 
-class ProviderHealthStatus(str, Enum):
+class ProviderHealthStatus(StrEnum):
+    """The result of a provider health check."""
+
     HEALTHY = "healthy"
     DEGRADED = "degraded"
     UNAVAILABLE = "unavailable"
@@ -158,6 +186,8 @@ class ProviderHealthStatus(str, Enum):
 
 @dataclass(frozen=True)
 class ProviderHealth:
+    """A provider's health, as observed at ``observed_at``."""
+
     provider_id: str
     status: ProviderHealthStatus
     observed_at: datetime

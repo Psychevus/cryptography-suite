@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import property_examples
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -25,7 +26,7 @@ values = st.recursive(
 )
 
 
-@settings(max_examples=300, deadline=None)
+@settings(max_examples=property_examples(300), deadline=None)
 @given(values)
 def test_deterministic_round_trip_is_identity(value: object) -> None:
     encoded = cbor.encode(value)
@@ -102,3 +103,17 @@ def test_depth_and_item_limits_are_enforced() -> None:
 def test_encoder_rejects_values_outside_the_subset(value: object) -> None:
     with pytest.raises(cbor.CBORError):
         cbor.encode(value)
+
+
+def test_encoder_refuses_excessive_nesting() -> None:
+    nested: object = 0
+    for _ in range(18):
+        nested = [nested]
+    with pytest.raises(cbor.CBORError):
+        cbor.encode(nested)
+
+
+@pytest.mark.parametrize("encoded", ["9a7fffffff", "ba7fffffff", "a2010101"])
+def test_forged_container_lengths_are_rejected_before_allocation(encoded: str) -> None:
+    with pytest.raises(cbor.CBORError):
+        cbor.decode(bytes.fromhex(encoded))

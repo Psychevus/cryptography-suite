@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 4.0.0.dev0
+## [Unreleased]
+
+## [4.0.0b1] - 2026-11-30
 
 v4 is a deliberate rewrite into a small, policy-driven envelope-encryption
 SDK. It is not source- or ciphertext-compatible with 3.x; see
@@ -26,25 +28,318 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
 - `OperationalError` for I/O, existing-output, cancellation, and internal
   failures.
 - A strict deterministic-CBOR codec for envelope headers.
-- An internal failure-atomic filesystem sink (`TransactionalSink`).
+- A failure-atomic filesystem sink and the public `streaming.file_sink`
+  factory, which applies the policy's overwrite authority and resource bounds
+  and refuses to write over the open input.
+- Keyrings (RFC-0011): `Protector` takes several providers and seals one
+  recipient per key, primary first, then `additional_keys` such as a second
+  region or an offline escrow key. Open falls back across recipients,
+  including when a primary version is disabled; rotation never drops an
+  unrelated recipient.
+- HPKE public-key recipients (RFC-0012):
+  `providers.hpke.HpkeRecipientProvider` wraps data keys with RFC 9180 HPKE
+  (X25519 or P-384), so sealers that hold only public keys cannot decrypt.
+- Authenticated range reads (RFC-0013): `Protector.open_range` reads and
+  authenticates only the records that cover a byte range; ranges past the end
+  authenticate the final record.
+- `protector.inspect_envelope` (no provider needed, streams in bounded
+  memory) and `Protector.rewrap_stream` (rewraps archives of any size).
+- Tamper-evident audit (RFC-0014): `audit.chain.AuditChain` writes
+  Ed25519-signed, hash-chained records and `verify_audit_chain` reports any
+  edit, insertion, deletion, reordering, or truncation against a checkpoint.
+- The `cryptosuite` command (RFC-0009, RFC-0015) with the exact stable
+  command tree, `cryptosuite-status/1` JSON, stable exit codes, secret
+  channels, cooperative cancellation, and atomic output.
+- `cryptography-suite-aws-kms` and `cryptography-suite-gcp-kms` provider
+  distributions (RFC-0016) and the executable provider conformance kit
+  `providers.conformance.verify_provider`.
+- `streaming.filesystem_capabilities` reports the platform's atomic-output
+  guarantees; `providers.SecretBytes` is public for provider authors.
+- Post-quantum hybrid recipients (RFC-0017): `HpkeKem.MLKEM768_X25519`
+  (X-Wing) and `HpkeKem.MLKEM1024_P384` wrap the data key under ML-KEM and a
+  classical key together. `HybridPublicKey`, `HybridPrivateKey`,
+  `post_quantum_available()`, and `private_key_pem()` cover key handling;
+  hybrid identities load from a two-key PKCS #8 bundle, and backends without
+  ML-KEM refuse hybrids instead of downgrading.
+- Post-quantum audit trails (RFC-0020): `audit.chain.HybridSigningKey`
+  signs every record with Ed25519 and ML-DSA-65 under schema
+  `cs-audit-chain/2`; a record verifies only when both signatures do, and
+  the verifier's key type prevents downgrading a hybrid trail.
+- Quorum recipients (RFC-0021): `providers.quorum.QuorumRecipientProvider`
+  splits the data key with Shamir secret sharing among 2 to 16 HPKE
+  custodians (classical or post-quantum) so that recovery needs any
+  `threshold` of them; shares are bound to the envelope, quorum version,
+  and position.
+- Post-quantum Cloud KMS keys (RFC-0022): the Google Cloud KMS provider
+  wraps to `ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` key-encapsulation
+  keys as standard RFC 9180 HPKE ciphertexts (verified against
+  pyca/cryptography's HPKE); only `Decapsulate` reaches Cloud KMS.
+- JavaScript sealing (`interop/javascript/src/envelope-sealer.mjs`):
+  one-shot envelopes sealed in a browser or Node.js open in Python, checked
+  by a reverse differential test.
+- An independent JavaScript reader (RFC-0023, `interop/javascript`):
+  dependency-free, on WebCrypto, written from the specification; it opens
+  every vector with every intermediate value, rejects every negative
+  vector with its code, and agrees with Python on thousands of random and
+  tampered envelopes in a differential test.
+- COSE-HPKE (RFC-0030): `cryptography_suite.cose` encrypts and decrypts
+  COSE_Encrypt0 (Integrated Encryption) and COSE_Encrypt (Key Encryption)
+  messages per draft-ietf-cose-hpke-27, in all sixteen ciphersuites, in the
+  base and pre-shared-key modes, and encodes and checks COSE_Key. HPKE
+  (RFC 9180) is assembled from pyca/cryptography primitives, because its
+  own HPKE has no additional data or PSK mode. It is pinned to the CFRG test
+  vectors and checked against pyca/cryptography's HPKE in both directions.
+  The draft's examples decrypt; section 5.2's 128-bit AES-GCM IV conflicts
+  with RFC 9053's 96-bit nonce and is rejected, while its HPKE recipient is
+  reproduced exactly.
+- Project Wycheproof (2,827 cases at a pinned C2SP commit, checksummed)
+  runs against every primitive the SDK uses, called exactly as the SDK
+  calls it: AES-256-GCM, HKDF-SHA-256/512, HMAC-SHA-256, X25519, ECDH
+  P-384, Ed25519, RSA-OAEP-SHA-256, ML-KEM-768/1024, and ML-DSA-65.
+- Conformance suite (RFC-0029): `conformance/` publishes a reproducible
+  248-case corpus with expected outcomes and a test provider anyone can
+  implement; `tools/conformance.py` runs any adapter command against it.
+  The Python and JavaScript implementations agree on every case.
+- OpenTelemetry (RFC-0028): `cryptography-suite-opentelemetry` records
+  operations, failures by error type, and durations as metrics, and span
+  events on the current span; `audit.fanout.FanOutAuditSink` feeds it and
+  the signed audit chain together without one failure costing the other.
+- FIPS mode (RFC-0027): `Policy.fips()`, `approved_wrapping_algorithms`,
+  and `require_fips_backend` restrict recipients to FIPS-approved
+  algorithms on a FIPS-mode backend; earlier policy identifiers are
+  unchanged. `cryptosuite doctor` reports `fips_backend`.
+- Hierarchical keys (RFC-0026): `providers.hierarchical.HierarchicalKeyProvider`
+  wraps data keys under cached branch keys, so one root key-service call
+  serves thousands of envelopes; the cache is bounded by TTL, use count,
+  and size, overwrites evicted material, and fetches each branch key once
+  under concurrency.
+- Distributed quorum recovery (RFC-0025): `RecoveryCeremony`,
+  `ShareRequest`, and `release_share` let custodians release their shares
+  from their own machines, re-encrypted to an ephemeral (post-quantum when
+  available) coordinator key, so no custodian private key ever moves.
+- `cryptography-suite-hashicorp-vault` (RFC-0024): Vault Transit AEAD keys
+  wrap with the envelope header's digest as Transit `associated_data`, pin
+  the exact key version, and report versions below
+  `min_decryption_version` as disabled.
+- `cryptography-suite-azure-keyvault` (RFC-0019): Azure Key Vault and
+  Managed HSM RSA keys wrap with RSA-OAEP-256 and bind each wrap to the
+  envelope header with an encrypted digest checked in constant time.
+- Deep verification: every single-bit change and truncation of envelopes
+  with classical and hybrid recipients is refused by `open`,
+  `open_stream`, and `open_range`; `open_range` is checked against slicing
+  for every offset and length on record-boundary grids; a Hypothesis
+  state machine models seal, rotate, disable, rewrap, and range reads; a
+  shared `Protector` and audit chain are stressed by concurrent threads
+  during rotation; and every untrusted-input boundary, including the CLI,
+  is fuzzed. The weekly deep run raises the budgets 25-fold.
+- Blind adversarial review (RFC-0035): six context-free reviewers, each
+  finding proved by a failing test; 36 findings fixed or recorded. High:
+  hierarchical providers now use only branch keys their configured root key
+  wrapped; quorum custodians release only to the coordinator fingerprint they
+  were given (`release_share(..., coordinator=)`, schemas `/2`), and releases
+  are authenticated by per-request tokens. Medium: the JavaScript reader
+  requires `trustedKeys`; an escrow recipient keeps time and its place during
+  a primary outage (deadline sharing, and rewrap replaces the primary,
+  spec 8.4); streaming operations record their success event before
+  publishing; Windows sinks pin parent directories; `--status-file` is
+  published like any output; crafted RSA keys load in bounded time; releases
+  build from hashed tools, verify digests, and require a commit of `main`.
+  Low: limits, parsers, timeouts, and cleanup across the rest.
+- Key-material migration (RFC-0034): `inventory_keystore` describes a v3
+  `LocalKeyStore` without decrypting any key, quarantines what it cannot
+  trust, and reports unencrypted keys, weak key-file encryption, and
+  passwords stored beside their keys: 3.0.0 wrote them there in clear
+  (finding K-1), so its keystore keys must be treated as unencrypted.
+  `import_legacy_key` registers a v3 PEM or DER key with an HPKE provider
+  under the policy, accepting only X25519 and P-384, an unencrypted private
+  key only under `pem-der-unencrypted`, and nothing else; no key material is
+  exported. `cryptosuite migrate` runs both, and `cs-key-inventory/1` and
+  `cs-key-import-receipt/1` record them. The vectors were made by v3's own
+  keystore and serializers.
+- Legacy migration (RFC-0008, RFC-0033): `cryptography_suite.legacy` reads
+  the v3 encrypted formats (`raw-aes` and `password-aes-v3` of the 3.0.0
+  release, and the unreleased `csf-v2` and `csf-v1`), with every key
+  derivation, and `cryptography_suite.migration.migrate_legacy` moves a file
+  into a v4 envelope without writing plaintext: the legacy tag is checked at
+  the end, a second reader reopens the new envelope through the public API,
+  and only a matching result is published. A `cs-migration-receipt/1`
+  records the migration. `Policy.migration` grants named formats until a
+  deadline, and `cryptosuite migrate` runs it, as a dry run by default. The
+  test vectors were made by the original v3 code.
+- `rewrap` and `rewrap_stream` take `replace=`, and `cryptosuite rewrap` takes
+  `--replace-key`, naming the recipient to replace (RFC-0032). Without it, a
+  rewrap to a key with a new name replaces the recipient that unwrapped,
+  normally the primary key: moving an escrow recipient to a new escrow key
+  dropped the primary recipient and kept the old escrow one. A recipient the
+  envelope does not hold is refused before any key is used, and a rerun is
+  a no-op.
+- `tools/benchmark.py` measures seal and open throughput, small-message
+  latency, and hierarchical keys against direct key-service calls under a
+  simulated latency; `docs/v4/benchmarks.md` records a reference run.
+- `examples/`: runnable programs for rotation and escrow, streaming and
+  range reads, quorum recovery, per-tenant keys, the audit trail, and
+  COSE-HPKE. CI runs each one and holds them to the same lint and strict
+  type checks as the package.
+- Documentation: a user guide (installation, quick start, concepts, key
+  services with the permissions each operation needs, rotation and
+  recovery, streaming and range reads, post-quantum protection, quorum
+  recovery, multi-tenant keys, audit and observability, policies, COSE-HPKE,
+  the command line, JavaScript and conformance, custom providers, a
+  production checklist, and migrating from v3) and an error reference.
+  `tests/contract/test_documentation.py` runs every code block of the guides
+  and the README and checks every link, so the documentation stays correct.
+  The README is now a landing page whose links also work on PyPI, and the
+  API reference covers every public module.
+- Release readiness: `tools/api_snapshot.py` records the whole public
+  surface (every public signature, enum value, and error code, the CLI's
+  commands, options, and exit codes, and the format and schema
+  identifiers) in `tests/contract/snapshots/public-surface.txt`, and the
+  test suite fails on any unreviewed change, as RFC-0010 requires before
+  the API freeze. `cryptosuite doctor` reports the envelope format, suites,
+  and JSON schemas this build speaks. New pages: support and
+  compatibility, incident runbooks, and a release readiness report that
+  maps every RFC-0010 gate to its evidence. SUPPORT.md, CODE_OF_CONDUCT.md,
+  and CITATION.cff complete the repository.
 
 ### Changed
-- Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
+- `cryptosuite --help` describes every option and lists the exit codes; the
+  public classes and `Protector` methods have complete docstrings; the
+  provider distributions carry full package metadata; the JavaScript
+  package exports the sealer as well as the reader.
+- Version is `4.0.0b1`, the first v4 beta; the package root exports exactly the 15 RFC-0004
   names.
+- Python 3.11 is the minimum (3.10 reached end of life in October 2026); CI
+  tests 3.11 through 3.15, and Linux, Windows, and macOS. A separate job tests
+  the declared floor, cryptography 47.0.0.
+- Development and release tooling moved to current releases (RFC-0018):
+  pytest 9, mypy 2, Ruff 0.17, Hypothesis 6.170, coverage 7.17, build 1.6,
+  twine 7, CycloneDX 9, and pre-commit 4; the suite also runs on
+  cryptography 50.
+- `Protector.seal`, `open`, `inspect`, `rewrap`, `open_range`, and
+  `inspect_envelope` declare the `bytearray` and `memoryview` inputs they
+  always accepted (RFC-0018).
+- String enumerations are `enum.StrEnum`, so `str()` and f-strings of a member
+  such as `ErrorCode.AUTHENTICATION_FAILED` produce its value (RFC-0018).
+- CI checks the whole repository with Ruff (lint and format), strict mypy for
+  the package, tests, and tools, and Bandit with no suppressions; Black and
+  changed-files-only checks were removed.
+- Every GitHub Action is pinned to a full commit SHA with least-privilege
+  permissions; Dependabot keeps pins and tooling current; CodeQL, OpenSSF
+  Scorecard, and dependency review run on the repository.
+- Releases verify the tag, version, and changelog; build reproducibly;
+  generate a CycloneDX SBOM; attest build provenance; and publish through
+  PyPI Trusted Publishing from a protected environment.
+- 100% line and branch coverage is mandatory: the Platform Matrix combines
+  Linux, macOS, and Windows coverage data and fails below 100%. Failure paths
+  are covered by fault injection, dead defensive branches were removed, and
+  no `pragma: no cover` remains. The minimum cryptography version is 47.0.0.
+- Documentation describes only the v4 SDK: the specification, RFCs,
+  architecture, evidence, and a generated API reference.
 
 ### Removed
 - The entire 3.x API surface: the 111-name root facade, the CLI, keystores,
   pipelines, primitive helpers, and the PQC, FHE, ZK, Signal, BLS,
   visualization, code-generation, and formal-export modules. They remain in
   the 3.0.0 release and Git history.
+- v3 documentation, `API_CLI_CONTRACT.md`, `RELEASE_NOTES.md`, `setup.py`,
+  `setup.cfg`, `tox.ini`, `mkdocs.yml`, `.coveragerc`, and maintenance scripts
+  that only applied to v3 modules.
+
+### Fixed
+- Failures of `file_sink` were raised as a private class outside the
+  documented error families, so `except OperationalError` missed an
+  existing output file. Existing output, I/O failures, and misuse are now
+  `OperationalError`, and output beyond the sink's bounds is
+  `EnvelopeError` (`LIMIT_EXCEEDED`), like every other resource limit.
+- `inspect` and `open` raised an untyped `OSError` on Windows for an
+  envelope whose `created_at` is near the format maximum (year 9999),
+  because `datetime.fromtimestamp` cannot represent it there; found by
+  opening JavaScript-sealed envelopes.
+- The release SBOM step used a flag CycloneDX 9 no longer accepts; the SBOM
+  is now also reproducible from `SOURCE_DATE_EPOCH`.
+- A no-overwrite commit that raced a concurrent writer between its link and
+  unlink reported `IO_FAILED` instead of `OUTPUT_EXISTS`.
 
 ### Security
+- A hierarchical provider that lost a race with a concurrent cache eviction
+  could wrap a data key under 32 zero bytes; the branch key is now copied
+  before the cache shares it (found by the automated review of #204,
+  RFC-0035 PROV-8).
+- The command line refuses JSON nested more than 32 levels deep, counted
+  before parsing, on every Python version.
+- From the automated review of #197 to #199: two sinks overwriting one file
+  in a process can no longer both succeed (SYS-7); a linked output root is
+  refused however it is spelled, with `.` and `..` components refused
+  (SYS-8); an exception raised by a caller's own sink surfaces as a
+  redacted `OperationalError(IO_FAILED)` (CORE-6); the release workflow
+  requires a changelog entry for exactly the version it publishes (SC-5).
+- Record framing rules are enforced by one shared generator for open,
+  inspect, rewrap, and streams, replacing three copies.
 - Typed errors redact detail values and bound detail field names; context,
   envelope, and wrapped-key reprs never render secret-bearing bytes.
 - The filesystem sink rejects non-regular destinations and every Win32
   reserved device name, requires a local NTFS volume on Windows, uses
   `F_FULLFSYNC` on macOS, and becomes uncommittable after any unexpected
   failure during a write.
+- Security audit (RFC-0031):
+  - **High.** Opening, rewrapping, and range reads now unwrap only with
+    trusted keys: the `Protector`'s recipient keys and its new
+    `decryption_keys`. Before, any recipient of a configured provider was
+    tried with the key the envelope named. A key service decrypts with any
+    key the caller's credentials can use, so an envelope someone made under
+    their own key, shared with the reader, opened as authentic. Aliases
+    resolve through `describe_key` (cached for five minutes), and each key
+    version is asked at most once.
+  - **High.** The AWS KMS provider decrypts with the key the `key_id` names,
+    and refuses a recipient whose version names another key. The Google
+    Cloud KMS provider refuses a KEM version that is not a version of the
+    recipient's key.
+  - **Medium.** The Vault Transit provider refuses key names outside
+    Vault's grammar before calling hvac, which does not escape `/` or `..`
+    in request paths.
+  - **Medium.** Distributed quorum recovery searches released shares for a
+    combination the integrity tag accepts, so one dishonest custodian cannot
+    block recovery. Releases that do not lie on the recovered polynomial
+    are discarded and listed in `RecoveryCeremony.rejected`.
+  - **Medium.** Google Cloud KMS calls turn the client library's own retry
+    off and carry a timeout of the time left before the deadline. The
+    library's defaults (60-second retries, and no timeout for `Decapsulate`)
+    outlived `provider_timeout_ms` and multiplied the policy's retries. The
+    provider is now also tested through the real `google-cloud-kms` client.
+  - **High (availability).** The Azure Key Vault provider could not seal
+    with the real SDK on Python 3.11 and later: `str()` of the SDK's
+    `KeyOperation` enum is `"KeyOperation.wrap_key"`, so no key had wrap
+    capability. Enum members are now read by value.
+  - **Medium.** Azure Key Vault calls turn the SDK's retry policy off and
+    carry connection and read timeouts of the time left before the
+    deadline. The provider is now also tested through the real Azure SDK
+    pipeline.
+  - **Low.** The CLI escapes non-printing characters (C1 controls,
+    bidirectional overrides) from envelope fields in text output.
+  - `.gitattributes` keeps checksummed vectors byte-exact on Windows
+    checkouts.
+  - **Medium.** The AWS KMS package advised `retries={"max_attempts": 1}`,
+    which botocore reads as one retry, so throttling doubled the policy's
+    attempts. The provider now refuses a boto3 client that makes more than
+    one attempt per call (`{"total_max_attempts": 1}`), and reports missing
+    credentials as `PROVIDER_AUTH_FAILED`. It is now also tested through the
+    real boto3 client.
+  - Mutation testing made 425 mutants in twelve security-critical modules.
+    It found 70 guards and limits that no test pinned; each now has a test.
+    377 mutants are detected, and the other 48 are equivalent: each is
+    refused next by another check, with the same error.
+  - Mutation testing of the five provider distributions made 75 mutants;
+    74 are detected and one is equivalent. The eight gaps, all exact
+    boundaries (deadlines, KEM ciphertext lengths, key validity instants,
+    queue bounds), now have tests.
+  - The AWS KMS and Vault Transit READMEs build their clients with timeouts
+    inside the policy deadline: boto3 and hvac set timeouts per client, so the
+    deadline cannot cut a call in flight short.
+- `docs/v4/security/threat-model.md` names the adversaries, trust
+  boundaries, and 21 security claims, each with its mechanism and tests;
+  `docs/v4/security/audit-scope.md` proposes the external audit. The
+  specification's open rule (section 8.2) now states the trusted-key
+  selection.
 
 ## Unreleased 3.x hardening (superseded by v4, never released)
 

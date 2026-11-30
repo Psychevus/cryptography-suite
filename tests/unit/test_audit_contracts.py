@@ -3,7 +3,8 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
 
 import pytest
 
@@ -15,7 +16,7 @@ def _audit_event(*, occurred_at: datetime | None = None) -> AuditEvent:
     return AuditEvent(
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=occurred_at or datetime.now(timezone.utc),
+        occurred_at=occurred_at or datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",
@@ -28,7 +29,7 @@ def test_audit_event_accepts_only_explicit_allowlisted_metadata() -> None:
     event = AuditEvent(
         schema_version="cs-audit/1",
         event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         operation_id="operation-1",
         event_type="provider.call",
         outcome="failed",
@@ -69,19 +70,23 @@ def test_audit_event_accepts_only_explicit_allowlisted_metadata() -> None:
     assert parameters.isdisjoint(forbidden)
 
 
+def _event_fields(**extra: object) -> dict[str, Any]:
+    """Valid ``AuditEvent`` keyword arguments plus ``extra``."""
+    return {
+        "schema_version": "cs-audit/1",
+        "event_id": "event-1",
+        "occurred_at": datetime.now(UTC),
+        "operation_id": "operation-1",
+        "event_type": "provider.call",
+        "outcome": "failed",
+        "policy_id": "policy-1",
+        **extra,
+    }
+
+
 def test_audit_event_rejects_arbitrary_attribute_bag() -> None:
-    pytest.raises(
-        TypeError,
-        AuditEvent,
-        schema_version="cs-audit/1",
-        event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
-        operation_id="operation-1",
-        event_type="provider.call",
-        outcome="failed",
-        policy_id="policy-1",
-        attributes={"plaintext": "secret"},
-    )
+    with pytest.raises(TypeError):
+        AuditEvent(**_event_fields(attributes={"plaintext": "secret"}))
 
 
 def test_audit_event_validates_identifiers_and_ranges() -> None:
@@ -123,9 +128,9 @@ def test_audit_event_rejects_naive_and_normalizes_aware_timestamp() -> None:
         1,
         2,
         10,
-        tzinfo=timezone.utc,
+        tzinfo=UTC,
     )
-    assert event.occurred_at.tzinfo is timezone.utc
+    assert event.occurred_at.tzinfo is UTC
 
 
 def test_audit_event_accepts_only_error_code_members() -> None:
@@ -143,18 +148,8 @@ def test_audit_event_accepts_only_error_code_members() -> None:
         7,
         {"code": "PROVIDER_TIMEOUT"},
     ):
-        captured = pytest.raises(
-            TypeError,
-            AuditEvent,
-            schema_version="cs-audit/1",
-            event_id="event-1",
-            occurred_at=datetime.now(timezone.utc),
-            operation_id="operation-1",
-            event_type="provider.call",
-            outcome="failed",
-            policy_id="policy-1",
-            error_code=invalid,
-        )
+        with pytest.raises(TypeError) as captured:
+            AuditEvent(**_event_fields(error_code=invalid))
         assert str(captured.value) == "error_code must be ErrorCode or None"
 
 
@@ -163,18 +158,8 @@ def test_audit_event_rejects_exception_without_retaining_secret_text() -> None:
     secret = "provider-credential-secret"
     provider_error = RuntimeError(secret)
 
-    captured = pytest.raises(
-        TypeError,
-        AuditEvent,
-        schema_version="cs-audit/1",
-        event_id="event-1",
-        occurred_at=datetime.now(timezone.utc),
-        operation_id="operation-1",
-        event_type="provider.call",
-        outcome="failed",
-        policy_id="policy-1",
-        error_code=provider_error,
-    )
+    with pytest.raises(TypeError) as captured:
+        AuditEvent(**_event_fields(error_code=provider_error))
 
     assert str(captured.value) == "error_code must be ErrorCode or None"
     assert secret not in str(captured.value)

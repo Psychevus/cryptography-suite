@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -8,6 +9,12 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def property_examples(base: int) -> int:
+    """Scale Hypothesis example counts; the scheduled deep run raises this."""
+    multiplier = int(os.environ.get("CS_PROPERTY_MULTIPLIER", "1"))
+    return base * max(1, multiplier)
 
 
 @dataclass(frozen=True)

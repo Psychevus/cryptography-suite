@@ -159,11 +159,38 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.audit": {"errors"},
+        # Rule 6: the CLI calls public application services only.
+        "cryptography_suite.cli": {
+            "context",
+            "envelope",
+            "errors",
+            "legacy",
+            "migration",
+            "policy",
+            "protector",
+            "providers",
+            "streaming",
+        },
         "cryptography_suite.context": {"_internal"},
+        # COSE-HPKE interoperability stands alone: no envelope, policy, or
+        # provider machinery.
+        "cryptography_suite.cose": {"_internal", "errors"},
         "cryptography_suite.envelope": {"_internal", "errors", "providers"},
         "cryptography_suite.errors": set(),
         "cryptography_suite._internal": set(),
-        "cryptography_suite.legacy": set(),
+        # Legacy readers parse only; they never reach a provider or a sink.
+        "cryptography_suite.legacy": {"errors"},
+        # RFC-0008's transaction: a legacy reader into a verified v4 envelope,
+        # and v3 keys checked against a policy (RFC-0034).
+        "cryptography_suite.migration": {
+            "context",
+            "errors",
+            "legacy",
+            "policy",
+            "protector",
+            "providers",
+            "streaming",
+        },
         "cryptography_suite.lifecycle": {"providers"},
         "cryptography_suite.policy": {"_internal"},
         "cryptography_suite.protector": {
@@ -177,7 +204,7 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "streaming",
         },
         "cryptography_suite.providers": {"_internal", "errors"},
-        "cryptography_suite.streaming": {"_internal", "errors"},
+        "cryptography_suite.streaming": {"_internal", "errors", "policy"},
     }
     violations: list[str] = []
     for path in sorted(SOURCE.rglob("*.py")):

@@ -26,6 +26,7 @@ from cryptography_suite.providers import WrappedKey
 from cryptography_suite.streaming.atomic import (
     AtomicFileSink,
     AtomicSinkError,
+    AtomicSinkLimitError,
     AtomicSinkState,
     CommitOutcome,
 )
@@ -143,6 +144,10 @@ def test_interrupt_during_commit_never_leaves_publishing_state(tmp_path: Path) -
             state=AtomicSinkState.FAILED,
             outcome=CommitOutcome.NOT_PUBLISHED,
         ),
+        AtomicSinkLimitError(
+            state=AtomicSinkState.OPEN,
+            outcome=CommitOutcome.NOT_PUBLISHED,
+        ),
     ],
 )
 def test_errors_survive_pickle_and_copy(error: CryptographySuiteError) -> None:
@@ -152,9 +157,9 @@ def test_errors_survive_pickle_and_copy(error: CryptographySuiteError) -> None:
         assert clone.retryable == error.retryable
         assert dict(clone.details) == dict(error.details)
         assert str(clone) == str(error)
-    if isinstance(error, AtomicSinkError):
+    if isinstance(error, AtomicSinkError | AtomicSinkLimitError):
         clone = pickle.loads(pickle.dumps(error))
-        assert isinstance(clone, AtomicSinkError)
+        assert isinstance(clone, AtomicSinkError | AtomicSinkLimitError)
         assert clone.state is error.state
         assert clone.outcome is error.outcome
 

@@ -22,7 +22,7 @@ from .policy import Policy
 from .protector import Protector
 from .providers import KeyProvider, KeyRef
 
-__version__ = "4.0.0.dev0"
+__version__ = "4.0.0b1"
 
 __all__ = [
     "AuthenticationError",

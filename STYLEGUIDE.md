@@ -1,62 +1,63 @@
-# STYLEGUIDE
+# Style guide
 
-This guide defines the **"no surprises"** engineering standard for `cryptography-suite`.
+The rules below keep the stable surface small, typed, and predictable. The
+module layering is normative in
+[docs/v4/architecture/dependency-rules.md](docs/v4/architecture/dependency-rules.md)
+and enforced by `tests/contract/test_import_boundaries.py`.
 
-## 1) Naming conventions
+## Layout
 
-- **Modules/packages**: `snake_case` (for example `core/settings.py`).
-- **Classes**: `PascalCase` (for example `KeyManager`).
-- **Functions/variables**: `snake_case`.
-- **Constants**: `UPPER_SNAKE_CASE`.
-- **CLI commands/flags**: `kebab-case` for long options (`--output-format`).
-- **Booleans**: prefer `is_` / `has_` prefixes when value semantics are unclear.
+| Module | Role |
+| --- | --- |
+| `cryptography_suite` | The exact 15-name facade from RFC-0004; no logic |
+| `protector` | Orchestration of seal, open, inspect, rewrap, and streams |
+| `policy`, `context`, `errors` | Immutable value types and the typed error taxonomy |
+| `envelope.codec`, `envelope.suites` | Wire format and cryptographic suite (internal) |
+| `providers` | The provider protocol, its value models, bounded retries, the HPKE, quorum, and hierarchical providers, and the conformance kit |
+| `cose` | COSE-HPKE messages and keys (draft-ietf-cose-hpke); imports only `_internal` and `errors` |
+| `streaming` | `TransactionalSink`, `file_sink`, and the internal atomic filesystem sink |
+| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, fan-out, and the signed (classical or post-quantum hybrid) audit chain |
+| `cli` | The `cryptosuite` command; calls public services only and is never imported by the root |
+| `_internal` | Private helpers; never imported by users |
+| `packages/*` | Separate distributions: providers import only `errors` and `providers`; the OpenTelemetry sink may also import `audit` |
 
-## 2) Module boundaries
+## Code
 
-- `cryptography_suite.core`: cross-cutting infrastructure (settings, logging, operation wrappers).
-- `cryptography_suite.symmetric|asymmetric|protocols|keystores|pipeline`: domain modules.
-- `cryptography_suite.experimental`: research-only and unstable surface; never production defaults.
-- `cryptography_suite.cli`: argument parsing and user-facing command behavior only.
+- Python 3.11+, `ruff` formatting and linting, `mypy --strict` for the
+  package, tests, and tools.
+- Value types are frozen dataclasses that validate in `__post_init__` and
+  copy their inputs. Collections become tuples, frozensets, or read-only
+  mappings.
+- Public functions take keyword-only options and never accept algorithm,
+  nonce, key-size, or KDF choices.
+- Validate types exactly (`type(x) is int` rejects `bool`). Bound every size
+  and count before allocating.
+- No import-time side effects: no environment reads, I/O, network, plugin
+  discovery, or registry mutation.
 
-Boundary rules:
+## Errors and redaction
 
-- Keep crypto primitives out of CLI plumbing.
-- Keep filesystem/UI side effects at boundary layers.
-- Prefer importing from package public modules over deep private internals.
+- Raise the typed errors from `cryptography_suite.errors` with a stable
+  `ErrorCode`. Never put paths, key material, plaintext, context values,
+  provider responses, or exception text into messages, `details`, or reprs.
+- Convert third-party exceptions at the boundary with `raise ... from None`
+  so their text is not chained into tracebacks.
+- Authentication and context failures must stay indistinguishable in their
+  messages.
 
-## 3) Docstring format
+## Secrets
 
-Use concise imperative one-line summaries, then optional details.
+- Keep SDK-owned secret bytes in `_internal.secrets.SecretBytes` or a
+  `bytearray` that is wiped after use; release them in `finally` blocks.
+- Reprs of anything that can hold secrets render only sizes or counts.
 
-- Public functions/classes must have docstrings.
-- State expected input/output types and notable error behavior.
-- Keep examples runnable when included.
+## Tests
 
-## 4) Error and exception conventions
-
-- Raise domain-specific errors where possible (`cryptography_suite.errors`).
-- At CLI boundaries, convert exceptions to user-safe messages.
-- Do not leak tracebacks by default for expected user failures.
-- For incompatible interface changes, add deprecation notes and compatibility aliases.
-
-## 5) Logging conventions
-
-- Use structured logging helpers from `cryptography_suite.core.logging` for app-level events.
-- Log machine-readable event names (`cli_invocation`, etc.).
-- Never log secrets, plaintext key material, or passwords.
-- Human-readable command output and structured logs should remain distinct concerns.
-
-## 6) Public interface stability
-
-- Maintain existing flags/subcommands unless there is a security or correctness reason.
-- Additive changes are preferred over breaking changes.
-- If replacement is necessary, keep a compatibility path for at least one minor release.
-
-## 7) Output consistency standard
-
-CLI commands should support:
-
-- `--output-format text` (default): concise human-readable output.
-- `--output-format json`: machine-readable output where command semantics allow.
-
-Short/legacy aliases must be documented as deprecated with migration guidance.
+- Every behavior has a test that fails without it; security properties have
+  negative tests (tampering, truncation, wrong context, misuse).
+- Parsers and policy algebra have Hypothesis properties; scale them with
+  `property_examples()` so the scheduled deep run can raise the budget.
+- Platform-specific behavior is tested on Linux, Windows, and macOS in CI.
+- Line and branch coverage is 100% on the combined platform data; failure
+  paths are tested by fault injection, dead code is deleted, and
+  `pragma: no cover` is not used.

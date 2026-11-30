@@ -1,60 +1,123 @@
 # Contributing
 
-Thanks for helping improve `cryptography-suite`.
+Thank you for helping build `cryptography-suite`. The project is a small,
+policy-driven envelope encryption SDK; its design contracts are the
+[v4 RFCs](docs/v4/rfcs/) and the
+[envelope specification](docs/v4/spec/envelope-format.md). A change that
+alters a contract needs an RFC or a specification amendment first. The code
+style is in [STYLEGUIDE.md](STYLEGUIDE.md).
 
-## Branching and pull requests
-
-- Branch from `main` and keep each PR focused.
-- Open PRs against `main`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
-
-## Local setup
+## Setup
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip==24.2
-pip install -r requirements-dev.txt
-pip install -e .
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+python -m pip install -r requirements-dev.txt
+python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 pre-commit install
 ```
 
-## Quality gate (must match CI)
+Python 3.11 or newer is required. The JavaScript implementation needs
+Node.js 20 or newer (`cd interop/javascript && npm test`).
 
-CI enforces formatting, lint, and type checks on changed Python files and enforces security/tests gates repository-wide.
-
-Run all checks locally before pushing:
-
-```bash
-pre-commit run
-ruff check <changed-python-files>
-mypy --follow-imports=skip --ignore-missing-imports --disable-error-code=no-any-return --disable-error-code=no-untyped-def --disable-error-code=misc --disable-error-code=type-arg <changed-python-files>
-bandit -q -r cryptography_suite -x tests,docs,examples -s B101,B110,B301,B311,B403,B404,B413,B603,B701
-pip-audit -r requirements.txt --strict
-pytest --ignore=tests/generated --cov=cryptography_suite --cov-branch --cov-report=term-missing
-```
-
-If you need to format your branch before commit:
+## Checks (identical to CI)
 
 ```bash
-pre-commit run --all-files
+python -m ruff check src tests tools packages examples
+python -m ruff format --check src tests tools packages examples
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
+python -m bandit -q -r src/cryptography_suite packages
+python -m pip_audit -r requirements.txt --strict
+python tools/generate_envelope_vectors.py --check
+python tools/conformance.py generate --check
+python tools/api_snapshot.py --check
+python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml --cov-fail-under=0
 ```
 
-CI runs on every push and pull request. Any failure blocks merges.
+CI runs these on every pull request, the full suite on Python 3.11 through
+3.15, and the suite again on Linux, Windows, and macOS. Every check is
+required; none is limited to changed files, and no rule is suppressed
+globally. A scheduled job runs the property tests with 25 times the budget.
 
-## Release policy and process
+## Coverage is 100%, always
 
-- Versioning follows **Semantic Versioning (SemVer)**.
-- Release tags must match `vMAJOR.MINOR.PATCH` (example: `v3.1.0`).
-- Update `CHANGELOG.md` under the matching version header before tagging.
-- Release workflow validates the tag format, verifies changelog entry, reruns quality checks, then builds and publishes artifacts.
-- Build tooling is pinned in `requirements-release.txt` for reproducible release builds.
+Line **and** branch coverage must stay at 100%. The Platform Matrix workflow
+combines the coverage data of the Linux, macOS, and Windows jobs and fails
+below 100%, because each operating system executes only its own half of
+`_internal/filesystem.py`; a run on one machine therefore reports less than
+100% (hence `--cov-fail-under=0` locally). Every pull request adds the tests
+that keep the combined figure at 100%:
 
-See:
+- cover failure paths with real fault injection (monkeypatched OS calls on
+  POSIX, Win32 API calls on Windows, misbehaving providers, crafted
+  envelopes) rather than excluding them;
+- delete code that cannot run instead of hiding it;
+- `pragma: no cover` is not used. The only exclusion is the body of
+  `Protocol` classes, which are typing declarations and never execute.
 
-- `docs/release_checklist.md`
-- `docs/release_process.md`
+## Public surface
 
-## Security-sensitive changes
+`tests/contract/snapshots/public-surface.txt` records every public name,
+signature, enum value, and error code, the CLI's commands, options, and exit
+codes, and the format and schema identifiers. A change to any of them fails
+`tools/api_snapshot.py --check`. If the change is intended, regenerate the
+snapshot with `--update`, and describe the change in `CHANGELOG.md`; after
+the first release candidate, it must also follow the deprecation policy.
 
-PRs that touch cryptographic logic or key handling must include a **Threat Considerations** section describing misuse risks and mitigations.
+## Documentation
+
+The guides in `docs/guide/`, the reference in `docs/reference/`, and the
+README are tested by `tests/contract/test_documentation.py`:
+
+- every `python` code block runs, in order, in one namespace per page;
+- a block that needs a cloud account is marked on the line before it with
+  `<!-- not-run: reason -->` and is only compiled;
+- a block that needs ML-KEM is marked `<!-- requires: post-quantum -->`;
+- every link into the repository must resolve, every page must be listed in
+  `docs/index.rst`, and README links must be absolute, because PyPI renders
+  the README without the repository.
+
+Write plainly: say what the code does and what it guarantees, with numbers
+where they help, and nothing the tests do not support. Documents must not
+claim an audit, a certification, or production readiness that does not
+exist (`tests/contract/test_trust_claims.py`). The examples in `examples/`
+run in CI as well.
+
+Build the site with `python -m pip install -e ".[docs]"` and
+`python -m sphinx -b html -W --keep-going docs docs/_build/html`; CI fails
+on any warning.
+
+## Pull requests
+
+- Branch from `main`, keep each pull request focused, and use
+  [Conventional Commits](https://www.conventionalcommits.org/)
+  (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `build:`, `chore:`).
+- Every change needs a code-owner review; changes to the envelope format,
+  suites, secret handling, or workflows need a security-focused review.
+- Add tests that fail without your change. Security fixes need a regression
+  test named for the property they protect.
+- Changes to `src/cryptography_suite/envelope/` must keep the published
+  vectors and the conformance corpus reproducible. A change that alters
+  envelope bytes is a format change and needs a specification amendment and
+  new vectors.
+- Pull requests that touch cryptography, key handling, or parsing include a
+  **Threat considerations** section: what an attacker controls, what could
+  go wrong, and how the change prevents it.
+
+## Releases
+
+Releases follow [RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.md):
+
+1. Set `cryptography_suite.__version__` and add the matching `CHANGELOG.md`
+   entry in a reviewed pull request.
+2. Push a tag `v<version>` (PEP 440, for example `v4.0.0a1`).
+3. The release workflow verifies the tag, changelog, and full quality gate;
+   builds reproducibly; generates a CycloneDX SBOM; attests build provenance;
+   and, after approval of the protected `pypi` environment, publishes through
+   PyPI Trusted Publishing and creates the GitHub release.
+4. Releases are immutable once published. For a prerelease, the workflow
+   leaves the GitHub release as a draft with its assets attached; review it
+   and publish it.
+
+Verify a downloaded artifact with
+`gh attestation verify <file> --repo Psychevus/cryptography-suite`.

@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 import pytest
+from conftest import property_examples
 from fake_provider import FakeKeyProvider, ListAuditSink, MemorySink
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
@@ -117,6 +118,27 @@ def test_inspect_is_offline_and_redacted() -> None:
     assert metadata.context_commitment_id is not None
     assert metadata.context_commitment_id.startswith("cs4-ctx:")
     assert "acme" not in repr(metadata)
+
+
+@pytest.mark.parametrize("created_at", [0, 1798761600, 253402300799])
+def test_every_valid_creation_time_is_reported(
+    monkeypatch: pytest.MonkeyPatch, created_at: int
+) -> None:
+    """Regression: datetime.fromtimestamp raised OSError on Windows for the
+    largest valid created_at (9999-12-31T23:59:59Z). Found when envelopes
+    sealed by the JavaScript implementation were opened in Python."""
+
+    protector, _, _ = _protector(record_creation_time=True)
+    monkeypatch.setattr(
+        "cryptography_suite.protector.time.time", lambda: float(created_at)
+    )
+    envelope = protector.seal(SECRET, context=CONTEXT)
+    monkeypatch.undo()
+    created = protector.inspect(envelope).created_at
+    assert created is not None
+    assert int(created.timestamp()) == created_at
+    assert created.tzinfo is not None
+    assert protector.open(envelope, context=CONTEXT) == SECRET
 
 
 # ------------------------------------------------------------ authentication
@@ -419,7 +441,7 @@ def test_provider_returning_bad_key_material_cannot_open() -> None:
     provider.unwrap_data_key = lambda *args, **kwargs: ShortSecret()  # type: ignore[method-assign]
     with pytest.raises(AuthenticationError):
         protector.open(envelope, context=CONTEXT)
-    provider.unwrap_data_key = lambda *args, **kwargs: b"\x00" * 32  # type: ignore[method-assign]
+    provider.unwrap_data_key = lambda *args, **kwargs: b"\x00" * 32  # type: ignore[method-assign,assignment]
     with pytest.raises(ProviderError):
         protector.open(envelope, context=CONTEXT)
 
@@ -604,7 +626,7 @@ def test_open_stream_into_atomic_file_sink_publishes_only_authenticated_output(
 
 
 @settings(
-    max_examples=150,
+    max_examples=property_examples(150),
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )

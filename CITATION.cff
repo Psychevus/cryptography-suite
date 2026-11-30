@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "cryptography-suite: policy-driven envelope encryption for Python"
+abstract: >-
+  An envelope encryption SDK for Python with a byte-level specified format,
+  key-committing AES-256-GCM, cloud key-service providers, post-quantum
+  hybrid recipients, quorum recovery, verified streaming, and a signed audit
+  trail.
+authors:
+  - family-names: Zaferanloo
+    given-names: Mojtaba
+version: 4.0.0b1
+license: MIT
+repository-code: "https://github.com/Psychevus/cryptography-suite"
+url: "https://psychevus.github.io/cryptography-suite"
+keywords:
+  - cryptography
+  - envelope encryption
+  - key management
+  - post-quantum cryptography
+  - HPKE

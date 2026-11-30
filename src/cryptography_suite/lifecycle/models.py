@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from ..providers import KeyRef
 
 
-class KeyState(str, Enum):
+class KeyState(StrEnum):
+    """Lifecycle states of a key version (RFC-0006)."""
+
     PENDING = "PENDING"
     PRIMARY = "PRIMARY"
     DECRYPT_ONLY = "DECRYPT_ONLY"
@@ -18,6 +20,8 @@ class KeyState(str, Enum):
 
 @dataclass(frozen=True)
 class KeyRecord:
+    """A key version's lifecycle state within a logical key."""
+
     logical_key_id: str
     key: KeyRef
     state: KeyState

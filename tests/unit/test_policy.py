@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
+from conftest import property_examples
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -84,8 +85,11 @@ def test_builtin_profiles() -> None:
     development = Policy.development()
     assert development.profile == "development"
     assert development.permits_provider("any.example")
-    with pytest.raises(NotImplementedError):
-        Policy.migration(deadline=datetime(2030, 1, 1, tzinfo=timezone.utc))
+    migration = Policy.migration(
+        deadline=datetime(2030, 1, 1, tzinfo=UTC), legacy_formats=["csf-v2"]
+    )
+    assert migration.profile == "migration"
+    assert migration.legacy_formats == frozenset({"csf-v2"})
     with pytest.raises(TypeError):
         Policy.enterprise(approved_providers="kms.example")
 
@@ -130,7 +134,7 @@ policies = st.builds(
 )
 
 
-@settings(max_examples=200, deadline=None)
+@settings(max_examples=property_examples(200), deadline=None)
 @given(policies, policies)
 def test_restrict_never_widens_authority(base: Policy, overlay: Policy) -> None:
     try:
