@@ -16,6 +16,8 @@ extensions = [
 ]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 myst_fence_as_directive = ["mermaid"]
+myst_enable_extensions = ["tasklist"]
+myst_heading_anchors = 3
 autodoc_typehints = "description"
 autodoc_member_order = "bysource"
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]

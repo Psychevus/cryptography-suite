@@ -13,10 +13,13 @@ and enforced by `tests/contract/test_import_boundaries.py`.
 | `protector` | Orchestration of seal, open, inspect, rewrap, and streams |
 | `policy`, `context`, `errors` | Immutable value types and the typed error taxonomy |
 | `envelope.codec`, `envelope.suites` | Wire format and cryptographic suite (internal) |
-| `providers` | The provider protocol, its value models, and bounded retries |
-| `streaming` | `TransactionalSink` and the internal atomic filesystem sink |
-| `audit` | Allowlisted `cs-audit/1` events and the sink protocol |
+| `providers` | The provider protocol, its value models, bounded retries, the HPKE, quorum, and hierarchical providers, and the conformance kit |
+| `cose` | COSE-HPKE messages and keys (draft-ietf-cose-hpke); imports only `_internal` and `errors` |
+| `streaming` | `TransactionalSink`, `file_sink`, and the internal atomic filesystem sink |
+| `audit` | Allowlisted `cs-audit/1` events, the sink protocol, fan-out, and the signed (classical or post-quantum hybrid) audit chain |
+| `cli` | The `cryptosuite` command; calls public services only and is never imported by the root |
 | `_internal` | Private helpers; never imported by users |
+| `packages/*` | Separate distributions: providers import only `errors` and `providers`; the OpenTelemetry sink may also import `audit` |
 
 ## Code
 

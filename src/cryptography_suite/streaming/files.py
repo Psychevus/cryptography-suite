@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import io
 import os
+from collections.abc import Mapping
+from dataclasses import asdict
+from types import MappingProxyType
 from typing import BinaryIO, Final
 
 from .._internal import limits as hard
@@ -92,4 +95,19 @@ def file_sink(
     )
 
 
-__all__ = ["file_sink"]
+def filesystem_capabilities(
+    output_root: os.PathLike[str] | str,
+) -> Mapping[str, str | bool]:
+    """Report the atomic-output guarantees this platform gives under a root.
+
+    The result names each capability the file sink relies on (exclusive
+    creation, no-follow opens, atomic publication, durability barriers, link
+    detection) and the primitives used, so operators can check a deployment
+    before writing to it. Nothing is created or written.
+    """
+    from .atomic import AtomicFileSink
+
+    return MappingProxyType(asdict(AtomicFileSink.capabilities(output_root)))
+
+
+__all__ = ["file_sink", "filesystem_capabilities"]

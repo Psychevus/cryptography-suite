@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/Psychevus/cryptography-suite/security/advisories/new
+    about: Use a private security advisory for anything exploitable. Do not open a public issue.
+  - name: Documentation
+    url: https://psychevus.github.io/cryptography-suite
+    about: Guides, the API reference, and the envelope format specification.

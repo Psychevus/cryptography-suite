@@ -10,8 +10,9 @@ import ntpath
 import os
 import sys
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from types import TracebackType
 from typing import Final
 
@@ -27,7 +28,7 @@ from .._internal.filesystem import (
     ParentDirectory,
     StandardFilesystemOS,
 )
-from ..errors import CryptographySuiteError, ErrorCode
+from ..errors import EnvelopeError, ErrorCode, OperationalError
 
 _HARD_MAX_WRITE_SIZE: Final = 4 * 1024 * 1024
 _HARD_MAX_TOTAL_BYTES: Final = 1 << 40
@@ -52,7 +53,40 @@ _WINDOWS_RESERVED_BASENAMES: Final = frozenset(
 )
 
 
-class AtomicSinkState(str, Enum):
+_PUBLICATIONS_GUARD: Final = threading.Lock()
+_PUBLICATIONS: dict[FileIdentity, tuple[threading.Lock, int]] = {}
+
+
+@contextlib.contextmanager
+def _one_publisher(identity: FileIdentity | None) -> Iterator[None]:
+    """Serialize the check and the replacement of one existing file.
+
+    Two sinks that overwrite the same file would otherwise both pass the
+    identity check before either replaces it, and the second would silently
+    replace the first's output (Codex review of #197). Within a process,
+    the second now finds the file changed and fails. Across processes no
+    portable rename replaces only a file of a given identity; the threat
+    model records that limit.
+    """
+    if identity is None:
+        yield
+        return
+    with _PUBLICATIONS_GUARD:
+        lock, users = _PUBLICATIONS.get(identity, (threading.Lock(), 0))
+        _PUBLICATIONS[identity] = (lock, users + 1)
+    try:
+        with lock:
+            yield
+    finally:
+        with _PUBLICATIONS_GUARD:
+            lock, users = _PUBLICATIONS[identity]
+            if users == 1:
+                del _PUBLICATIONS[identity]
+            else:
+                _PUBLICATIONS[identity] = (lock, users - 1)
+
+
+class AtomicSinkState(StrEnum):
     OPEN = "open"
     PUBLISHING = "publishing"
     COMMITTED = "committed"
@@ -62,7 +96,7 @@ class AtomicSinkState(str, Enum):
     CLEANUP_INCOMPLETE = "cleanup_incomplete"
 
 
-class CommitOutcome(str, Enum):
+class CommitOutcome(StrEnum):
     NOT_PUBLISHED = "not_published"
     PUBLISHED = "published"
     PUBLISHED_DURABILITY_UNCERTAIN = "published_durability_uncertain"
@@ -101,8 +135,35 @@ class AtomicSinkOptions:
         return self.policy_allows_overwrite and self.overwrite_requested
 
 
-class AtomicSinkError(CryptographySuiteError):
-    """Typed nondisclosing internal filesystem transaction failure."""
+class _TransactionStatus:
+    """The sink's state and commit outcome at the moment a failure was raised.
+
+    Callers catch the public error families (``OperationalError`` and
+    ``EnvelopeError``); this tells callers that need it, such as the
+    command line, whether anything was published.
+    """
+
+    _state: AtomicSinkState
+    _outcome: CommitOutcome
+
+    @property
+    def state(self) -> AtomicSinkState:
+        return self._state
+
+    @property
+    def outcome(self) -> CommitOutcome:
+        return self._outcome
+
+    def _reduce(self, code: ErrorCode) -> tuple[object, ...]:
+        return (
+            _rebuild_atomic_sink_error,
+            (code.value, self._state.value, self._outcome.value),
+        )
+
+
+class AtomicSinkError(_TransactionStatus, OperationalError):
+    """A filesystem transaction failure: ``IO_FAILED``, ``OUTPUT_EXISTS``, or
+    ``INTERNAL_ERROR``, raised as the public ``OperationalError``."""
 
     def __init__(
         self,
@@ -114,7 +175,6 @@ class AtomicSinkError(CryptographySuiteError):
         if code not in {
             ErrorCode.IO_FAILED,
             ErrorCode.OUTPUT_EXISTS,
-            ErrorCode.LIMIT_EXCEEDED,
             ErrorCode.INTERNAL_ERROR,
         }:
             raise ValueError("unsupported atomic sink error code")
@@ -123,21 +183,29 @@ class AtomicSinkError(CryptographySuiteError):
         super().__init__(code)
 
     def __reduce__(self) -> tuple[object, ...]:
-        return (
-            _rebuild_atomic_sink_error,
-            (self.code.value, self._state.value, self._outcome.value),
+        return self._reduce(self.code)
+
+
+class AtomicSinkLimitError(_TransactionStatus, EnvelopeError):
+    """Output beyond the sink's bounds: ``LIMIT_EXCEEDED``, raised as the
+    public ``EnvelopeError`` like every other resource limit."""
+
+    def __init__(self, *, state: AtomicSinkState, outcome: CommitOutcome) -> None:
+        self._state = state
+        self._outcome = outcome
+        super().__init__(ErrorCode.LIMIT_EXCEEDED)
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return self._reduce(self.code)
+
+
+def _rebuild_atomic_sink_error(
+    code: str, state: str, outcome: str
+) -> AtomicSinkError | AtomicSinkLimitError:
+    if ErrorCode(code) is ErrorCode.LIMIT_EXCEEDED:
+        return AtomicSinkLimitError(
+            state=AtomicSinkState(state), outcome=CommitOutcome(outcome)
         )
-
-    @property
-    def state(self) -> AtomicSinkState:
-        return self._state
-
-    @property
-    def outcome(self) -> CommitOutcome:
-        return self._outcome
-
-
-def _rebuild_atomic_sink_error(code: str, state: str, outcome: str) -> AtomicSinkError:
     return AtomicSinkError(
         ErrorCode(code),
         state=AtomicSinkState(state),
@@ -174,7 +242,20 @@ def _validate_root(value: os.PathLike[str] | str) -> str:
         ("\\\\", "//", "\\\\?\\", "\\\\.\\", "//?/")
     ):
         raise ValueError("output_root uses an unsupported anchor")
-    return root
+    # The root is opened without following a link in its last component. A
+    # trailing separator or "." would make that component an intermediate
+    # one, which is followed, so a linked root would be accepted (Codex
+    # review of #197). Trailing separators are dropped; "." and ".." are
+    # refused.
+    separators = "\\/" if os.name == "nt" else "/"
+    drive, rest = os.path.splitdrive(root)
+    parts = rest.replace("\\", "/").split("/") if os.name == "nt" else rest.split("/")
+    if any(part in (".", "..") for part in parts):
+        raise ValueError("output_root must not contain '.' or '..' components")
+    body = rest.rstrip(separators)
+    if not body:
+        return root
+    return drive + body
 
 
 def _validate_relative_destination(
@@ -401,28 +482,34 @@ class AtomicFileSink:
             try:
                 self._filesystem.fsync_file(temporary)
                 self._filesystem.revalidate_temporary(parent, temporary)
-                existing = self._filesystem.inspect_destination(
-                    parent,
-                    self._destination_name,
-                )
-                # A destination that appeared after construction is reported as
-                # existing before its shape is judged: a concurrent writer that
-                # is mid-publication briefly holds two links to its file.
-                self._validate_observed_destination(existing)
-                self._validate_destination(existing)
-                self._validate_retained_destination(existing)
-                if existing is None:
-                    self._filesystem.publish_no_overwrite(
+                with _one_publisher(
+                    self._initial_destination_identity
+                    if self._initial_destination_present
+                    else None
+                ):
+                    existing = self._filesystem.inspect_destination(
                         parent,
-                        temporary,
                         self._destination_name,
                     )
-                else:
-                    self._filesystem.publish_overwrite(
-                        parent,
-                        temporary,
-                        self._destination_name,
-                    )
+                    # A destination that appeared after construction is
+                    # reported as existing before its shape is judged: a
+                    # concurrent writer that is mid-publication briefly holds
+                    # two links to its file.
+                    self._validate_observed_destination(existing)
+                    self._validate_destination(existing)
+                    self._validate_retained_destination(existing)
+                    if existing is None:
+                        self._filesystem.publish_no_overwrite(
+                            parent,
+                            temporary,
+                            self._destination_name,
+                        )
+                    else:
+                        self._filesystem.publish_overwrite(
+                            parent,
+                            temporary,
+                            self._destination_name,
+                        )
                 self._outcome = CommitOutcome.PUBLISHED
                 self._filesystem.fsync_directory(parent, temporary)
                 self._close_all()
@@ -640,12 +727,8 @@ class AtomicFileSink:
             outcome=self._outcome,
         ) from None
 
-    def _limit_error(self) -> AtomicSinkError:
-        return AtomicSinkError(
-            ErrorCode.LIMIT_EXCEEDED,
-            state=self._state,
-            outcome=self._outcome,
-        )
+    def _limit_error(self) -> AtomicSinkLimitError:
+        return AtomicSinkLimitError(state=self._state, outcome=self._outcome)
 
     def _require_state(self, required: AtomicSinkState) -> None:
         if self._state is not required:

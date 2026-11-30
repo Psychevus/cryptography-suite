@@ -9,14 +9,14 @@ import secrets
 import stat
 import sys
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Final, Protocol, runtime_checkable
 
 if sys.platform == "darwin":
     import fcntl
 
 
-class FilesystemFailureReason(str, Enum):
+class FilesystemFailureReason(StrEnum):
     CAPABILITY_UNAVAILABLE = "capability_unavailable"
     CLEANUP_FAILED = "cleanup_failed"
     DESTINATION_EXISTS = "destination_exists"
@@ -270,6 +270,8 @@ if os.name == "nt":
     _FILE_SHARE_READ: Final = 0x00000001
     _FILE_SHARE_WRITE: Final = 0x00000002
     _FILE_SHARE_DELETE: Final = 0x00000004
+    _FILE_TRAVERSE: Final = 0x00000020
+    _SYNCHRONIZE: Final = 0x00100000
     _CREATE_NEW: Final = 1
     _OPEN_EXISTING: Final = 3
     _FILE_ATTRIBUTE_NORMAL: Final = 0x00000080
@@ -1283,9 +1285,16 @@ class StandardFilesystemOS:
                         for index in range(1, len(parent_components) + 1)
                     ),
                 ):
+                    # A handle that asks for no access takes no part in
+                    # sharing checks, so another process could rename the
+                    # directory away and put a junction in its place. Asking
+                    # for traverse access without FILE_SHARE_DELETE pins every
+                    # held component: none can be renamed or deleted while
+                    # the sink holds it, so each later path resolves to the
+                    # directory checked here (RFC-0035 SYS-1).
                     handle = _KERNEL32.CreateFileW(
                         path,
-                        0,
+                        _FILE_TRAVERSE | _SYNCHRONIZE,
                         _FILE_SHARE_READ | _FILE_SHARE_WRITE,
                         None,
                         _OPEN_EXISTING,

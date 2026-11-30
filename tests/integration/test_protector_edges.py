@@ -239,22 +239,26 @@ def _describe(provider: FakeKeyProvider, key: KeyRef) -> KeyDescription:
         ),
         (
             "describe_key",
-            lambda provider: lambda *a, **k: _describe(
-                provider, KeyRef("other.provider", "k", "1")
+            lambda provider: (
+                lambda *a, **k: _describe(provider, KeyRef("other.provider", "k", "1"))
             ),
             "KEY_VERSION_STALE",
         ),
         (
             "wrap_data_key",
-            lambda provider: lambda *a, **k: WrappedKey(
-                provider.provider_id, "k", "2", "w", b"x", {}
+            lambda provider: (
+                lambda *a, **k: WrappedKey(
+                    provider.provider_id, "k", "2", "w", b"x", {}
+                )
             ),
             "KEY_VERSION_STALE",
         ),
         (
             "wrap_data_key",
-            lambda provider: lambda *a, **k: WrappedKey(
-                provider.provider_id, "k", "1", "w", b"x" * 17_000, {}
+            lambda provider: (
+                lambda *a, **k: WrappedKey(
+                    provider.provider_id, "k", "1", "w", b"x" * 17_000, {}
+                )
             ),
             "LIMIT_EXCEEDED",
         ),

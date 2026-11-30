@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cryptography-suite"
 dynamic = ["version"]
-description = "Policy-driven envelope encryption SDK for Python: key-committing AEAD, provider-wrapped data keys, transactional streams (pre-release; not independently audited)."
+description = "Policy-driven envelope encryption for Python: cloud key services, post-quantum recipients, quorum recovery, and verified streaming (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,13 +19,17 @@ keywords = [
     "envelope-encryption",
     "kms",
     "key-management",
+    "hpke",
+    "post-quantum",
+    "ml-kem",
+    "cose",
     "aead",
     "key-commitment",
     "streaming-encryption",
     "security",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -34,6 +38,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security :: Cryptography",
     "Typing :: Typed",
 ]
@@ -55,6 +60,9 @@ dev = [
     "ruff",
 ]
 docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
+
+[project.scripts]
+cryptosuite = "cryptography_suite.cli.main:main"
 
 [project.urls]
 Homepage = "https://github.com/Psychevus/cryptography-suite"
@@ -102,7 +110,14 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source_pkgs = ["cryptography_suite"]
+source_pkgs = [
+    "cryptography_suite",
+    "cryptography_suite_aws_kms",
+    "cryptography_suite_gcp_kms",
+    "cryptography_suite_azure_keyvault",
+    "cryptography_suite_hashicorp_vault",
+    "cryptography_suite_opentelemetry",
+]
 relative_files = true
 parallel = true
 
@@ -113,6 +128,32 @@ source = [
     "src/cryptography_suite",
     "*/src/cryptography_suite",
     "*\\src\\cryptography_suite",
+]
+# Provider distributions live under packages/ in this repository.
+aws_kms = [
+    "packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*/packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*\\packages\\cryptography-suite-aws-kms\\src\\cryptography_suite_aws_kms",
+]
+gcp_kms = [
+    "packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*/packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*\\packages\\cryptography-suite-gcp-kms\\src\\cryptography_suite_gcp_kms",
+]
+azure_keyvault = [
+    "packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*/packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*\\packages\\cryptography-suite-azure-keyvault\\src\\cryptography_suite_azure_keyvault",
+]
+hashicorp_vault = [
+    "packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*/packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*\\packages\\cryptography-suite-hashicorp-vault\\src\\cryptography_suite_hashicorp_vault",
+]
+opentelemetry = [
+    "packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*/packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*\\packages\\cryptography-suite-opentelemetry\\src\\cryptography_suite_opentelemetry",
 ]
 
 [tool.coverage.report]

@@ -10,12 +10,13 @@ read.
 from __future__ import annotations
 
 import hashlib
+import io
 import struct
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum
 from types import MappingProxyType
-from typing import BinaryIO, Final
+from typing import BinaryIO, Final, Protocol
 
 from .._internal import cbor
 from .._internal import limits as hard
@@ -44,6 +45,7 @@ _MAX_TEXT_FIELD: Final = 2048
 _MAX_METADATA_ENTRIES: Final = 32
 _MAX_METADATA_TEXT: Final = 1024
 _MAX_CREATED_AT: Final = 253_402_300_799  # 9999-12-31T23:59:59Z
+_SKIP_PIECE: Final = 1024 * 1024
 
 
 class HeaderLabel(IntEnum):
@@ -267,6 +269,13 @@ class StreamSource:
         if len(data) != count:
             raise _invalid()
         return data
+
+    def skip(self, count: int) -> None:
+        """Consume ``count`` bytes in bounded pieces without retaining them."""
+        while count > 0:
+            piece = min(count, _SKIP_PIECE)
+            self.read_exact(piece)
+            count -= piece
 
     def at_end(self) -> bool:
         return not self.read_up_to(1)
@@ -535,12 +544,133 @@ def _parse_recipient(entry: object, limits: ParseLimits) -> Recipient:
     return recipient
 
 
-def read_record_header(
-    source: ByteSource | StreamSource,
+class RangeSource(Protocol):
+    """Positioned reads for random access; ``size`` is the envelope length."""
+
+    size: int
+
+    def prefix_source(self) -> ByteSource | StreamSource: ...
+
+    def read_at(self, position: int, count: int) -> bytes: ...
+
+
+class BytesRangeSource:
+    __slots__ = ("_data", "size")
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+        self.size = len(data)
+
+    def prefix_source(self) -> ByteSource:
+        return ByteSource(self._data)
+
+    def read_at(self, position: int, count: int) -> bytes:
+        return self._data[position : position + count]
+
+
+def _seek(stream: BinaryIO, position: int, whence: int = io.SEEK_SET) -> int:
+    try:
+        return stream.seek(position, whence)
+    except OSError:
+        raise OperationalError(ErrorCode.IO_FAILED) from None
+
+
+class StreamRangeSource:
+    __slots__ = ("_stream", "size")
+
+    def __init__(self, stream: BinaryIO) -> None:
+        self._stream = stream
+        self.size = _seek(stream, 0, io.SEEK_END)
+
+    def prefix_source(self) -> StreamSource:
+        _seek(self._stream, 0)
+        return StreamSource(self._stream)
+
+    def read_at(self, position: int, count: int) -> bytes:
+        _seek(self._stream, position)
+        return StreamSource(self._stream).read_exact(count)
+
+
+@dataclass(frozen=True)
+class RecordLayout:
+    """Record positions implied by the envelope size and chunk size.
+
+    Every non-final record has the same size, so record ``i`` starts at
+    ``first_record + i * stride`` and the final record is the remainder. The
+    layout is a claim until the records it describes are authenticated.
+    """
+
+    first_record: int
+    stride: int
+    chunk_size: int
+    final_index: int
+    final_plaintext: int
+
+    @property
+    def plaintext_size(self) -> int:
+        return self.final_index * self.chunk_size + self.final_plaintext
+
+
+def record_layout(prefix: EnvelopePrefix, envelope_size: int) -> RecordLayout:
+    """Derive the record layout for random access, validating its shape."""
+    chunk_size = prefix.header.chunk_size
+    stride = RECORD_HEADER.size + chunk_size + TAG_LENGTH
+    # A reported size that leaves no room for a record (a stale size, or one
+    # smaller than the prefix) is refused before any key is used (RFC-0035
+    # CORE-4).
+    if envelope_size < prefix.prefix_length + RECORD_HEADER.size + TAG_LENGTH:
+        raise _invalid()
+    full, remainder = divmod(envelope_size - prefix.prefix_length, stride)
+    if remainder == 0:
+        # The size check above leaves at least one whole record here.
+        final_index, final_plaintext = full - 1, chunk_size
+    else:
+        final_index = full
+        final_plaintext = remainder - RECORD_HEADER.size - TAG_LENGTH
+        # An empty final record is allowed only as the sole record.
+        if final_plaintext < 0 or (final_plaintext == 0 and final_index > 0):
+            raise _invalid()
+    if final_index >= hard.MAX_CHUNK_COUNT:
+        raise _limit()
+    layout = RecordLayout(
+        first_record=prefix.prefix_length,
+        stride=stride,
+        chunk_size=chunk_size,
+        final_index=final_index,
+        final_plaintext=final_plaintext,
+    )
+    expected = prefix.header.plaintext_length
+    if expected is not None and expected != layout.plaintext_size:
+        raise _invalid()
+    return layout
+
+
+def read_record_at(
+    source: RangeSource,
+    layout: RecordLayout,
+    index: int,
+) -> tuple[bool, bytes]:
+    """Return ``(final, ciphertext)`` of record ``index`` per ``layout``."""
+    final = index == layout.final_index
+    position = layout.first_record + index * layout.stride
+    expected_type = RECORD_FINAL if final else RECORD_NONFINAL
+    expected_length = (
+        layout.final_plaintext if final else layout.chunk_size
+    ) + TAG_LENGTH
+    record_type, length = RECORD_HEADER.unpack(
+        source.read_at(position, RECORD_HEADER.size)
+    )
+    if record_type != expected_type or length != expected_length:
+        raise _invalid()
+    return final, source.read_at(position + RECORD_HEADER.size, length)
+
+
+def validate_record_header(
+    record_type: int,
+    length: int,
     chunk_size: int,
 ) -> tuple[bool, int]:
-    """Return ``(final, ciphertext_length)`` after validating the framing."""
-    record_type, length = RECORD_HEADER.unpack(source.read_exact(RECORD_HEADER.size))
+    """Return ``(final, ciphertext_length)`` for a valid record header."""
     if record_type not in (RECORD_NONFINAL, RECORD_FINAL):
         raise _invalid()
     if length < TAG_LENGTH:

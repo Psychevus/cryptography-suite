@@ -208,13 +208,19 @@ def test_recipient_entry_size_is_bounded_by_policy() -> None:
         (struct.pack(">BI", 1, 15), ErrorCode.FORMAT_INVALID),
         (struct.pack(">BI", 0, 16 + 15), ErrorCode.FORMAT_INVALID),
         (struct.pack(">BI", 1, 16 + 17), ErrorCode.FORMAT_INVALID),
-        (b"\x01", ErrorCode.FORMAT_INVALID),
     ],
 )
 def test_record_framing_rejections(record: bytes, code: ErrorCode) -> None:
+    record_type, length = codec.RECORD_HEADER.unpack(record)
     with pytest.raises(EnvelopeError) as captured:
-        codec.read_record_header(codec.ByteSource(record), chunk_size=16)
+        codec.validate_record_header(record_type, length, 16)
     assert captured.value.code is code
+
+
+def test_a_truncated_record_header_is_invalid() -> None:
+    with pytest.raises(EnvelopeError) as captured:
+        codec.ByteSource(b"\x01").read_exact(codec.RECORD_HEADER.size)
+    assert captured.value.code is ErrorCode.FORMAT_INVALID
 
 
 def test_byte_source_refuses_to_skip_past_the_end() -> None:

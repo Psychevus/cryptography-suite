@@ -1,11 +1,29 @@
 name: Release
 
-# Publishing requires a tag `v<PEP 440 version>` that matches
-# cryptography_suite.__version__, a CHANGELOG entry, a green verification run,
-# and approval of the protected `pypi` environment. Artifacts are built once,
-# attested with GitHub build provenance (SLSA), uploaded to PyPI through
-# Trusted Publishing (with PEP 740 attestations), and attached to a GitHub
-# release together with the CycloneDX SBOM.
+# Publishing requires a tag `v<PEP 440 version>` on a commit of `main` that
+# matches cryptography_suite.__version__, a CHANGELOG entry, a green
+# verification run, and approval of the protected `pypi` environment.
+#
+# Artifacts are built once, in a job that installs nothing but the hashed
+# build environment (requirements-build.txt), and their digests become that
+# job's output. Every later job checks the artifacts against those digests,
+# so code that runs afterwards (checks, SBOM generation) cannot change what is
+# attested and published (RFC-0035 SC-1). They are attested with GitHub build
+# provenance (SLSA), uploaded to PyPI through Trusted Publishing (with PEP 740
+# attestations), and attached to a GitHub release with the CycloneDX SBOM.
+#
+# Repository settings this relies on, outside this file, applied 2026-11-30:
+# a ruleset that lets only administrators create, move, or delete tags; a
+# ruleset that requires pull requests into `main` and blocks force pushes and
+# deletion; the `pypi` environment with a required reviewer, no administrator
+# bypass, and a `v*` deployment-tag rule (prevent self-review too once the
+# project has a second maintainer; with one, it would block every release);
+# immutable releases; and the PyPI trusted publisher bound to that
+# environment.
+#
+# Immutable releases lock assets once a release is published, so the
+# release is published only after its assets are uploaded. A prerelease is
+# left as a draft for a maintainer to publish (RFC-0035 follow-up).
 
 on:
   push:
@@ -43,6 +61,10 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python -m pip install -e .
 
+      - name: The tagged commit is on main
+        # A tag pushed on an unreviewed commit must not release (SC-3).
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
       - name: Tag matches the package version and the changelog
         id: version
         env:
@@ -64,7 +86,10 @@ jobs:
           if version != Version(cryptography_suite.__version__):
               raise SystemExit(f"tag {tag} does not match {cryptography_suite.__version__}")
           changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
-          pattern = rf"^## \[(Unreleased\] - )?{re.escape(str(version))}\]?"
+          # The version must end where the entry's version ends: 4.0.0 must
+          # not be satisfied by 4.0.0rc1 or 4.0.01 (Codex review of #199).
+          escaped = re.escape(str(version))
+          pattern = rf"^## \[(?:{escaped}\]|Unreleased\] - {escaped}(?=\s|$))"
           if not re.search(pattern, changelog, flags=re.MULTILINE):
               raise SystemExit(f"CHANGELOG.md has no entry for {version}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -83,8 +108,47 @@ jobs:
           python -m pytest
 
   build:
-    name: Build distributions and SBOM
+    name: Build distributions
     needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digests: ${{ steps.digests.outputs.digests }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the hashed build environment
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r requirements-build.txt
+
+      - name: Build reproducibly
+        run: python tools/reproducible_build.py --no-isolation
+
+      - name: Record digests
+        id: digests
+        run: echo "digests=$(sha256sum dist/*.whl dist/*.tar.gz | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  check:
+    name: Check distributions and generate the SBOM
+    needs: [verify, build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -98,14 +162,19 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install locked release tooling
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Install release tooling
         run: python -m pip install -r requirements-release.txt
-
-      - name: Build reproducibly
-        run: python tools/reproducible_build.py
-
-      - name: Generate SBOM
-        run: python tools/generate_sbom.py
 
       - name: Check distributions
         env:
@@ -114,16 +183,19 @@ jobs:
           python -m twine check --strict dist/*.whl dist/*.tar.gz
           python tools/release_lint.py --expect-version "$VERSION"
 
-      - name: Upload distributions
+      - name: Generate SBOM
+        run: python tools/generate_sbom.py
+
+      - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-dist
-          path: dist/
+          name: release-sbom
+          path: dist/sbom.cdx.json
           if-no-files-found: error
 
   attest:
     name: Attest build provenance
-    needs: build
+    needs: [build, check]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,6 +208,17 @@ jobs:
           name: release-dist
           path: dist/
 
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
       - name: Attest wheel, sdist, and SBOM
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -146,7 +229,7 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: attest
+    needs: [build, attest]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -163,12 +246,17 @@ jobs:
       - name: Keep only Python distributions
         run: find dist -type f ! -name '*.whl' ! -name '*.tar.gz' -delete
 
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
       - name: Publish with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   github-release:
     name: GitHub release
-    needs: [verify, publish-pypi]
+    needs: [verify, build, publish-pypi]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -179,9 +267,23 @@ jobs:
           name: release-dist
           path: dist/
 
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
       - name: Create release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
+          # A published prerelease would be created before its assets
+          # upload, which immutable releases refuse; keep it a draft.
+          draft: ${{ needs.verify.outputs.prerelease == 'true' }}
           generate_release_notes: true
           files: dist/*

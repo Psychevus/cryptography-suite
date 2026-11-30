@@ -35,25 +35,31 @@ jobs:
       - name: Install
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
+          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 
       - name: Ruff lint
-        run: python -m ruff check src tests tools
+        run: python -m ruff check src tests tools packages examples
 
       - name: Ruff format
-        run: python -m ruff format --check src tests tools
+        run: python -m ruff format --check src tests tools packages examples
 
-      - name: Strict mypy (package, tests, tools)
-        run: python -m mypy src/cryptography_suite tests tools
+      - name: Strict mypy (package, tests, tools, examples)
+        run: python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
 
       - name: Bandit (no suppressions)
-        run: python -m bandit -q -r src/cryptography_suite
+        run: python -m bandit -q -r src/cryptography_suite packages
 
       - name: Dependency vulnerabilities
         run: python -m pip_audit -r requirements.txt --strict
 
       - name: Envelope vectors are current
         run: python tools/generate_envelope_vectors.py --check
+
+      - name: Conformance corpus is current
+        run: python tools/conformance.py generate --check
+
+      - name: Reference implementation passes the conformance suite
+        run: python tools/conformance.py check
 
       - name: README workflow references
         run: python tools/verify_docs_references.py
@@ -65,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,9 +92,46 @@ jobs:
       - name: Install
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pip install -e .
+          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 
       # Coverage is gated at 100% on the combined Linux, macOS, and Windows
-      # data in the Platform Matrix workflow.
+      # data in the Platform Matrix workflow. The runner's Node.js runs the
+      # independent JavaScript reader; CS_REQUIRE_NODE makes its absence fail.
+      - name: Tests
+        env:
+          CS_REQUIRE_NODE: "1"
+        run: python -m pytest
+
+  oldest-dependencies:
+    # The declared floor (cryptography>=47.0.0) is a promise; this job keeps
+    # it honest. Backends without ML-KEM skip only the post-quantum
+    # round trips, whose refusal path runs everywhere.
+    name: Tests (oldest supported cryptography)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The document-preservation test compares with a past commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            pyproject.toml
+
+      - name: Install the dependency floor
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip install "cryptography==47.0.0"
+          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
+          python -c "import cryptography; assert cryptography.__version__ == '47.0.0'"
+
       - name: Tests
         run: python -m pytest

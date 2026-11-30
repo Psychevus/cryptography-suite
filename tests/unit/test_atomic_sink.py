@@ -11,6 +11,7 @@ from cryptography_suite.streaming import TransactionalSink
 from cryptography_suite.streaming.atomic import (
     AtomicFileSink,
     AtomicSinkError,
+    AtomicSinkLimitError,
     AtomicSinkOptions,
     AtomicSinkState,
     CommitOutcome,
@@ -101,14 +102,16 @@ def test_write_bounds_and_type_are_deterministic(tmp_path: Path) -> None:
         options=AtomicSinkOptions(max_write_size=4, max_total_bytes=6),
     )
     sink.write(b"1234")
-    with pytest.raises(AtomicSinkError) as chunk_error:
+    with pytest.raises(AtomicSinkLimitError) as chunk_error:
         sink.write(b"12345")
     assert chunk_error.value.code is ErrorCode.LIMIT_EXCEEDED
-    with pytest.raises(AtomicSinkError) as total_error:
+    assert chunk_error.value.state is AtomicSinkState.OPEN
+    assert chunk_error.value.outcome is CommitOutcome.NOT_PUBLISHED
+    with pytest.raises(AtomicSinkLimitError) as total_error:
         sink.write(b"789")
     assert total_error.value.code is ErrorCode.LIMIT_EXCEEDED
     with pytest.raises(TypeError):
-        sink.write(bytearray(b"x"))
+        sink.write(bytearray(b"x"))  # type: ignore[arg-type]
     assert sink.state is AtomicSinkState.OPEN
     sink.abort()
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import pickle
 from pathlib import Path
 
 import pytest
@@ -12,11 +13,13 @@ from cryptography_suite import (
     AuthenticationError,
     CryptographySuiteError,
     EncryptionContext,
+    EnvelopeError,
     ErrorCode,
     KeyRef,
     Policy,
     Protector,
 )
+from cryptography_suite.errors import OperationalError
 from cryptography_suite.streaming import TransactionalSink, file_sink
 
 CONTEXT = EncryptionContext(purpose="file-sink-test")
@@ -179,3 +182,42 @@ def test_source_descriptor_is_used_only_when_it_is_real(tmp_path: Path) -> None:
     assert files._source_fd(io.BytesIO(b"in memory")) is None
     with (tmp_path / "real.bin").open("wb") as handle:
         assert files._source_fd(handle) == handle.fileno()
+
+
+def test_sink_failures_are_the_documented_error_families(tmp_path: Path) -> None:
+    """Existing output, I/O, and misuse are ``OperationalError``; output over
+    the sink's bounds is ``EnvelopeError``, like every other resource limit.
+    Before, all of them were a private class outside both families, so
+    ``except OperationalError`` missed an existing output file."""
+    policy = Policy(chunk_size=16, max_chunk_size=16)
+    protector = _protector(policy)
+    (tmp_path / "taken.cse").write_bytes(b"keep me")
+
+    with pytest.raises(OperationalError) as exists:
+        protector.seal_stream(
+            io.BytesIO(b"payload"),
+            file_sink(
+                output_root=tmp_path.absolute(),
+                relative_destination="taken.cse",
+                policy=policy,
+            ),
+            context=CONTEXT,
+        )
+    assert exists.value.code is ErrorCode.OUTPUT_EXISTS
+    assert (tmp_path / "taken.cse").read_bytes() == b"keep me"
+
+    sink = file_sink(
+        output_root=tmp_path.absolute(), relative_destination="big.cse", policy=policy
+    )
+    with pytest.raises(EnvelopeError) as limit:
+        sink.write(b"x" * (sink.max_write_size + 1))
+    assert limit.value.code is ErrorCode.LIMIT_EXCEEDED
+    sink.commit()
+    with pytest.raises(OperationalError) as misuse:
+        sink.write(b"late")
+    assert misuse.value.code is ErrorCode.INTERNAL_ERROR
+
+    for error in (exists.value, limit.value, misuse.value):
+        clone = pickle.loads(pickle.dumps(error))
+        assert type(clone) is type(error)
+        assert clone.code is error.code
