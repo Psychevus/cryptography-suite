@@ -19,3 +19,22 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: build
+
+  # The fuzzers' hashed runtime dependencies (fuzz/requirements.txt) and the
+  # ClusterFuzzLite base image, pinned by digest (RFC-0036 gate 4).
+  - package-ecosystem: pip
+    directory: /fuzz
+    schedule:
+      interval: weekly
+    groups:
+      fuzzing:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+
+  - package-ecosystem: docker
+    directory: /.clusterfuzzlite
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
