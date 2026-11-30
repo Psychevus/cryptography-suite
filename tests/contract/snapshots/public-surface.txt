@@ -49,12 +49,13 @@ module cryptography_suite
       method wrap_data_key(data_key: ReadOnlySecret, *, key: KeyRef, binding: bytes, request: ProviderRequest) -> WrappedKey
   class KeyRef(provider_id: str, key_id: str, version: str | None = None) -> None
   class MigrationError(CryptographySuiteError)(code: ErrorCode = ErrorCode.MIGRATION_INCOMPLETE, *, retryable: bool = False, details: Mapping[str, JSONScalar] | None = None) -> None
-  class Policy(profile: str = 'custom', allowed_provider_ids: frozenset[str] | None = None, required_context_keys: frozenset[str] = frozenset({}), max_context_bytes: int = 65536, max_plaintext_bytes: int = 16777216, max_stream_bytes: int = 107374182400, chunk_size: int = 65536, max_chunk_size: int = 1048576, max_header_bytes: int = 65536, max_recipients: int = 4, max_recipient_entry_bytes: int = 16384, record_creation_time: bool = False, audit_required: bool = False, allow_overwrite: bool = False, provider_timeout_ms: int = 30000, provider_max_attempts: int = 3, approved_wrapping_algorithms: frozenset[str] | None = None, require_fips_backend: bool = False) -> None
+  class Policy(profile: str = 'custom', allowed_provider_ids: frozenset[str] | None = None, required_context_keys: frozenset[str] = frozenset({}), max_context_bytes: int = 65536, max_plaintext_bytes: int = 16777216, max_stream_bytes: int = 107374182400, chunk_size: int = 65536, max_chunk_size: int = 1048576, max_header_bytes: int = 65536, max_recipients: int = 4, max_recipient_entry_bytes: int = 16384, record_creation_time: bool = False, audit_required: bool = False, allow_overwrite: bool = False, provider_timeout_ms: int = 30000, provider_max_attempts: int = 3, approved_wrapping_algorithms: frozenset[str] | None = None, require_fips_backend: bool = False, legacy_formats: frozenset[str] = frozenset({}), migration_deadline: datetime | None = None) -> None
       classmethod development() -> Policy
       classmethod enterprise(*, approved_providers: Iterable[str]) -> Policy
       classmethod fips(*, approved_providers: Iterable[str], approved_wrapping_algorithms: Iterable[str] = frozenset({'aws-kms-symmetric-default', 'azure-keyvault-rsa-oaep-256-bound', 'cs4-hierarchical-hkdf-sha256-aes-256-gcm', 'cs4-hpke-mlkem1024-p384-hkdf-sha384-aes-256-gcm', 'cs4-hpke-p384-hkdf-sha384-aes-256-gcm', 'gcp-kms-google-symmetric-encryption', 'gcp-kms-ml-kem-1024-hpke-sha384-aes-256-gcm', 'gcp-kms-ml-kem-768-hpke-sha256-aes-256-gcm'})) -> Policy
       classmethod from_json(data: bytes | str) -> Policy
-      classmethod migration(*, deadline: datetime) -> Policy
+      classmethod migration(*, deadline: datetime, legacy_formats: Iterable[str], base: Policy | None = None) -> Policy
+      method permits_legacy_format(name: str, *, now: datetime) -> bool
       method permits_provider(provider_id: str) -> bool
       method permits_wrapping_algorithm(algorithm: str) -> bool
       method restrict(overlay: Policy) -> Policy
@@ -65,6 +66,7 @@ module cryptography_suite
       method open(envelope: Envelope | bytes | bytearray | memoryview, *, context: EncryptionContext) -> bytes
       method open_range(source: Envelope | bytes | bytearray | memoryview | BinaryIO, *, offset: int, length: int, context: EncryptionContext) -> bytes
       method open_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
+      property policy: Policy
       method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef, replace: KeyRef | None = None) -> Envelope
       method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, replace: KeyRef | None = None, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
       method seal(plaintext: bytes | bytearray | memoryview, *, context: EncryptionContext) -> Envelope
@@ -211,6 +213,19 @@ module cryptography_suite.legacy
       PORTABLE_AES_V3 = 'password-aes-v3'
       LOCAL_KEYSTORE = 'local-keystore'
       PEM_DER = 'pem-der'
+  class LegacyKdf(algorithm: str, scrypt_n: int = 16384, scrypt_r: int = 8, scrypt_p: int = 1, pbkdf2_iterations: int = 100000, argon2_memory_kib: int = 65536, argon2_iterations: int = 3, argon2_lanes: int = 1) -> None
+      method derive(password: bytes, salt: bytes) -> bytearray
+  class LegacyReader(source: BinaryIO, *, legacy_format: LegacyFormat, password: bytes, kdf: LegacyKdf | None, max_plaintext_bytes: int) -> None
+      property finished: bool
+      property plaintext_bytes: int
+      method read(size: int = -1) -> bytes
+      method readable() -> bool
+      property source_bytes: int
+      property source_sha256: str
+  constant MAX_ONE_SHOT_PLAINTEXT: int = 67108864
+  constant MAX_STREAM_PLAINTEXT: int = 17179869184
+  constant SUPPORTED_FORMATS: frozenset = frozenset({LegacyFormat.CSF_V1, LegacyFormat.CSF_V2, LegacyFormat.PORTABLE_AES_V3, LegacyFormat.RAW_AES})
+  function open_legacy(source: BinaryIO, *, legacy_format: LegacyFormat | str, password: bytes, kdf: LegacyKdf | None = None, max_plaintext_bytes: int = 17179869184) -> LegacyReader
 
 module cryptography_suite.lifecycle
   class KeyRecord(logical_key_id: str, key: KeyRef, state: KeyState, generation: int) -> None
@@ -221,14 +236,21 @@ module cryptography_suite.lifecycle
       DISABLED = 'DISABLED'
       DESTROYED = 'DESTROYED'
 
+module cryptography_suite.migration
+  class MigrationReceipt(operation_id: str, dry_run: bool, legacy_format: str, kdf: str, source_sha256: str, source_bytes: int, plaintext_bytes: int, envelope_sha256: str, envelope_bytes: int, recipients: tuple[KeyRef, ...], policy_id: str, context_commitment_id: str | None, started_at: datetime, completed_at: datetime, verification: str, warnings: tuple[str, ...], schema_version: str = 'cs-migration-receipt/1') -> None
+      method to_json() -> str
+  constant RECEIPT_SCHEMA: str = 'cs-migration-receipt/1'
+  function migrate_legacy(protector: Protector, source: BinaryIO, destination: TransactionalSink | None, *, legacy_format: LegacyFormat | str, password: bytes, context: EncryptionContext, kdf: LegacyKdf | None = None, backup_confirmed: bool = False, cancel: Callable[[], bool] | None = None) -> MigrationReceipt
+
 module cryptography_suite.policy
   constant FIPS_WRAPPING_ALGORITHMS: frozenset = frozenset({'aws-kms-symmetric-default', 'azure-keyvault-rsa-oaep-256-bound', 'cs4-hierarchical-hkdf-sha256-aes-256-gcm', 'cs4-hpke-mlkem1024-p384-hkdf-sha384-aes-256-gcm', 'cs4-hpke-p384-hkdf-sha384-aes-256-gcm', 'gcp-kms-google-symmetric-encryption', 'gcp-kms-ml-kem-1024-hpke-sha384-aes-256-gcm', 'gcp-kms-ml-kem-768-hpke-sha256-aes-256-gcm'})
-  class Policy(profile: str = 'custom', allowed_provider_ids: frozenset[str] | None = None, required_context_keys: frozenset[str] = frozenset({}), max_context_bytes: int = 65536, max_plaintext_bytes: int = 16777216, max_stream_bytes: int = 107374182400, chunk_size: int = 65536, max_chunk_size: int = 1048576, max_header_bytes: int = 65536, max_recipients: int = 4, max_recipient_entry_bytes: int = 16384, record_creation_time: bool = False, audit_required: bool = False, allow_overwrite: bool = False, provider_timeout_ms: int = 30000, provider_max_attempts: int = 3, approved_wrapping_algorithms: frozenset[str] | None = None, require_fips_backend: bool = False) -> None
+  class Policy(profile: str = 'custom', allowed_provider_ids: frozenset[str] | None = None, required_context_keys: frozenset[str] = frozenset({}), max_context_bytes: int = 65536, max_plaintext_bytes: int = 16777216, max_stream_bytes: int = 107374182400, chunk_size: int = 65536, max_chunk_size: int = 1048576, max_header_bytes: int = 65536, max_recipients: int = 4, max_recipient_entry_bytes: int = 16384, record_creation_time: bool = False, audit_required: bool = False, allow_overwrite: bool = False, provider_timeout_ms: int = 30000, provider_max_attempts: int = 3, approved_wrapping_algorithms: frozenset[str] | None = None, require_fips_backend: bool = False, legacy_formats: frozenset[str] = frozenset({}), migration_deadline: datetime | None = None) -> None
       classmethod development() -> Policy
       classmethod enterprise(*, approved_providers: Iterable[str]) -> Policy
       classmethod fips(*, approved_providers: Iterable[str], approved_wrapping_algorithms: Iterable[str] = frozenset({'aws-kms-symmetric-default', 'azure-keyvault-rsa-oaep-256-bound', 'cs4-hierarchical-hkdf-sha256-aes-256-gcm', 'cs4-hpke-mlkem1024-p384-hkdf-sha384-aes-256-gcm', 'cs4-hpke-p384-hkdf-sha384-aes-256-gcm', 'gcp-kms-google-symmetric-encryption', 'gcp-kms-ml-kem-1024-hpke-sha384-aes-256-gcm', 'gcp-kms-ml-kem-768-hpke-sha256-aes-256-gcm'})) -> Policy
       classmethod from_json(data: bytes | str) -> Policy
-      classmethod migration(*, deadline: datetime) -> Policy
+      classmethod migration(*, deadline: datetime, legacy_formats: Iterable[str], base: Policy | None = None) -> Policy
+      method permits_legacy_format(name: str, *, now: datetime) -> bool
       method permits_provider(provider_id: str) -> bool
       method permits_wrapping_algorithm(algorithm: str) -> bool
       method restrict(overlay: Policy) -> Policy
@@ -241,6 +263,7 @@ module cryptography_suite.protector
       method open(envelope: Envelope | bytes | bytearray | memoryview, *, context: EncryptionContext) -> bytes
       method open_range(source: Envelope | bytes | bytearray | memoryview | BinaryIO, *, offset: int, length: int, context: EncryptionContext) -> bytes
       method open_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
+      property policy: Policy
       method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef, replace: KeyRef | None = None) -> Envelope
       method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, replace: KeyRef | None = None, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
       method seal(plaintext: bytes | bytearray | memoryview, *, context: EncryptionContext) -> Envelope
@@ -476,6 +499,11 @@ cli cryptosuite
     option --context-file PATH required
     option --legacy-format {csf-v2, csf-v1, raw-aes, password-aes-v3, local-keystore, pem-der} required
     option --receipt PATH required
+    option --legacy-kdf {scrypt, pbkdf2, argon2}
+    option --password-fd FD
+    option --backup-confirmed
+    option --secret-fd FD
+    option --secret-stdin
     option --dry-run
     option --execute
   command policy

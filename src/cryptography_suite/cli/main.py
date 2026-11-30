@@ -41,8 +41,9 @@ from .. import __version__
 from ..envelope import EnvelopeMetadata
 from ..envelope import codec as envelope_codec
 from ..envelope.suites import SUITE_1_NAME
-from ..errors import CryptographySuiteError, ErrorCode, OperationalError, PolicyError
-from ..legacy import LegacyFormat
+from ..errors import CryptographySuiteError, ErrorCode, OperationalError
+from ..legacy import LegacyFormat, LegacyKdf
+from ..migration import migrate_legacy
 from ..policy import SCHEMA as POLICY_SCHEMA
 from ..policy import Policy, fips_backend_active
 from ..protector import Protector, inspect_envelope
@@ -338,14 +339,64 @@ def _rewrap(session: _Session) -> dict[str, Any]:
     return {"metadata": _metadata(metadata)}
 
 
-def _migrate(session: _Session) -> NoReturn:
-    load_policy(session.args.policy)
-    load_context(session.args.context_file)
-    # The command, its options, and its receipt contract are stable; this
-    # distribution ships no legacy format adapter (RFC-0008), so every
-    # migration, including a dry run, is refused before reading the input.
-    session.warnings.append("no legacy format adapter is installed")
-    raise PolicyError(ErrorCode.LEGACY_DENIED)
+def _legacy_password(session: _Session) -> bytes:
+    """The v3 password: from a descriptor or the terminal, never argv or env."""
+    if session.args.password_fd is not None:
+        with open_secret_descriptor(session.args.password_fd) as stream:
+            password = read_secret(stream)
+        # One trailing newline is what `echo` and most files add.
+        return password.removesuffix(b"\n").removesuffix(b"\r")
+    if not session.interactive:
+        raise UsageError("the legacy password needs --password-fd or a terminal")
+    return session.prompt("Legacy password: ").encode("utf-8")
+
+
+def _migrate(session: _Session) -> dict[str, Any]:
+    args = session.args
+    policy = load_policy(args.policy)
+    context = load_context(args.context_file)
+    kdf = None if args.legacy_kdf is None else LegacyKdf(args.legacy_kdf)
+    protector, _ = _protector(session, policy, needs_secret=True)
+    password = _legacy_password(session)
+    receipt_path = Path(args.receipt).absolute()
+    try:
+        receipt_sink = file_sink(
+            output_root=receipt_path.parent,
+            relative_destination=receipt_path.name,
+            policy=policy,
+        )
+    except ValueError:
+        raise UsageError("the receipt path is not allowed") from None
+    try:
+        with _input(session) as source:
+            destination = (
+                _output_sink(session, policy, source) if args.execute else None
+            )
+            try:
+                receipt = migrate_legacy(
+                    protector,
+                    source,
+                    destination,
+                    legacy_format=args.legacy_format,
+                    password=password,
+                    context=context,
+                    kdf=kdf,
+                    backup_confirmed=args.backup_confirmed,
+                    cancel=session.cancel,
+                )
+            except ValueError:
+                raise UsageError(
+                    "this legacy format needs --legacy-kdf, or the KDF does not "
+                    "match the file"
+                ) from None
+        document = receipt.to_json()
+        receipt_sink.write(document.encode("utf-8") + b"\n")
+        receipt_sink.commit()
+    except BaseException:
+        receipt_sink.abort()
+        raise
+    session.warnings.extend(receipt.warnings)
+    return {"receipt": json.loads(document)}
 
 
 def _provider_health(session: _Session) -> dict[str, Any]:
@@ -599,16 +650,37 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
         "--receipt",
         required=True,
         metavar="PATH",
-        help="where to write the migration receipt",
+        help="where to write the cs-migration-receipt/1 receipt; must not exist",
     )
+    migrate.add_argument(
+        "--legacy-kdf",
+        choices=("scrypt", "pbkdf2", "argon2"),
+        help="the key derivation the file was written with; required for "
+        "raw-aes and password-aes-v3, which do not record it",
+    )
+    migrate.add_argument(
+        "--password-fd",
+        type=_descriptor,
+        metavar="FD",
+        help="read the legacy password from inherited descriptor FD "
+        "(otherwise it is asked for on the terminal)",
+    )
+    migrate.add_argument(
+        "--backup-confirmed",
+        action="store_true",
+        help="confirm a recoverable backup of the input exists; required "
+        "with --execute",
+    )
+    secret_options(migrate)
     mode = migrate.add_mutually_exclusive_group()
     mode.add_argument(
         "--dry-run",
         action="store_true",
         default=True,
-        help="check the input without writing output (default)",
+        help="perform and verify the whole migration, then write only the "
+        "receipt (default)",
     )
-    mode.add_argument("--execute", action="store_true", help="write the output")
+    mode.add_argument("--execute", action="store_true", help="publish the new envelope")
 
     provider = commands.add_parser("provider", help="provider operations")
     provider_commands = provider.add_subparsers(dest="provider_command", required=True)

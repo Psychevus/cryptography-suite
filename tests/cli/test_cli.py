@@ -9,11 +9,14 @@ import runpy
 import sys
 import threading
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from conftest import REPO_ROOT
 
+from cryptography_suite import Policy
 from cryptography_suite.cli import main as cli_main
 from cryptography_suite.cli.main import _Cancellation, _signals, main
 from cryptography_suite.errors import CryptographySuiteError, ErrorCode
@@ -629,25 +632,231 @@ def test_encrypted_private_keys_prompt_only_when_interactive(ws: Workspace) -> N
     assert "prompting is disabled" in refused.status["error"]["message"]
 
 
-def test_migrate_is_refused_with_a_warning(ws: Workspace) -> None:
-    result = ws.run(
+def _legacy(ws: Workspace, legacy_format: str, kdf: str) -> tuple[str, bytes, bytes]:
+    """A v3 file written by the v3 code itself, and its plaintext."""
+    vectors = json.loads(
+        (
+            REPO_ROOT / "tests" / "vectors" / "legacy" / "v3-legacy-vectors.json"
+        ).read_text(encoding="utf-8")
+    )
+    vector = next(
+        item
+        for item in vectors["vectors"]
+        if (item["format"], item["kdf"], item["plaintext"])
+        == (legacy_format, kdf, "short")
+    )
+    data = (
+        bytes.fromhex(vector["file"])
+        if "file" in vector
+        else vector["encoded"].encode("ascii")
+    )
+    path = ws.root / f"legacy-{legacy_format}-{kdf}.bin"
+    path.write_bytes(data)
+    plaintext = bytes.fromhex(vectors["plaintexts"]["short"])
+    return str(path), vectors["password"].encode(), plaintext
+
+
+def _migration_policy(ws: Workspace, *formats: str, days: int = 30) -> str:
+    policy = Policy.migration(
+        deadline=datetime.now(UTC) + timedelta(days=days), legacy_formats=formats
+    )
+    return ws.write_json(
+        f"migration-policy-{days}-{len(formats)}.json", json.loads(policy.to_json())
+    )
+
+
+def _migrate(
+    ws: Workspace,
+    source: str,
+    legacy_format: str,
+    password: bytes,
+    *extra: str,
+    policy: str | None,
+    output: str = "migrated.cse",
+    receipt: str = "receipt.json",
+) -> Result:
+    return ws.run(
         "--output",
         "json",
+        "--provider-config",
+        ws.config(),
+        *(() if policy is None else ("--policy", policy)),
         "migrate",
         "--input",
-        ws.path("plain.txt"),
+        source,
         "--output",
-        ws.path("migrated.cse"),
+        ws.path(output),
         "--context-file",
         ws.path("context.json"),
+        "--context-file",
+        ws.path("purpose.json"),
         "--legacy-format",
-        "csf-v2",
+        legacy_format,
         "--receipt",
-        ws.path("receipt.json"),
+        ws.path(receipt),
+        "--password-fd",
+        ws.secret_fd(password + b"\n"),
+        "--secret-fd",
+        ws.secret_fd(_pem(ws.archive)),
+        *extra,
     )
-    assert (result.code, result.status["error"]["code"]) == (5, "LEGACY_DENIED")
-    assert result.status["warnings"] == ["no legacy format adapter is installed"]
+
+
+def test_migrate_needs_a_migration_policy(ws: Workspace) -> None:
+    source, password, _ = _legacy(ws, "raw-aes", "scrypt")
+    refused = _migrate(
+        ws, source, "raw-aes", password, "--legacy-kdf", "scrypt", policy=None
+    )
+    assert (refused.code, refused.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    expired = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        password,
+        "--legacy-kdf",
+        "scrypt",
+        policy=_migration_policy(ws, "raw-aes", days=-1),
+    )
+    assert (expired.code, expired.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    other = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        password,
+        "--legacy-kdf",
+        "scrypt",
+        policy=_migration_policy(ws, "csf-v2"),
+    )
+    assert (other.code, other.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    assert not (ws.root / "receipt.json").exists()
+
+
+def test_migrate_dry_run_then_execute(ws: Workspace) -> None:
+    source, password, plaintext = _legacy(ws, "raw-aes", "scrypt")
+    before = Path(source).read_bytes()
+    policy = _migration_policy(ws, "raw-aes")
+
+    dry = _migrate(
+        ws, source, "raw-aes", password, "--legacy-kdf", "scrypt", policy=policy
+    )
+    assert dry.code == 0, dry.err
+    receipt = dry.status["result"]["receipt"]
+    assert receipt["dry_run"] is True and receipt["verification"] == "verified"
+    assert receipt["plaintext_bytes"] == len(plaintext)
     assert not (ws.root / "migrated.cse").exists()
+    assert json.loads((ws.root / "receipt.json").read_text(encoding="utf-8")) == receipt
+
+    unconfirmed = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        password,
+        "--legacy-kdf",
+        "scrypt",
+        "--execute",
+        policy=policy,
+        receipt="receipt-2.json",
+    )
+    assert (unconfirmed.code, unconfirmed.status["error"]["code"]) == (
+        5,
+        "POLICY_DENIED",
+    )
+
+    done = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        password,
+        "--legacy-kdf",
+        "scrypt",
+        "--execute",
+        "--backup-confirmed",
+        policy=policy,
+        receipt="receipt-3.json",
+    )
+    assert done.code == 0, done.err
+    assert done.status["result"]["receipt"]["dry_run"] is False
+    assert "the key derivation was declared by the caller" in " ".join(
+        done.status["warnings"]
+    )
+    assert Path(source).read_bytes() == before  # the source is untouched
+    opened = _decrypt(ws, ws.path("migrated.cse"), "opened.txt")
+    assert opened.code == 0, opened.err
+    assert (ws.root / "opened.txt").read_bytes() == plaintext
+
+
+def test_migrate_refusals_leave_nothing_behind(ws: Workspace) -> None:
+    source, password, _ = _legacy(ws, "raw-aes", "pbkdf2")
+    policy = _migration_policy(ws, "raw-aes", "csf-v2")
+    wrong = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        b"not the password",
+        "--legacy-kdf",
+        "pbkdf2",
+        "--execute",
+        "--backup-confirmed",
+        policy=policy,
+    )
+    assert (wrong.code, wrong.status["error"]["code"]) == (4, "AUTHENTICATION_FAILED")
+    undeclared = _migrate(ws, source, "raw-aes", password, policy=policy)
+    assert (undeclared.code, undeclared.status["error"]["code"]) == (2, "USAGE_INVALID")
+    misnamed = _migrate(
+        ws, source, "csf-v2", password, "--execute", "--backup-confirmed", policy=policy
+    )
+    assert (misnamed.code, misnamed.status["error"]["code"]) == (3, "FORMAT_INVALID")
+    unsafe = _migrate(
+        ws,
+        source,
+        "raw-aes",
+        password,
+        "--legacy-kdf",
+        "pbkdf2",
+        policy=policy,
+        receipt="..",
+    )
+    assert (unsafe.code, unsafe.status["error"]["code"]) == (2, "USAGE_INVALID")
+    assert "receipt path is not allowed" in unsafe.status["error"]["message"]
+    assert not (ws.root / "migrated.cse").exists()
+    assert not (ws.root / "receipt.json").exists()
+
+
+def test_migrate_reads_the_password_from_the_terminal(ws: Workspace) -> None:
+    source, password, _ = _legacy(ws, "csf-v2", "scrypt")
+    policy = _migration_policy(ws, "csf-v2")
+
+    def arguments(receipt: str) -> list[str]:
+        return [
+            "--output",
+            "json",
+            "--provider-config",
+            ws.config(),
+            "--policy",
+            policy,
+            "migrate",
+            "--input",
+            source,
+            "--output",
+            ws.path("migrated.cse"),
+            "--context-file",
+            ws.path("context.json"),
+            "--legacy-format",
+            "csf-v2",
+            "--receipt",
+            ws.path(receipt),
+            "--secret-fd",
+            ws.secret_fd(_pem(ws.archive)),
+        ]
+
+    prompted = ws.run(
+        *arguments("receipt.json"),
+        interactive=True,
+        prompt=lambda _: password.decode("utf-8"),
+    )
+    assert prompted.code == 0, prompted.err
+    blocked = ws.run(*arguments("receipt-2.json"))
+    assert (blocked.code, blocked.status["error"]["code"]) == (2, "USAGE_INVALID")
 
 
 def test_timeouts_cancel_cooperatively(ws: Workspace) -> None:

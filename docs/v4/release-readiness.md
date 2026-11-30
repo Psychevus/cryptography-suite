@@ -12,9 +12,8 @@
 The engineering evidence for the alpha stages is complete, and most of the
 beta and stable engineering gates are met. What remains is of two kinds:
 
-- **Engineering:** a migration dry run for the legacy formats (beta 1),
-  live-service provider tests (beta 2 and Tier 1), and exercised incident
-  runbooks (RC3).
+- **Engineering:** live-service provider tests (beta 2 and Tier 1), and
+  exercised incident runbooks (RC3).
 - **People and organizations,** which no amount of code can supply: an
   independent audit, an independent security scan, design partners, a
   second maintainer for two-person review and approval, and an independent
@@ -34,8 +33,8 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | `4.0.0a1` | Canonical skeleton; root API and error drafts | Met | 15-name root (`tests/contract/test_root_api.py`), typed error families |
 | `4.0.0a2` | Normative envelope specification, parser, vectors | Met | `docs/v4/spec/`, vectors checked against an independent reader |
 | `4.0.0a3` | Streaming and atomic paths; initial provider conformance | Met | Transactional sinks with failure injection; `providers.conformance` |
-| `4.0.0b1` | Provider and policy contracts functional; migration dry run | Partial | Contracts are functional. Migration (RFC-0008) refuses every input: no legacy adapter or dry run exists. |
-| `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Partial | Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection. No live-service tests; no migration rollback. |
+| `4.0.0b1` | Provider and policy contracts functional; migration dry run | Met | Contracts are functional; `migrate_legacy` and `cryptosuite migrate` dry-run and publish verified migrations of every v3 content format ([RFC-0033](rfcs/RFC-0033-legacy-migration.md)). |
+| `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Partial | Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection; failed migrations publish nothing and never touch the source. No live-service tests. |
 | `4.0.0rc1` | API, CLI, JSON, and format frozen | Open | The freeze can be enforced (`tests/contract/snapshots/public-surface.txt`); the decision to freeze has not been taken. |
 | `4.0.0rc2` | Independent audit complete, remediation landed | External | [Proposed scope](security/audit-scope.md) |
 | `4.0.0rc3` | Remediation validated; design-partner soak; release rehearsal | External | |
@@ -53,7 +52,7 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | Provider conformance | Met | `verify_provider` passes through the real AWS, Google Cloud, Azure, and Vault SDKs. |
 | Provider live-tier tests | Open | Needs test accounts in each service. |
 | Installed-wheel matrix | Met | The full suite runs against an installed wheel on Linux, Windows, and macOS, Python 3.11 and 3.15; Linux also runs 3.12 to 3.14. |
-| Migration rollback | Open | Depends on the RFC-0008 adapters. |
+| Migration rollback | Met | A migration publishes only a verified envelope, atomically, and never modifies its source; every failure, including cancellation, leaves nothing behind (`tests/integration/test_legacy_migration.py`). Rollback after promotion is the caller's backup, as RFC-0008 specifies. |
 | API and CLI snapshots | Met | `tools/api_snapshot.py --check` in the test suite. |
 | Redaction | Met | `tests/unit/test_security_contracts.py`, `tests/unit/test_hardening_regressions.py` |
 | Failure-atomic file tests | Met | Phase 4A failure-injection matrix on all three platforms. |
@@ -70,9 +69,7 @@ beta and stable engineering gates are met. What remains is of two kinds:
 
 ## Next steps, in order
 
-1. Build the RFC-0008 migration dry run and rollback for the CSF formats,
-   the remaining beta engineering gate.
-2. Set up test accounts and live-service tests for each provider candidate.
-3. Name owners and expiry dates for the residual risks in RFC-0031.
-4. Recruit a second maintainer, an auditor, and design partners; then freeze
+1. Set up test accounts and live-service tests for each provider candidate.
+2. Recruit a second maintainer, an auditor, and design partners; then freeze
    the format and the public surface at RC1.
+3. Rehearse the incident runbooks and a release.

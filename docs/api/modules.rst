@@ -106,14 +106,20 @@ COSE-HPKE
 .. automodule:: cryptography_suite.cose
    :members:
 
+Migration
+---------
+
+.. automodule:: cryptography_suite.migration
+   :members:
+
 Lifecycle
 ---------
 
 .. automodule:: cryptography_suite.lifecycle
    :members:
 
-Legacy declarations
--------------------
+Legacy readers
+--------------
 
 .. automodule:: cryptography_suite.legacy
    :members:

@@ -13,7 +13,16 @@ from cryptography_suite.providers import KeyRef
 EXPECTED_SUBMODULE_EXPORTS = {
     "audit": ["AuditEvent", "AuditSink"],
     "envelope": ["AuthenticationStatus", "Envelope", "EnvelopeMetadata"],
-    "legacy": ["LegacyAdapter", "LegacyFormat"],
+    "legacy": [
+        "MAX_ONE_SHOT_PLAINTEXT",
+        "MAX_STREAM_PLAINTEXT",
+        "SUPPORTED_FORMATS",
+        "LegacyAdapter",
+        "LegacyFormat",
+        "LegacyKdf",
+        "LegacyReader",
+        "open_legacy",
+    ],
     "lifecycle": ["KeyRecord", "KeyState"],
     "providers": [
         "KeyCapability",

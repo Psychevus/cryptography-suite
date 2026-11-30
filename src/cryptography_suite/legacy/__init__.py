@@ -1,30 +1,28 @@
-"""Explicit, non-operational legacy migration namespace."""
+"""Explicit readers for the retired v3 file formats (RFC-0008).
 
-from __future__ import annotations
+Nothing here is imported by the package root, and nothing is detected: each
+reader parses only the format the caller names. Use
+:func:`cryptography_suite.migration.migrate_legacy` to move a file into a
+v4 envelope; it verifies the result before publishing it.
+"""
 
-from enum import StrEnum
-from typing import Protocol, runtime_checkable
+from ._adapters import (
+    MAX_ONE_SHOT_PLAINTEXT,
+    MAX_STREAM_PLAINTEXT,
+    SUPPORTED_FORMATS,
+    LegacyKdf,
+    LegacyReader,
+    open_legacy,
+)
+from .formats import LegacyAdapter, LegacyFormat
 
-
-class LegacyFormat(StrEnum):
-    """Legacy formats RFC-0008 plans migration adapters for; none ships yet."""
-
-    CSF_V2 = "csf-v2"
-    CSF_V1 = "csf-v1"
-    RAW_AES = "raw-aes"
-    PORTABLE_AES_V3 = "password-aes-v3"
-    LOCAL_KEYSTORE = "local-keystore"
-    PEM_DER = "pem-der"
-
-
-@runtime_checkable
-class LegacyAdapter(Protocol):
-    """A migration adapter for one legacy format (RFC-0008)."""
-
-    @property
-    def format(self) -> LegacyFormat:
-        """The format this adapter reads."""
-        ...
-
-
-__all__ = ["LegacyAdapter", "LegacyFormat"]
+__all__ = [
+    "MAX_ONE_SHOT_PLAINTEXT",
+    "MAX_STREAM_PLAINTEXT",
+    "SUPPORTED_FORMATS",
+    "LegacyAdapter",
+    "LegacyFormat",
+    "LegacyKdf",
+    "LegacyReader",
+    "open_legacy",
+]

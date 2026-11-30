@@ -23,6 +23,7 @@ print(enterprise.profile, enterprise.audit_required)  # enterprise True
 | `Policy.development()` | Local development and tests | 4 GiB streams, 10-second deadline, 2 attempts |
 | `Policy.enterprise(approved_providers=...)` | Production | Only the listed providers; an audit sink is required |
 | `Policy.fips(approved_providers=...)` | Regulated environments | Enterprise, plus FIPS-approved wrapping algorithms only, and a FIPS-mode backend |
+| `Policy.migration(deadline=..., legacy_formats=..., base=...)` | Moving v3 files into v4 | Permission to read the named v3 formats until the deadline, on top of `base` |
 
 Setting individual fields gives any other combination:
 
@@ -60,6 +61,8 @@ reader allows.
 | `provider_max_attempts` | 3 | 1 – 5 | Attempts per key-service call; only transient failures are retried. |
 | `approved_wrapping_algorithms` | `None` (any) | | Wrapping algorithms recipients may use, for sealing and opening. |
 | `require_fips_backend` | `False` | | Refuse to run unless pyca/cryptography's backend is in FIPS mode. |
+| `legacy_formats` | none | | v3 formats that may be migrated; see `Policy.migration`. |
+| `migration_deadline` | `None` | | The UTC instant the legacy permission ends; required with `legacy_formats`. |
 
 ## Combine policies
 

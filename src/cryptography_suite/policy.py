@@ -22,9 +22,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Final, NoReturn
 
 from cryptography.hazmat.backends.openssl.backend import backend as _backend
@@ -34,7 +35,9 @@ from ._internal.validation import validate_provider_id
 
 SCHEMA: Final = "cs-policy/1"
 POLICY_ID_PREFIX: Final = "cs-policy-v1:"
-PROFILES: Final = frozenset({"custom", "development", "enterprise", "fips"})
+PROFILES: Final = frozenset(
+    {"custom", "development", "enterprise", "fips", "migration"}
+)
 #: Wrapping algorithms whose primitives are all FIPS-approved: AES-GCM,
 #: HKDF and HMAC with SHA-2, ECDH on P-384, ML-KEM (FIPS 203), and RSA-OAEP.
 #: X25519-based recipients (including X-Wing), quorum shares, and Vault
@@ -57,7 +60,10 @@ _MAX_ALGORITHM_LENGTH: Final = 256
 _OPTIONAL_DEFAULTS: Final[dict[str, object]] = {
     "approved_wrapping_algorithms": None,
     "require_fips_backend": False,
+    "legacy_formats": frozenset(),
+    "migration_deadline": None,
 }
+_LEGACY_FORMAT_RE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 
 def fips_backend_active() -> bool:
@@ -87,10 +93,6 @@ _MAX_CONTEXT_KEY_LENGTH: Final = 256
 _MAX_POLICY_DOCUMENT_BYTES: Final = 64 * 1024
 
 
-def _not_implemented(feature: str) -> NoReturn:
-    raise NotImplementedError(f"{feature} is not implemented yet")
-
-
 @dataclass(frozen=True)
 class Policy:
     """Frozen authority for envelope, provider, and resource decisions.
@@ -118,11 +120,32 @@ class Policy:
     provider_max_attempts: int = 3
     approved_wrapping_algorithms: frozenset[str] | None = None
     require_fips_backend: bool = False
+    legacy_formats: frozenset[str] = frozenset()
+    migration_deadline: datetime | None = None
     policy_id: str = field(init=False, compare=False)
 
     def __post_init__(self) -> None:
         if type(self.profile) is not str or self.profile not in PROFILES:
-            raise ValueError("profile must be custom, development, enterprise, or fips")
+            raise ValueError(
+                "profile must be custom, development, enterprise, fips, or migration"
+            )
+        legacy = self.legacy_formats
+        if isinstance(legacy, str | bytes) or not isinstance(legacy, Iterable):
+            raise TypeError("legacy_formats must be an iterable of format names")
+        legacy = frozenset(legacy)
+        for name in legacy:
+            if type(name) is not str or _LEGACY_FORMAT_RE.fullmatch(name) is None:
+                raise ValueError("legacy format names must be bounded tokens")
+        object.__setattr__(self, "legacy_formats", legacy)
+        deadline = self.migration_deadline
+        if deadline is not None:
+            if not isinstance(deadline, datetime) or deadline.utcoffset() is None:
+                raise TypeError("migration_deadline must be a timezone-aware datetime")
+            object.__setattr__(self, "migration_deadline", deadline.astimezone(UTC))
+        if bool(legacy) != (deadline is not None):
+            raise ValueError("legacy formats and a migration deadline go together")
+        if self.profile == "migration" and not legacy:
+            raise ValueError("migration policies name their legacy formats")
         algorithms = self.approved_wrapping_algorithms
         if algorithms is not None:
             if isinstance(algorithms, str | bytes) or not isinstance(
@@ -239,9 +262,35 @@ class Policy:
         )
 
     @classmethod
-    def migration(cls, *, deadline: datetime) -> Policy:
-        del deadline
-        _not_implemented("legacy migration (RFC-0008)")
+    def migration(
+        cls,
+        *,
+        deadline: datetime,
+        legacy_formats: Iterable[str],
+        base: Policy | None = None,
+    ) -> Policy:
+        """Permit migrating the named legacy formats until ``deadline`` (RFC-0008).
+
+        Legacy input is never accepted by default or by format detection:
+        each format is named, and the permission ends at a fixed UTC instant
+        that no environment setting can extend. The permission is added to
+        ``base`` (default ``Policy()``), such as a production policy; a
+        ``custom`` base becomes the ``migration`` profile, and an enterprise
+        or FIPS base keeps its profile. :meth:`restrict` never adds legacy
+        permission, so restricting by a policy without it removes it.
+        """
+        if isinstance(legacy_formats, str | bytes):
+            raise TypeError("legacy_formats must be an iterable of format names")
+        if base is None:
+            base = cls()
+        elif not isinstance(base, Policy):
+            raise TypeError("base must be a Policy")
+        return replace(
+            base,
+            profile="migration" if base.profile == "custom" else base.profile,
+            legacy_formats=frozenset(legacy_formats),
+            migration_deadline=deadline,
+        )
 
     # ------------------------------------------------------------------
     # Composition and serialization
@@ -283,11 +332,22 @@ class Policy:
             )
             if not algorithms:
                 raise ValueError("restriction leaves no approved wrapping algorithm")
+        legacy = self.legacy_formats & overlay.legacy_formats
+        deadlines = [
+            moment
+            for moment in (self.migration_deadline, overlay.migration_deadline)
+            if moment is not None
+        ]
+        deadline = min(deadlines) if legacy else None
         profile = self.profile
         if "fips" in (self.profile, overlay.profile):
             profile = "fips"
         elif overlay.profile == "enterprise":
             profile = "enterprise"
+        elif "migration" in (self.profile, overlay.profile) and legacy:
+            profile = "migration"
+        if profile == "migration" and not legacy:
+            profile = "custom"
         return replace(
             self,
             profile=profile,
@@ -301,6 +361,8 @@ class Policy:
             and overlay.record_creation_time,
             audit_required=self.audit_required or overlay.audit_required,
             allow_overwrite=self.allow_overwrite and overlay.allow_overwrite,
+            legacy_formats=legacy,
+            migration_deadline=deadline,
             **values,
         )
 
@@ -308,6 +370,14 @@ class Policy:
         return (
             self.approved_wrapping_algorithms is None
             or algorithm in self.approved_wrapping_algorithms
+        )
+
+    def permits_legacy_format(self, name: str, *, now: datetime) -> bool:
+        """Whether migrating ``name`` is permitted at ``now`` (RFC-0008)."""
+        return (
+            name in self.legacy_formats
+            and self.migration_deadline is not None
+            and now < self.migration_deadline
         )
 
     def permits_provider(self, provider_id: str) -> bool:
@@ -330,6 +400,8 @@ class Policy:
                 continue
             if isinstance(value, frozenset):
                 value = sorted(value)
+            elif isinstance(value, datetime):
+                value = value.isoformat()
             document[item.name] = value
         return json.dumps(
             document,
@@ -381,13 +453,21 @@ class Policy:
             "allowed_provider_ids",
             "required_context_keys",
             "approved_wrapping_algorithms",
+            "legacy_formats",
         ):
             value = arguments[name]
-            if value is None and name != "required_context_keys":
+            if value is None and name not in ("required_context_keys",):
+                continue
+            if isinstance(value, frozenset):
                 continue
             if not isinstance(value, list):
                 raise TypeError(f"{name} must be a list")
             arguments[name] = frozenset(value)
+        deadline = arguments["migration_deadline"]
+        if deadline is not None:
+            if type(deadline) is not str:
+                raise TypeError("migration_deadline must be an ISO 8601 string")
+            arguments["migration_deadline"] = datetime.fromisoformat(deadline)
         return cls(**arguments)
 
     def _derive_id(self) -> str:

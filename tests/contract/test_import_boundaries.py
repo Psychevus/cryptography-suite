@@ -165,6 +165,7 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
             "envelope",
             "errors",
             "legacy",
+            "migration",
             "policy",
             "protector",
             "providers",
@@ -177,7 +178,17 @@ def test_internal_import_graph_matches_phase_2_layers() -> None:
         "cryptography_suite.envelope": {"_internal", "errors", "providers"},
         "cryptography_suite.errors": set(),
         "cryptography_suite._internal": set(),
-        "cryptography_suite.legacy": set(),
+        # Legacy readers parse only; they never reach a provider or a sink.
+        "cryptography_suite.legacy": {"errors"},
+        # RFC-0008's transaction: a legacy reader into a verified v4 envelope.
+        "cryptography_suite.migration": {
+            "context",
+            "errors",
+            "legacy",
+            "protector",
+            "providers",
+            "streaming",
+        },
         "cryptography_suite.lifecycle": {"providers"},
         "cryptography_suite.policy": {"_internal"},
         "cryptography_suite.protector": {

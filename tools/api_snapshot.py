@@ -43,6 +43,7 @@ MODULES = (
     "cryptography_suite.errors",
     "cryptography_suite.legacy",
     "cryptography_suite.lifecycle",
+    "cryptography_suite.migration",
     "cryptography_suite.policy",
     "cryptography_suite.protector",
     "cryptography_suite.providers",

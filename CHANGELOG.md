@@ -130,6 +130,16 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   shared `Protector` and audit chain are stressed by concurrent threads
   during rotation; and every untrusted-input boundary, including the CLI,
   is fuzzed. The weekly deep run raises the budgets 25-fold.
+- Legacy migration (RFC-0008, RFC-0033): `cryptography_suite.legacy` reads
+  the v3 encrypted formats (`raw-aes` and `password-aes-v3` of the 3.0.0
+  release, and the unreleased `csf-v2` and `csf-v1`), with every key
+  derivation, and `cryptography_suite.migration.migrate_legacy` moves a file
+  into a v4 envelope without writing plaintext: the legacy tag is checked at
+  the end, a second reader reopens the new envelope through the public API,
+  and only a matching result is published. A `cs-migration-receipt/1`
+  records the migration. `Policy.migration` grants named formats until a
+  deadline, and `cryptosuite migrate` runs it, as a dry run by default. The
+  test vectors were made by the original v3 code.
 - `rewrap` and `rewrap_stream` take `replace=`, and `cryptosuite rewrap` takes
   `--replace-key`, naming the recipient to replace (RFC-0032). Without it, a
   rewrap to a key with a new name replaces the recipient that unwrapped,

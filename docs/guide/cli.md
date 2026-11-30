@@ -81,7 +81,7 @@ $ cryptosuite --provider-config keys.json decrypt --input - --output out.pdf \
 | `provider health` | Checks each configured provider. | No |
 | `policy validate` | Checks the `--policy` document offline and prints its identifier. | No |
 | `doctor` | Reports versions, ML-KEM and FIPS availability, filesystem guarantees, and whether the given policy and configuration are valid. | No |
-| `migrate` | Reserved for legacy formats (RFC-0008); no adapter ships yet, so it is always refused. | |
+| `migrate` | Moves a v3 file into a verified v4 envelope ([Migrating from version 3](migrating-from-v3.md)). A dry run unless `--execute --backup-confirmed`. | Yes, to verify |
 
 Global options go before the command:
 
@@ -144,7 +144,7 @@ context values, keys, or plaintext.
 | 7 | Key service unavailable, timed out, or throttled |
 | 8 | I/O failure, or the output already exists |
 | 9 | Cancelled |
-| 10 | Migration failure |
+| 10 | Migration failure: the new envelope did not verify |
 | 70 | Internal error |
 
 The complete contract is [RFC-0009](../v4/rfcs/RFC-0009-cli-contract.md), as

@@ -26,6 +26,7 @@ would fail if it stopped holding. A claim without both is not made.
 | Audit trail | The application's audit storage. | Integrity and detectable truncation. |
 | Audit signing key | The application. | Confidentiality. |
 | Release artifacts | PyPI and GitHub releases. | Provenance: built from reviewed source by the release workflow. |
+| v3 files and their passwords | The caller, during a migration (RFC-0033). | The plaintext reaches only the new envelope; the password reaches only the key derivation. |
 
 ## 2. Adversaries
 
@@ -54,6 +55,7 @@ would fail if it stopped holding. A claim without both is not made.
 | B5 | SDK to the filesystem | Other local users may race the output path. |
 | B6 | SDK to observers | Errors, audit events, metrics, and CLI output are public. |
 | B7 | Source to release | Only the release workflow publishes, from a tag, through OIDC. |
+| B8 | v3 file to a legacy adapter | Untrusted, like B1: the format and key derivation are declared, never detected, and every header field, length, and KDF parameter is bounded. |
 
 ## 4. Claims
 
@@ -86,6 +88,13 @@ would fail if it stopped holding. A claim without both is not made.
 | C-13 | Fewer than the threshold of custodians cannot recover a quorum-protected DEK. A share is bound to its envelope, quorum version, and position. One wrong release cannot block recovery once enough honest releases arrive, and it is identified. No custodian private key leaves its owner. | Shamir sharing over GF(2^8); HPKE per share; an integrity tag keyed from the DEK; a search over release combinations; releases re-encrypted to an ephemeral coordinator key. | `tests/integration/test_quorum_recipients.py`, `tests/integration/test_quorum_ceremony.py`. |
 | C-14 | A branch-key store is untrusted for integrity: a record that is altered, relabelled, or taken from another tenant is refused. The branch-key cache is bounded by age, uses, and size. | Branch keys are wrapped by the root key and bound to their branch identifier and version. | `tests/integration/test_hierarchical_keys.py`. |
 | C-15 | Changing, reordering, or deleting an audit record, and truncating the trail after a checkpoint, are detected by verification. | Canonical JSON records, hash-chained and signed with Ed25519 or ML-DSA-65; checkpoints. | `tests/unit/test_audit_chain.py`, `tests/unit/test_audit_chain_post_quantum.py`. |
+
+### Migration from version 3
+
+| ID | Claim | Mechanism | Tests |
+| --- | --- | --- | --- |
+| C-22 | A migration publishes an envelope only when the whole v3 input authenticated under its GCM tag and an independent reopening of the new envelope produced the same plaintext. On any failure, cancellation included, nothing is published, no plaintext is written, and the source is unchanged. | The legacy tag is checked at the end of the stream; a second thread reopens the envelope through `open_stream` and compares a keyed digest and length; the transactional sink commits last (RFC-0033). | `tests/integration/test_legacy_migration.py`. |
+| C-23 | A v3 file is read only as the format and key derivation that the policy and the caller name: nothing is detected, a `csf-v2` header is never read as `csf-v1`, and declared KDF parameters are bounded. The permission ends at the policy's deadline, and `restrict` never grants it. | `Policy.legacy_formats` and `migration_deadline`; `LegacyKdf` bounds; strict CSF headers and Base64. | `tests/integration/test_legacy_migration.py`, `tests/unit/test_policy_migration.py`, `tests/cli/test_cli.py`. |
 
 ### Observability, local system, and interfaces
 
@@ -130,6 +139,10 @@ users will read it.
   future quantum adversary.
 - **FIPS validation.** `Policy.fips()` restricts algorithms; no validation
   or certification is claimed.
+- **The strength of v3 data.** A migrated file is no stronger than its v3
+  password and key derivation were, and a `csf-v1` header was never
+  authenticated (the receipt records a warning). Migration ends the
+  exposure going forward; it cannot undo an earlier one.
 
 ## 6. Residual risks
 

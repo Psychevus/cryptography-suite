@@ -528,6 +528,11 @@ class Protector:
         self._canonical_lock = threading.Lock()
         self._audit_sink = audit_sink
 
+    @property
+    def policy(self) -> Policy:
+        """The policy every operation of this protector is checked against."""
+        return self._policy
+
     def __repr__(self) -> str:
         return (
             f"Protector(provider_ids={tuple(self._providers)!r}, "
