@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+- RFC-0036 amends RFC-0010's path to 4.0.0: a public review period of at
+  least 60 days, at least one external review, an external trial, an
+  independent rebuild, and continuous fuzzing replace the funded audit,
+  design-partner soak, and independent approver. 4.0.0 will state its
+  assurance level as `community-reviewed`; the independent audit remains
+  the separate `audited` level.
+
+### Documentation
+- A review guide (`docs/v4/security/review-guide.md`) for reviewing the
+  code, rebuilding a release, and trying a provider.
+- `SECURITY.md` lists the beta as the supported pre-release.
+
 ## [4.0.0b2] - 2026-12-01
 
 ### Added
