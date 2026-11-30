@@ -162,9 +162,9 @@ def test_wheel_metadata_exposes_only_the_stable_command(
     assert metadata["Name"] == "cryptography-suite"
     assert metadata["Version"] == "4.0.0.dev0"
     assert metadata["Summary"] == (
-        "Policy-driven envelope encryption SDK for Python: key-committing AEAD, "
-        "provider-wrapped data keys, transactional streams (pre-release; not "
-        "independently audited)."
+        "Policy-driven envelope encryption for Python: cloud key services, "
+        "post-quantum recipients, quorum recovery, and verified streaming "
+        "(pre-release; not independently audited)."
     )
     assert metadata["Requires-Python"] == ">=3.11"
     assert set(metadata.get_all("Provides-Extra", [])) == EXPECTED_EXTRAS
@@ -182,15 +182,16 @@ def test_wheel_metadata_exposes_only_the_stable_command(
         "cryptography_suite.pipeline",
         "cryptography-suite file",
         "cryptosuite-fuzz",
-        "aws kms",
         "homomorphic encryption",
         "pkcs#11",
         "zero-knowledge",
     ):
         assert obsolete_advertisement not in description
-    # Post-quantum recipients are real since RFC-0017; the README example
-    # that claims them is executed by tests/contract/test_readme_examples.py.
-    assert "rfc-0017" in description
+    # AWS KMS is no longer an obsolete v3 claim: it ships as the separate
+    # cryptography-suite-aws-kms distribution (RFC-0016). Post-quantum
+    # recipients are real since RFC-0017; the code of the README and of the
+    # post-quantum guide is executed by tests/contract/test_documentation.py.
+    assert "post-quantum" in description
 
 
 def test_pyproject_is_the_only_build_and_tool_configuration() -> None:

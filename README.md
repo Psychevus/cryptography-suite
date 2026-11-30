@@ -1,198 +1,92 @@
 # Cryptography Suite
 
-[![Python Version](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Build Status](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
+[![Quality gate](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Psychevus/cryptography-suite/blob/main/LICENSE)
 
-**Policy-driven envelope encryption for Python.** One small API seals
-application data under a fresh data key, wraps that key for every recipient
-you configure (a cloud KMS, an offline recovery key, an HSM), binds the result
-to your application context, and opens it again only when every byte and
-every binding verifies. Large objects stream in bounded memory, can be read
-back by byte range, and can be moved to new keys without re-encrypting.
+**Policy-driven envelope encryption for Python.** One small API seals data
+under a fresh key, wraps that key for every recipient you configure (a cloud
+key service, an offline escrow key, a quorum of custodians), binds the result
+to its context, and opens it only when every byte and every binding verifies.
 
-> **Status: 4.0.0.dev0 pre-release.** The v4 core is implemented and tested,
-> but it is not independently audited, the envelope format is proposed and not
-> yet frozen, and no package has been released. Do not use it to protect
-> production data yet. Version 3.0.0 on PyPI is the retired v3 educational
-> toolkit and is unrelated to this API.
+> **Status: 4.0.0.dev0 is a pre-release.** It is not independently audited, the
+> envelope format may change before the first release candidate, and no
+> package has been published. Do not protect production data with it yet.
+> `cryptography-suite` 3.0.0 on PyPI is the retired v3 educational toolkit and
+> is unrelated to this API.
 
-## What it does
+## Why
 
-| Capability | How |
-| --- | --- |
-| Authenticated encryption | AES-256-GCM under a fresh 256-bit data key and message id per envelope; callers never handle nonces, keys, or algorithms |
-| Key commitment | An HKDF-SHA-512 commitment binds every recipient to one data key, so an envelope cannot decrypt differently for different recipients ("invisible salamanders") |
-| Context binding | Application context (`tenant`, `purpose`, ...) is authenticated through a data-key-keyed commitment; it is never stored, and envelope holders cannot guess it offline |
-| Multiple recipients | One envelope can carry a primary key and additional keys, such as a second region or an offline escrow key; any one of them opens it, and rotation never drops the others |
-| Key-service cost at scale | Hierarchical branch keys with a bounded cache: one KMS call serves thousands of envelopes, with expiry, use limits, LRU eviction, and single-flight fetches |
-| Public-key recipients | Built-in HPKE (RFC 9180, X25519 or P-384): services that only seal hold a public key and cannot decrypt what they write |
-| Post-quantum recipients | Hybrid ML-KEM-768 + X25519 (X-Wing) and ML-KEM-1024 + P-384 HPKE recipients: the data key stays confidential while either half holds, against "harvest now, decrypt later" |
-| Quorum recovery | A k-of-n recipient splits the data key with Shamir secret sharing among custodians (classical or post-quantum): no single person can recover anything (split knowledge and dual control) |
-| Key services | Separate distributions for AWS Key Management Service, Google Cloud KMS, Azure Key Vault / Managed HSM, and HashiCorp Vault Transit; you construct the client, they never read credentials |
-| Streaming | STREAM records bind index and final flag, so reordering, truncation, and appended data fail; plaintext is committed to a file only after the last record verifies |
-| Range reads | `open_range` decrypts any byte range by reading only the records that cover it, so a 1 MiB read of a 50 GiB object reads about 1 MiB |
-| Rewrap at any size | Move envelopes to a new key, or rotate key versions, by rewriting only the recipient section; `rewrap_stream` does it in bounded memory |
-| Observability | `cryptography-suite-opentelemetry` exports operation counts, failure causes, and latency histograms, and adds span events to the current trace; nothing secret and no high-cardinality identifiers reach metrics |
-| Tamper-evident audit | Optional `cs-audit/1` events, written as a hash chain signed with Ed25519 or with Ed25519 and ML-DSA-65 together, so the trail stays unforgeable after quantum computers; auditors need only the public key |
-| Policy | An immutable `Policy` with a content-derived id caps every size and count, restricts providers and wrapping algorithms, requires context keys, and only ever narrows when composed |
-| FIPS mode | `Policy.fips()` admits only FIPS-approved recipients (P-384, ML-KEM, RSA-OAEP, cloud KMS symmetric keys) and refuses to run unless pyca/cryptography is in FIPS mode |
-| Command line | `cryptosuite encrypt / decrypt / inspect / rewrap / ...` with stable exit codes, JSON status, and atomic output |
-| Beyond Python | A dependency-free JavaScript implementation on WebCrypto seals and opens envelopes in browsers, Node.js, Deno, and edge runtimes, interoperating with Python in both directions |
-| Verified | 100% line and branch coverage (combined Linux, macOS, Windows); exhaustive bit-flip and truncation tests against every reader; Project Wycheproof against every primitive in use; a stateful keyring model; fuzzed input boundaries; published test vectors with an independent reader; an executable provider conformance kit |
-| Safe failure | Every failure is a typed, redacted error with a stable code; authentication and context failures share one message so they are not an oracle |
+- **No cryptographic decisions for the caller.** No algorithms, key sizes,
+  nonces, or KDFs to choose: AES-256-GCM under a fresh 256-bit key per
+  envelope, with key commitment and a STREAM record construction.
+- **Your key service, your control.** AWS KMS, Google Cloud KMS, Azure Key
+  Vault and Managed HSM, and HashiCorp Vault Transit, through clients you
+  build. Keys never leave the service, and every wrap is bound to its
+  envelope.
+- **Recoverable by design.** Every envelope can carry several recipients: a
+  second region, an offline escrow key, or a k-of-n quorum of custodians.
+  Rotation rewraps in place and never drops one.
+- **Post-quantum ready.** Hybrid ML-KEM recipients and an ML-DSA-signed audit
+  trail, alongside classical keys, in the same format.
+- **Safe at any size.** Streams in bounded memory, publishes output only after
+  the last record verifies, and reads authenticated byte ranges of large
+  objects without reading the rest.
+- **Built to be checked.** A byte-level specification with test vectors, a
+  248-case conformance suite, an independent JavaScript implementation, 100%
+  line and branch coverage, fuzzing, mutation testing, and a published threat
+  model.
 
-Any implementation, in any language, can measure itself against the
-[conformance suite](conformance/README.md): 248 envelopes with the
-outcome each must produce, and a one-command runner. The Python and
-JavaScript implementations agree on every case.
+## Install
 
-The byte-level format is specified in
-[docs/v4/spec/envelope-format.md](docs/v4/spec/envelope-format.md), with
-reproducible [test vectors](docs/v4/spec/vectors/envelope-v4.0.json) that the
-test suite also checks with an independent reader written only from the
-specification.
+```console
+git clone https://github.com/Psychevus/cryptography-suite.git
+python -m pip install ./cryptography-suite
+```
+
+Python 3.11 or later. The core depends only on
+[pyca/cryptography](https://cryptography.io); each key-service integration
+is a separate distribution
+([installation](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/installation.md)).
 
 ## Quick start
 
-This runs as is, with no external service:
+This runs as is, with a key held in the process:
 
 ```python
 from cryptography_suite import EncryptionContext, Policy, Protector
-from cryptography_suite.providers.hpke import (
-    HpkeRecipientProvider,
-    generate_private_key,
-)
+from cryptography_suite.providers.hpke import HpkeRecipientProvider, generate_private_key
 
-identity = generate_private_key()  # X25519; in practice, keep it offline
+identity = generate_private_key()  # in production: a key-service key
 provider = HpkeRecipientProvider()
-key = provider.add_identity("archive", identity)
-
+key = provider.add_identity("invoices", identity)
 protector = Protector(provider=provider, policy=Policy(), primary_key=key)
+
 context = EncryptionContext({"tenant": "acme"}, purpose="invoice-archive")
-
-envelope = protector.seal(b"confidential bytes", context=context)
-assert protector.open(envelope, context=context) == b"confidential bytes"
-print(protector.inspect(envelope))  # redacted metadata, no key needed
+envelope = protector.seal(b"invoice 2026-0042: 1,200 EUR", context=context)
+assert protector.open(envelope, context=context) == b"invoice 2026-0042: 1,200 EUR"
 ```
 
-A service that only seals registers the public key instead
-(`provider.add_recipient("archive", identity.public_key())`) and can then
-seal but never open.
+The context is authenticated but never stored: an envelope sealed for one
+tenant cannot be opened as another's. Any change to the envelope's bytes, or
+a different context, raises a typed error with a stable code.
 
-[`examples/`](examples/README.md) has runnable programs for rotation and
-escrow, streaming and range reads, quorum recovery, per-tenant keys, the
-audit trail, and COSE-HPKE; CI runs every one of them.
+## A production shape
 
-## Post-quantum recipients
+A key-service primary key, an offline escrow key, an enterprise policy, and a
+signed audit trail:
 
-Ciphertext recorded today can be decrypted by a future quantum computer if
-its data key was wrapped only with classical cryptography. A hybrid recipient
-wraps it under ML-KEM (FIPS 203) and a classical key together, so it stays
-confidential while either one holds:
-
-```python
-from cryptography_suite.providers.hpke import (
-    HpkeKem,
-    generate_private_key,
-    post_quantum_available,
-    private_key_pem,
-)
-
-assert post_quantum_available()  # needs a backend with ML-KEM
-identity = generate_private_key(HpkeKem.MLKEM768_X25519)
-key = provider.add_identity("archive-pq", identity)
-pem_bundle = private_key_pem(identity, password=b"...")  # two PKCS #8 keys
-```
-
-Add the hybrid key as an additional recipient next to an existing primary
-key, then `rewrap` older envelopes to it; nothing in the envelope format
-changes. See [RFC-0017](docs/v4/rfcs/RFC-0017-post-quantum-hybrid-recipients.md).
-
-The key service can hold the post-quantum key as well: Google Cloud KMS
-`ML_KEM_768`, `ML_KEM_1024`, and `KEM_XWING` keys work as primary keys
-through `cryptography-suite-gcp-kms`, which writes standard RFC 9180 HPKE
-ciphertexts whose private key never leaves Cloud KMS
-([RFC-0022](docs/v4/rfcs/RFC-0022-cloud-kms-post-quantum-kem.md)).
-
-## Quorum recovery: no single person holds the keys
-
-```python
-from cryptography_suite.providers.quorum import QuorumRecipientProvider
-
-board = QuorumRecipientProvider()
-recovery = board.add_quorum(
-    "board-recovery",
-    [cfo_public_key, ciso_public_key, general_counsel_public_key],
-    threshold=2,
-)
-```
-
-Added as an additional recipient, the quorum key lets any two of the three
-custodians recover an envelope together, and no one alone. Custodian keys
-can be post-quantum hybrids, and each share is bound to its envelope,
-quorum version, and position. Recovery can be a distributed ceremony in
-which no private key moves: each custodian runs `release_share` on their
-own machine and returns only their share, encrypted to the coordinator's
-ephemeral key. See [RFC-0021](docs/v4/rfcs/RFC-0021-quorum-recipients.md)
-and [RFC-0025](docs/v4/rfcs/RFC-0025-distributed-quorum-recovery.md).
-
-## One KMS call for thousands of envelopes
-
-```python
-from cryptography_suite.providers.hierarchical import (
-    HierarchicalKeyProvider,
-    InMemoryBranchKeyStore,  # or your database-backed BranchKeyStore
-)
-
-branches = HierarchicalKeyProvider(
-    store=InMemoryBranchKeyStore(),
-    root=kms,
-    root_key=KeyRef(AWS, "alias/payments"),
-    cache_ttl=300,
-    max_uses=100_000,
-)
-tenant_key = branches.create_branch_key("tenant-acme")  # one KMS call
-```
-
-Each envelope's data key is then wrapped locally under a key derived from
-the cached branch key; the KMS sees one unwrap per branch key per cache
-lifetime ([RFC-0026](docs/v4/rfcs/RFC-0026-hierarchical-keys.md)).
-
-## COSE-HPKE for devices, wallets, and firmware
-
-```python
-from cryptography_suite import cose
-
-message = cose.encrypt(
-    reading,
-    [cose.Recipient(device_public_key, cose.HpkeAlgorithm.HPKE_1_KE, kid=b"meter-17")],
-)
-reading = cose.decrypt(message, device_private_key, kid=b"meter-17")
-```
-
-`cryptography_suite.cose` reads and writes HPKE-encrypted COSE
-(draft-ietf-cose-hpke), the format of constrained devices, EU digital
-identity wallets, mobile driver's licences, and SUIT firmware updates. It
-covers all sixteen ciphersuites in both modes, base and pre-shared-key, and
-COSE_Key encoding. The keys are the same pyca/cryptography keys the v4 HPKE
-recipients use. It is checked against the draft's own examples, the RFC 9180
-test vectors, and pyca/cryptography's HPKE
-([RFC-0030](docs/v4/rfcs/RFC-0030-cose-hpke.md)).
-
-## A production shape: KMS primary, offline escrow
-
+<!-- not-run: needs an AWS account -->
 ```python
 from cryptography_suite import KeyRef, Policy, Protector
-from cryptography_suite.providers.hpke import HpkeRecipientProvider
+from cryptography_suite.providers.hpke import HpkeRecipientProvider, load_public_key_text
 from cryptography_suite_aws_kms import PROVIDER_ID as AWS, AwsKmsProvider
 
-kms = AwsKmsProvider(boto3_kms_client)              # you own the client
-escrow = HpkeRecipientProvider()
-escrow.add_recipient("break-glass", recovery_public_key)
+escrow = HpkeRecipientProvider(provider_id="com.example.escrow")
+escrow.add_recipient("break-glass", load_public_key_text(escrow_public_key))
 
 protector = Protector(
-    providers=[kms, escrow],
+    providers=[AwsKmsProvider(kms_client), escrow],
     policy=Policy.enterprise(approved_providers=[AWS, escrow.provider_id]),
     primary_key=KeyRef(AWS, "alias/payments"),
     additional_keys=[KeyRef(escrow.provider_id, "break-glass")],
@@ -200,148 +94,72 @@ protector = Protector(
 )
 ```
 
-Every envelope is wrapped for both keys, bound to the same header. If the
-KMS key is disabled or a region is lost, the recovery identity opens
-everything; when the KMS key rotates, `rewrap` replaces only the KMS
-recipient and keeps the escrow one.
+Every envelope is wrapped for both keys. If the KMS key is disabled or the
+region is lost, the escrow key opens everything; when the KMS key rotates,
+`rewrap` moves envelopes to the new version and keeps the escrow recipient.
+Only keys you configure are trusted for opening, so an envelope made under
+someone else's key is never accepted as yours.
 
-Opening uses only the keys a `Protector` is configured with, plus any
-`decryption_keys` you list (such as a key retired from sealing). A recipient
-that names any other key is never sent to a key service, even one your
-credentials could use, so an envelope someone made under their own key is
-not accepted as yours ([RFC-0031](docs/v4/rfcs/RFC-0031-security-audit.md)).
+## Features
 
-## Streams, ranges, and rewrap at scale
-
-```python
-from cryptography_suite.streaming import file_sink
-
-with open("/data/ledger.csv", "rb") as source:
-    protector.seal_stream(
-        source,
-        file_sink(output_root="/data", relative_destination="ledger.cse",
-                  policy=policy, source=source),
-        context=context,
-    )
-
-with open("/data/ledger.cse", "rb") as sealed:
-    page = protector.open_range(sealed, offset=4_000_000, length=65_536,
-                                context=context)
-```
-
-`file_sink` stages output under an owned temporary name and publishes it
-atomically only after the last record verifies; a failure leaves no file, and
-output can never overwrite the open input. `open_range` accepts any seekable
-file object, including object-store file objects that issue ranged reads, and
-authenticates every byte it returns together with its position.
-`rewrap_stream` moves an archive to a new key while copying its records
-unchanged.
-
-## Tamper-evident audit
-
-```python
-from cryptography_suite.audit.chain import AuditChain, verify_audit_chain
-
-chain = AuditChain(append_only_writer, signing_key, chain_id="prod.payments")
-protector = Protector(..., audit_sink=chain)
-...
-verify_audit_chain(lines, signing_key.public_key(), chain_id="prod.payments",
-                   expected_end=published_checkpoint)
-```
-
-Each event becomes a canonical JSON record with a sequence number, the
-previous record's hash, and an Ed25519 signature; with
-`HybridSigningKey.generate()` each record is also signed with ML-DSA-65
-(FIPS 204) and verifies only when both signatures do
-([RFC-0020](docs/v4/rfcs/RFC-0020-post-quantum-audit-chain.md)). Any edit, insertion,
-deletion, or reordering is reported with its line number; publishing
-`chain.checkpoint()` somewhere the writer cannot change also exposes
-truncation.
-
-## Command line
-
-```console
-$ cryptosuite --provider-config keys.json encrypt \
-      --input report.pdf --output report.pdf.cse --context-file context.json
-$ cryptosuite --output json inspect --input report.pdf.cse
-$ cryptosuite --provider-config keys.json decrypt --input report.pdf.cse \
-      --output report.pdf --context-file context.json --secret-fd 3 3<identity.pem
-```
-
-The command tree, options, exit codes, and `cryptosuite-status/1` JSON are
-specified in [RFC-0009](docs/v4/rfcs/RFC-0009-cli-contract.md) and
-[RFC-0015](docs/v4/rfcs/RFC-0015-cli-implementation.md). Secrets never travel
-in arguments or environment variables, output is always written atomically,
-and status never contains paths, context values, or keys.
-
-## Providers
-
-A provider implements four methods (`wrap_data_key`, `unwrap_data_key`,
-`describe_key`, `health_check`) of
-[`KeyProvider`](src/cryptography_suite/providers/base.py) and binds each
-wrapped key to the envelope header it is given. Nothing is discovered or
-selected implicitly.
-
-| Provider | Package | Envelope records |
-| --- | --- | --- |
-| HPKE public-key recipients, classical and post-quantum hybrid | core (`cryptography_suite.providers.hpke`) | Public-key fingerprint |
-| AWS Key Management Service | `cryptography-suite-aws-kms` | Key ARN |
-| Google Cloud KMS, including post-quantum ML-KEM and X-Wing keys | `cryptography-suite-gcp-kms` | CryptoKeyVersion name |
-| Azure Key Vault and Managed HSM (RSA keys) | `cryptography-suite-azure-keyvault` | Key name and version |
-| HashiCorp Vault Transit (AEAD keys) | `cryptography-suite-hashicorp-vault` | Key name and version |
-
-`cryptography_suite.providers.conformance.verify_provider(provider, key)` runs
-the nine contract checks every provider must pass (binding enforced,
-tampering rejected, randomized wrapping, immutable versions, and more), so
-third-party providers can prove conformance against a real test key.
-
-## Roadmap
-
-| Area | State |
+| | |
 | --- | --- |
-| Envelope format, suite 1, vectors | Implemented; awaiting independent cryptographic review and freeze |
-| `Protector`: seal, open, inspect, range reads, rewrap, streams, keyrings | Implemented |
-| HPKE recipients; AWS, Google Cloud, and Azure key service distributions; conformance kit | Implemented; cloud providers tested against in-memory service models (Azure also through the real SDK's local cryptography), live integration pending |
-| Tamper-evident audit chain | Implemented |
-| `cryptosuite` CLI | Implemented except legacy migration and machine progress |
-| Policy model (RFC-0007) | Implemented except legacy-migration profiles |
-| ML-KEM hybrid HPKE recipients | Implemented (RFC-0017) |
-| HashiCorp Vault Transit provider | Implemented (RFC-0024); tested through the real hvac client over an in-process HTTP transport |
-| COSE-HPKE interoperability | Implemented (RFC-0030) to draft-ietf-cose-hpke-27; identifiers follow the draft until IANA assigns them |
-| Key lifecycle service (rotation, CAS, reconciliation) | Models only |
-| Legacy v3 format migration (RFC-0008) | Planned |
-| Second-language implementation | JavaScript reader and sealer on WebCrypto, verified against the vectors and differentially against Python in both directions (RFC-0023) |
-| Independent audit | Release gate for 4.0.0 |
+| Key services | AWS KMS, Google Cloud KMS (including ML-KEM and X-Wing keys), Azure Key Vault and Managed HSM, HashiCorp Vault Transit; [your own](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/custom-providers.md) with a conformance kit |
+| Public-key recipients | HPKE (RFC 9180) with X25519, P-384, ML-KEM-768 + X25519, and ML-KEM-1024 + P-384; sealers hold only public keys |
+| Recovery | Escrow keys, [k-of-n quorum recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/quorum-recovery.md) in which no custodian's key moves, rewrap without re-encryption |
+| Scale | [Hierarchical keys](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/multi-tenant.md): one key-service call per tenant key per cache period instead of one per envelope |
+| Large data | [Streaming](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/streaming.md) up to 1 TiB, atomic file output, authenticated range reads |
+| Audit | Secret-free events, a [signed hash-chained trail](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/audit-and-observability.md) (Ed25519, or Ed25519 with ML-DSA-65), OpenTelemetry metrics |
+| Policy | Immutable [policies](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/policy.md) with content-derived identifiers that only narrow when combined; a FIPS profile |
+| Interoperability | [COSE-HPKE](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cose.md) messages and keys; a [JavaScript implementation](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/javascript.md) for browsers, Node.js, Deno, and edge runtimes |
+| Command line | [`cryptosuite`](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cli.md) with atomic output, JSON status, and stable exit codes |
 
-The design is recorded in the [RFCs](docs/v4/rfcs/) and the
-[architecture documents](docs/v4/architecture/); phase evidence lives under
-[docs/v4/](docs/v4/).
+## Documentation
 
-## Security
+- [Quick start](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/quickstart.md)
+  and [concepts](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/concepts.md)
+- [Key services](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md),
+  with the permissions each operation needs
+- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md)
+  and the [production checklist](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/production.md)
+- [Errors](https://github.com/Psychevus/cryptography-suite/blob/main/docs/reference/errors.md),
+  the [envelope format](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/spec/envelope-format.md),
+  and [runnable examples](https://github.com/Psychevus/cryptography-suite/tree/main/examples)
 
-Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
-The project makes no claim of independent audit, formal verification, FIPS
-validation, or constant-time behavior beyond what pyca/cryptography provides
-and the specification states.
+The full documentation, with the API reference, is built from
+[`docs/`](https://github.com/Psychevus/cryptography-suite/tree/main/docs).
 
-## Development
+## Assurance
 
-Python 3.11 through 3.15 are tested.
+What has been done, and what has not:
 
-```bash
-python -m pip install -r requirements-dev.txt
-python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
-python -m pytest
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools
-python -m ruff check src tests tools packages
-python -m ruff format --check src tests tools packages
-python tools/generate_envelope_vectors.py --check
-```
+- The format is specified byte by byte, with test vectors checked by an
+  independent reader, and a
+  [conformance suite](https://github.com/Psychevus/cryptography-suite/tree/main/conformance)
+  that the Python and JavaScript implementations both pass.
+- Every primitive is checked against Project Wycheproof, HPKE against the
+  CFRG vectors, and COSE-HPKE against the draft's examples.
+- CI enforces 100% line and branch coverage, combined across Linux, macOS,
+  and Windows; tests every single-bit change and truncation of envelopes
+  against every reader; and fuzzes every untrusted input weekly.
+- An internal audit, including mutation testing, found and addressed
+  eleven issues ([RFC-0031](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0031-security-audit.md)).
+  The [threat model](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/threat-model.md)
+  states each security claim with the tests that support it.
+- **No independent audit has been done yet.** It is a release gate for 4.0.0
+  ([proposed scope](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/audit-scope.md)).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the full workflow.
+Report vulnerabilities privately, as described in
+[SECURITY.md](https://github.com/Psychevus/cryptography-suite/blob/main/SECURITY.md).
 
-## Historical v3 code
+## Contributing
 
-The v3 toolkit (primitives, demos, pipelines, the old `cryptography-suite`
-command) is available only from the 3.0.0 release and Git history. It is not
-a compatibility layer for v4.
+See [CONTRIBUTING.md](https://github.com/Psychevus/cryptography-suite/blob/main/CONTRIBUTING.md).
+The design is recorded in
+[RFCs](https://github.com/Psychevus/cryptography-suite/tree/main/docs/v4/rfcs),
+and changes are listed in the
+[changelog](https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md).
+
+## License
+
+[MIT](https://github.com/Psychevus/cryptography-suite/blob/main/LICENSE).

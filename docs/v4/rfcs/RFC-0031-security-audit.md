@@ -318,8 +318,8 @@ each), with no exception outside the typed errors.
   timeouts only when the client is built, so the policy's deadline is
   checked between attempts but cannot cut a call in flight short. botocore
   defaults to 60 seconds to connect and 60 to read, and hvac to 30. Both
-  packages' READMEs now build the client with one attempt and timeouts
-  inside the enterprise policy's 10 seconds.
+  packages' READMEs now build the client with one attempt and timeouts well
+  inside the default and enterprise deadline of 30 seconds.
 - **AWS not yet run through its SDK.** Google Cloud and Azure are tested
   through their real client libraries (F-9 to F-11); AWS only through a fake
   client, because botocore is not installed in the development environment.

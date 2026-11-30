@@ -1,8 +1,17 @@
 # cryptography-suite-azure-keyvault
 
-Azure Key Vault and Managed HSM key provider for
-[cryptography-suite](https://github.com/Psychevus/cryptography-suite) v4.
+Azure Key Vault and Managed HSM provider for
+[cryptography-suite](https://github.com/Psychevus/cryptography-suite), the
+policy-driven envelope encryption SDK.
 Pre-release; not independently audited.
+
+## Install
+
+```console
+python -m pip install "cryptography-suite-azure-keyvault[azure]"
+```
+
+## Use
 
 ```python
 from azure.identity import DefaultAzureCredential
@@ -21,29 +30,50 @@ protector = Protector(
     primary_key=KeyRef(PROVIDER_ID, "payments"),
     audit_sink=audit_sink,
 )
-envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
+context = EncryptionContext({"tenant": "acme"}, purpose="payments")
+envelope = protector.seal(b"...", context=context)
+plaintext = protector.open(envelope, context=context)
 ```
 
-- You construct the client; the provider never reads credentials or the
-  environment and does not import the Azure libraries (install the `azure`
-  extra for them).
-- RSA keys (`RSA` or `RSA-HSM`, 2048 bits or more) with the `wrapKey` and
-  `unwrapKey` operations are supported. Wrapping uses RSA-OAEP-256.
-- Envelopes record the exact key version. After rotating the key,
-  `Protector.rewrap` (or `rewrap_stream`) moves envelopes to the new version
-  without touching their records; old versions keep unwrapping what they
-  wrapped.
-- RSA-OAEP takes no associated data, so each wrap encrypts the data key
-  together with a digest of the envelope header and unwrap verifies it; a
-  wrapped key cannot be moved to another envelope.
-- Disabled, expired, and not-yet-valid key versions are reported as disabled,
-  so the protector falls back to another recipient such as an escrow key.
-- Key Vault errors map to the stable error codes; throttling and transient
-  service errors are retryable within the policy's bounded retry budget.
-  Each call turns the SDK's own retry off (by default ten retries with
-  backoff of up to two minutes each) and gets connection and read timeouts
-  of the time left before the operation's deadline, so
-  `provider_timeout_ms` holds whatever retry policy the client was built
-  with.
-- `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
-  conformance checks against a test key.
+You build the `KeyClient`: vault URL, credential, and transport are yours.
+The provider never reads credentials or the environment and does not import
+the Azure SDK itself.
+
+## Keys and permissions
+
+| Item | Value |
+| --- | --- |
+| Keys | `RSA` or `RSA-HSM` keys of 2048 bits or more with the `wrapKey` and `unwrapKey` operations, in Key Vault or Managed HSM, named by key name. |
+| Recorded version | The key version. After rotating, `Protector.rewrap` moves envelopes to the new version; old versions keep unwrapping what they wrapped. |
+| To seal | Key permissions `get` and `wrapKey`. With `get`, the Azure SDK wraps locally with the public key. |
+| To open | Key permission `unwrapKey`. The SDK also tries `get` first and continues without it when it is denied. |
+| Health check | Key permission `list` |
+
+The built-in role *Key Vault Crypto User* (or *Managed HSM Crypto User*)
+grants all of these; a custom role can split sealing from opening.
+
+## Behaviour
+
+- **Binding.** RSA-OAEP-256 has no associated data, so each wrap encrypts
+  the data key together with `SHA-256(label || protected header)`, and
+  unwrap checks that digest in constant time: a wrapped key cannot be moved
+  to another envelope. Key Vault's reported key identifier is checked
+  against the recorded name and version.
+- **Key states.** Disabled, expired, and not-yet-valid versions are reported
+  as disabled, so opening falls back to another recipient, such as an
+  escrow key.
+- **Timeouts.** Every call turns the SDK's retry policy off (by default ten
+  retries with backoff of up to two minutes) and carries connection and read
+  timeouts of the time left before the operation's deadline, whatever retry
+  policy the client was built with.
+- **Errors.** Key Vault errors map to stable error codes; throttling and
+  transient service errors are retryable within the policy's budget.
+
+## Documentation
+
+- [Key services guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md)
+- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md)
+- [Security policy](https://github.com/Psychevus/cryptography-suite/blob/main/SECURITY.md)
+
+`cryptography_suite.providers.conformance.verify_provider` checks the
+provider against a test key in your vault.

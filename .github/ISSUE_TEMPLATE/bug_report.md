@@ -10,19 +10,27 @@ labels: [type:bug, status:needs-triage]
 ## What happened
 
 <!-- Steps to reproduce, expected behavior, and actual behavior. Include the
-ErrorCode if one was raised. Never paste keys, plaintext, or real envelopes. -->
+ErrorCode if one was raised (and the CLI exit code, for cryptosuite). Never
+paste keys, plaintext, context values, or real envelopes. -->
 
 ## Environment
 
+Paste the output of `cryptosuite --output json doctor`, or fill in:
+
 - cryptography-suite version or commit:
+- Provider distributions and versions, if any:
 - Python version:
 - Operating system:
-- cryptography (pyca) version:
+- pyca/cryptography and OpenSSL versions:
 
 ## Area
 
 - [ ] Envelope format or suite
-- [ ] Protector, policy, or provider contract
-- [ ] Streaming or filesystem sink
-- [ ] Errors, audit, or redaction
+- [ ] Protector, policy, or trusted keys
+- [ ] A provider: HPKE, quorum, hierarchical, AWS, Google Cloud, Azure, or Vault
+- [ ] Streaming, range reads, or the filesystem sink
+- [ ] Audit chain or OpenTelemetry
+- [ ] COSE-HPKE
+- [ ] Command line
+- [ ] JavaScript implementation
 - [ ] Documentation

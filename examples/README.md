@@ -19,3 +19,6 @@ production configuration is the same with `AwsKmsProvider`,
 ```console
 python examples/quickstart.py
 ```
+
+The [guides](../docs/guide/) explain each topic in depth, starting with the
+[quick start](../docs/guide/quickstart.md).

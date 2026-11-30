@@ -1,7 +1,17 @@
 # cryptography-suite-aws-kms
 
-AWS KMS key provider for [cryptography-suite](https://github.com/Psychevus/cryptography-suite)
-v4. Pre-release; not independently audited.
+AWS Key Management Service provider for
+[cryptography-suite](https://github.com/Psychevus/cryptography-suite), the
+policy-driven envelope encryption SDK.
+Pre-release; not independently audited.
+
+## Install
+
+```console
+python -m pip install "cryptography-suite-aws-kms[boto3]"
+```
+
+## Use
 
 ```python
 import boto3
@@ -15,29 +25,54 @@ kms = boto3.client(
     region_name="eu-west-1",
     config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
 )
-provider = AwsKmsProvider(kms)
 protector = Protector(
-    provider=provider,
+    provider=AwsKmsProvider(kms),
     policy=Policy.enterprise(approved_providers=[PROVIDER_ID]),
     primary_key=KeyRef(PROVIDER_ID, "alias/payments"),
     audit_sink=audit_sink,
 )
-envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
+context = EncryptionContext({"tenant": "acme"}, purpose="payments")
+envelope = protector.seal(b"...", context=context)
+plaintext = protector.open(envelope, context=context)
 ```
 
-- You construct the boto3 client; the provider never reads credentials or the
-  environment and does not import boto3 (install the `boto3` extra for it).
-- Aliases resolve to the key ARN, which envelopes record as the immutable
-  version. Each wrap uses `SYMMETRIC_DEFAULT` with the encryption context
-  `{"cryptography-suite:binding": base64url(SHA-256(protected header))}`, so a
-  wrapped key cannot be moved to another envelope, and CloudTrail links every
-  key use to an envelope without revealing it.
-- KMS errors map to the stable error codes; throttling and transient service
-  errors are retryable within the policy's bounded retry budget.
-- boto3 sets timeouts and retries per client, not per call, so the policy's
-  `provider_timeout_ms` is checked between attempts but cannot cut a call
-  short. Keep `connect_timeout` plus `read_timeout` within it (botocore
-  defaults to 60 seconds each) and `max_attempts` at 1, so the SDK's retries
-  do not stack with the policy's bounded retry budget.
-- `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
-  conformance checks against a test key.
+You build the boto3 client: region, credentials, endpoints, and retries are
+yours. The provider never reads credentials or the environment and does not
+import boto3 itself.
+
+## Keys and permissions
+
+| Item | Value |
+| --- | --- |
+| Keys | Symmetric encryption keys (`SYMMETRIC_DEFAULT`), named by key ID, key ARN, or alias. |
+| Recorded version | The key ARN. AWS rotates key material behind the same ARN, so automatic rotation needs no rewrap. |
+| To seal | `kms:DescribeKey`, `kms:Encrypt` |
+| To open | `kms:Decrypt`, and `kms:DescribeKey` when the trusted key is given by alias |
+| Health check | `kms:ListKeys` |
+
+## Behaviour
+
+- **Binding.** Each wrap calls `Encrypt` with the encryption context
+  `{"cryptography-suite:binding": base64url(SHA-256(protected header))}`.
+  KMS authenticates it, so a wrapped key cannot be moved to another envelope,
+  and CloudTrail links every key use to an envelope without revealing it.
+- **Exact keys.** `Decrypt` is pinned to the key ARN the envelope records,
+  and a recipient whose key and version disagree is refused before KMS is
+  called, so the key used is always the one the reader trusts.
+- **Timeouts.** boto3 sets timeouts and retries per client, not per call, so
+  the policy's `provider_timeout_ms` (30 seconds by default) is checked
+  between attempts but cannot cut a call short. Keep `connect_timeout` plus
+  `read_timeout` within it (botocore defaults to 60 seconds each), and
+  `max_attempts` at 1, so the SDK's retries do not stack with the policy's.
+- **Errors.** KMS errors map to stable error codes; throttling and transient
+  service errors are retryable within the policy's budget. `grant_tokens=`
+  passes KMS grant tokens.
+
+## Documentation
+
+- [Key services guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md)
+- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md)
+- [Security policy](https://github.com/Psychevus/cryptography-suite/blob/main/SECURITY.md)
+
+`cryptography_suite.providers.conformance.verify_provider` checks the
+provider against a test key in your account.

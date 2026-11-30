@@ -5,17 +5,41 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cryptography-suite-gcp-kms"
 version = "4.0.0.dev0"
-description = "Google Cloud KMS key provider for cryptography-suite v4 (pre-release; not independently audited)."
+description = "Google Cloud KMS key provider, including ML-KEM and X-Wing keys, for cryptography-suite v4 envelope encryption (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = ["cryptography-suite==4.0.0.dev0"]
+authors = [{name = "Mojtaba Zaferanloo"}]
+keywords = [
+    "google-cloud",
+    "kms",
+    "ml-kem",
+    "post-quantum",
+    "envelope-encryption",
+    "cryptography",
+]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security :: Cryptography",
     "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Psychevus/cryptography-suite"
+Documentation = "https://psychevus.github.io/cryptography-suite"
+Source = "https://github.com/Psychevus/cryptography-suite/tree/main/packages/cryptography-suite-gcp-kms"
+Changelog = "https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md"
+Tracker = "https://github.com/Psychevus/cryptography-suite/issues"
 
 [project.optional-dependencies]
 google = ["google-cloud-kms>=3.0"]

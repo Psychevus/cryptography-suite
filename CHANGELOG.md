@@ -137,8 +137,22 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   range reads, quorum recovery, per-tenant keys, the audit trail, and
   COSE-HPKE. CI runs each one and holds them to the same lint and strict
   type checks as the package.
+- Documentation: a user guide (installation, quick start, concepts, key
+  services with the permissions each operation needs, rotation and
+  recovery, streaming and range reads, post-quantum protection, quorum
+  recovery, multi-tenant keys, audit and observability, policies, COSE-HPKE,
+  the command line, JavaScript and conformance, custom providers, a
+  production checklist, and migrating from v3) and an error reference.
+  `tests/contract/test_documentation.py` runs every code block of the guides
+  and the README and checks every link, so the documentation stays correct.
+  The README is now a landing page whose links also work on PyPI, and the
+  API reference covers every public module.
 
 ### Changed
+- `cryptosuite --help` describes every option and lists the exit codes; the
+  public classes and `Protector` methods have complete docstrings; the
+  provider distributions carry full package metadata; the JavaScript
+  package exports the sealer as well as the reader.
 - Version is `4.0.0.dev0`; the package root exports exactly the 15 RFC-0004
   names.
 - Python 3.11 is the minimum (3.10 reached end of life in October 2026); CI

@@ -1,10 +1,11 @@
 # Contributing
 
 Thank you for helping build `cryptography-suite`. The project is a small,
-policy-driven envelope-encryption SDK; its design contracts are the
+policy-driven envelope encryption SDK; its design contracts are the
 [v4 RFCs](docs/v4/rfcs/) and the
-[envelope specification](docs/v4/spec/envelope-format.md). Changes that alter
-a contract need an RFC amendment first.
+[envelope specification](docs/v4/spec/envelope-format.md). A change that
+alters a contract needs an RFC or a specification amendment first. The code
+style is in [STYLEGUIDE.md](STYLEGUIDE.md).
 
 ## Setup
 
@@ -16,39 +17,64 @@ python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cr
 pre-commit install
 ```
 
-Python 3.11 or newer is required.
+Python 3.11 or newer is required. The JavaScript implementation needs
+Node.js 20 or newer (`cd interop/javascript && npm test`).
 
 ## Checks (identical to CI)
 
 ```bash
-python -m ruff check src tests tools packages
-python -m ruff format --check src tests tools packages
-python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools
+python -m ruff check src tests tools packages examples
+python -m ruff format --check src tests tools packages examples
+python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples
 python -m bandit -q -r src/cryptography_suite packages
 python -m pip_audit -r requirements.txt --strict
 python tools/generate_envelope_vectors.py --check
+python tools/conformance.py generate --check
 python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml --cov-fail-under=0
 ```
 
-CI runs these on every pull request, the full suite on Python 3.11–3.14, and
-the suite again on Linux, Windows, and macOS. Every check is required; none
-is limited to changed files, and no rule is suppressed globally.
+CI runs these on every pull request, the full suite on Python 3.11 through
+3.15, and the suite again on Linux, Windows, and macOS. Every check is
+required; none is limited to changed files, and no rule is suppressed
+globally. A scheduled job runs the property tests with 25 times the budget.
 
 ## Coverage is 100%, always
 
-Line **and** branch coverage of src/cryptography_suite must stay at 100%.
-The Platform Matrix workflow combines the coverage data of the Linux, macOS,
-and Windows jobs and fails below 100%, because each operating system executes
-only its own half of _internal/filesystem.py; a run on one machine therefore
-reports less than 100% (hence --cov-fail-under=0 locally). Every pull
-request adds the tests that keep the combined figure at 100%:
+Line **and** branch coverage must stay at 100%. The Platform Matrix workflow
+combines the coverage data of the Linux, macOS, and Windows jobs and fails
+below 100%, because each operating system executes only its own half of
+`_internal/filesystem.py`; a run on one machine therefore reports less than
+100% (hence `--cov-fail-under=0` locally). Every pull request adds the tests
+that keep the combined figure at 100%:
 
-- cover failure paths with real fault injection (monkeypatched os calls on
+- cover failure paths with real fault injection (monkeypatched OS calls on
   POSIX, Win32 API calls on Windows, misbehaving providers, crafted
   envelopes) rather than excluding them;
 - delete code that cannot run instead of hiding it;
-- pragma: no cover is not used. The only exclusion is the body of Protocol
-  classes, which are typing declarations and never execute.
+- `pragma: no cover` is not used. The only exclusion is the body of
+  `Protocol` classes, which are typing declarations and never execute.
+
+## Documentation
+
+The guides in `docs/guide/`, the reference in `docs/reference/`, and the
+README are tested by `tests/contract/test_documentation.py`:
+
+- every `python` code block runs, in order, in one namespace per page;
+- a block that needs a cloud account is marked on the line before it with
+  `<!-- not-run: reason -->` and is only compiled;
+- a block that needs ML-KEM is marked `<!-- requires: post-quantum -->`;
+- every link into the repository must resolve, every page must be listed in
+  `docs/index.rst`, and README links must be absolute, because PyPI renders
+  the README without the repository.
+
+Write plainly: say what the code does and what it guarantees, with numbers
+where they help, and nothing the tests do not support. Documents must not
+claim an audit, a certification, or production readiness that does not
+exist (`tests/contract/test_trust_claims.py`). The examples in `examples/`
+run in CI as well.
+
+Build the site with `python -m pip install -e ".[docs]"` and
+`python -m sphinx -b html docs docs/_build/html`.
 
 ## Pull requests
 
@@ -60,9 +86,9 @@ request adds the tests that keep the combined figure at 100%:
 - Add tests that fail without your change. Security fixes need a regression
   test named for the property they protect.
 - Changes to `src/cryptography_suite/envelope/` must keep the published
-  vectors reproducible (`tools/generate_envelope_vectors.py --check`). A
-  change that alters envelope bytes is a format change and needs a spec
-  amendment and new vectors.
+  vectors and the conformance corpus reproducible. A change that alters
+  envelope bytes is a format change and needs a specification amendment and
+  new vectors.
 - Pull requests that touch cryptography, key handling, or parsing include a
   **Threat considerations** section: what an attacker controls, what could
   go wrong, and how the change prevents it.

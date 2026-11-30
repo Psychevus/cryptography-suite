@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cryptography-suite"
 dynamic = ["version"]
-description = "Policy-driven envelope encryption SDK for Python: key-committing AEAD, provider-wrapped data keys, transactional streams (pre-release; not independently audited)."
+description = "Policy-driven envelope encryption for Python: cloud key services, post-quantum recipients, quorum recovery, and verified streaming (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,6 +19,10 @@ keywords = [
     "envelope-encryption",
     "kms",
     "key-management",
+    "hpke",
+    "post-quantum",
+    "ml-kem",
+    "cose",
     "aead",
     "key-commitment",
     "streaming-encryption",
