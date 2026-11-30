@@ -1,29 +1,28 @@
 # Release Readiness
 
 - **Status:** Living report against
-  [RFC-0010](rfcs/RFC-0010-release-support-and-assurance.md). It records
-  evidence, not approval: promotion to any stage still needs the approvals
-  RFC-0010 names.
+  [RFC-0010](rfcs/RFC-0010-release-support-and-assurance.md), as amended by
+  [RFC-0036](rfcs/RFC-0036-community-review-release-path.md) from RC2 on.
+  It records evidence, not approval.
 - **Owner:** Release engineering and security.
-- **Last updated:** 2026-11-30
+- **Last updated:** 2026-12-01
 
 ## Summary
 
-The engineering evidence for the alpha stages is complete, and most of the
-beta and stable engineering gates are met. What remains is of two kinds:
-
-- **Engineering:** live-service provider tests (Tier 1), and
-  exercised incident runbooks (RC3).
-- **People and organizations,** which no amount of code can supply: an
-  independent audit, an independent security scan, design partners, a
-  second maintainer for two-person review and approval, and an independent
-  release builder.
+The engineering evidence for the alpha and beta stages is complete.
+RFC-0036 replaces the gates that needed money (an independent audit, a
+design-partner soak, an independent approver) with gates that need people:
+a public review period of at least 60 days, at least one external review,
+an external trial, an independent rebuild, and continuous fuzzing. 4.0.0
+then ships with the assurance level `community-reviewed`, stated as
+**not independently audited** wherever users decide to install it. The
+independent audit remains open as the separate `audited` level.
 
 | Status | Meaning |
 | --- | --- |
 | Met | Evidence exists in the repository and runs in CI. |
 | Partial | Some of the gate is evidenced; the rest is named. |
-| Open | Engineering work not yet done. |
+| Open | Work not yet done. |
 | External | Needs a person or organization outside the project. |
 
 ## Staged sequence
@@ -34,42 +33,53 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | `4.0.0a2` | Normative envelope specification, parser, vectors | Met | `docs/v4/spec/`, vectors checked against an independent reader |
 | `4.0.0a3` | Streaming and atomic paths; initial provider conformance | Met | Transactional sinks with failure injection; `providers.conformance` |
 | `4.0.0b1` | Provider and policy contracts functional; migration dry run | Released 2026-11-30 | Published to PyPI through Trusted Publishing with PEP 740 and build-provenance attestations. Contracts are functional; `migrate_legacy` and `cryptosuite migrate` dry-run and publish verified migrations of every v3 content format ([RFC-0033](rfcs/RFC-0033-legacy-migration.md)), and inventory v3 key stores and import v3 keys under the policy ([RFC-0034](rfcs/RFC-0034-key-material-migration.md)). |
-| `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Met | Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection; failed migrations publish nothing and never touch the source. The five provider distributions are released with the core, at one version, each from its own protected PyPI environment. Live-service tests are not part of this stage; they remain a stable gate (Provider live-tier tests, below). |
-| `4.0.0rc1` | API, CLI, JSON, and format frozen | Open | The freeze can be enforced (`tests/contract/snapshots/public-surface.txt`); the decision to freeze has not been taken. |
-| `4.0.0rc2` | Independent audit complete, remediation landed | External | [Proposed scope](security/audit-scope.md) |
-| `4.0.0rc3` | Remediation validated; design-partner soak; release rehearsal | External | |
+| `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Released 2026-12-01 | The core and all five provider distributions on PyPI, with build provenance and PEP 740 attestations. Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection; failed migrations publish nothing and never touch the source. The five provider distributions are released with the core, at one version, each from its own protected PyPI environment. Live-service tests are not part of this stage; they remain a stable gate (Provider live-tier tests, below). |
+| `4.0.0rc1` | API, CLI, JSON, and format frozen; review guide and call for review published | Open | The freeze can be enforced (`tests/contract/snapshots/public-surface.txt`); the [review guide](security/review-guide.md) is written. |
+| `4.0.0rc2` | Critical and High findings so far fixed; continuous coverage-guided fuzzing running | Open | |
+| `4.0.0rc3` | Review period of 60 days ended; an external review and an external trial published; runbooks exercised | External | |
 
-## Stable release gates
+## Stable release gates (RFC-0036)
 
 | Gate | Status | Evidence or gap |
 | --- | --- | --- |
-| Independent design and code audit after freeze, remediation independently validated | External | Internal audit done ([RFC-0031](rfcs/RFC-0031-security-audit.md), F-1 to F-12), with mutation testing of the core (425 mutants) and the provider distributions (75 mutants), every survivor a closed gap or explained; [threat model](security/threat-model.md) and audit scope ready. |
-| Fresh independent security scan | External | |
-| No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. The residual risks of both have rationale and compensating controls, but no named owner or expiry yet. |
-| Design-partner soak with incident and rollback report | External | |
-| Cross-language vectors | Met | Python and JavaScript agree on every vector and all 248 corpus cases. |
-| Malformed corpora and parser fuzzing | Met | Exhaustive bit-flip and truncation tests; property tests on every untrusted input, 25 times the budget weekly. |
-| Provider conformance | Met | `verify_provider` passes through the real AWS, Google Cloud, Azure, and Vault SDKs. |
-| Provider live-tier tests | Open | Needs test accounts in each service. |
-| Installed-wheel matrix | Met | The full suite runs against an installed wheel on Linux, Windows, and macOS, Python 3.11 and 3.15; Linux also runs 3.12 to 3.14. |
-| Migration rollback | Met | A migration publishes only a verified envelope, atomically, and never modifies its source; every failure, including cancellation, leaves nothing behind (`tests/integration/test_legacy_migration.py`). Rollback after promotion is the caller's backup, as RFC-0008 specifies. |
-| API and CLI snapshots | Met | `tools/api_snapshot.py --check` in the test suite. |
-| Redaction | Met | `tests/unit/test_security_contracts.py`, `tests/unit/test_hardening_regressions.py` |
-| Failure-atomic file tests | Met | Phase 4A failure-injection matrix on all three platforms. |
-| Full-SHA action pins; no mutable fetched executable | Met | Every workflow action is pinned to a commit SHA (RFC-0031 supply-chain review). |
-| Locked and audited build inputs | Met | `requirements-dev.txt`, `requirements-release.txt`; `pip-audit` in the quality gate. |
-| Trusted publishing, attestations, SBOM, provenance | Met | `.github/workflows/release.yml`: Trusted Publishing, PEP 740 and build-provenance attestations, CycloneDX SBOM, for the core and every provider distribution. |
-| Protected release environment and tags | Met | The workflow requires the `pypi` environment and a tagged commit of `main`, and verifies artifact digests before attesting and publishing. Applied 2026-11-30: the `pypi` environment requires a reviewer with no administrator bypass and deploys only `v*` tags; only administrators can create, move, or delete tags; `main` accepts changes only through pull requests and refuses force pushes and deletion; releases are immutable; each PyPI trusted publisher is bound to its own protected environment (`pypi` for the core, `pypi-<provider>` for each provider distribution). |
-| CODEOWNERS and two-person review | Partial | CODEOWNERS exists but names one maintainer; two-person review needs a second one. |
-| Independent, reproducible release builds | Partial | Builds use a hashed environment and are byte-for-byte reproducible, compared across Linux, Windows, and macOS in CI (`tools/reproducible_build.py`); no independent builder yet. |
-| No labs, demo, or fake provider in artifacts | Met | `tests/artifact/test_artifact_contract.py` |
-| No unsupported FIPS, HSM, audit, or production claim; documentation matches evidence | Met | `tests/contract/test_trust_claims.py`; documentation code runs in `tests/contract/test_documentation.py`. |
-| Two approvers of the exact artifact digests | External | Needs a release engineer and an independent security approver. |
-| Incident readiness: runbooks exercised before RC3 | Partial | [Runbooks](../guide/runbooks.md) are written; none has been exercised. |
+| 1. Public review period of at least 60 days from the RC1 announcement, call for review in three public venues | Open | Starts at RC1. |
+| 2. At least one external review, published with scope, commit, and findings | External | |
+| 3. No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. The residual risks of both have rationale and compensating controls, but no named owner or expiry yet. |
+| 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Partial | Property tests on every untrusted input, 25 times the budget weekly, and exhaustive bit-flip and truncation tests; no coverage-guided fuzzer yet. |
+| 5. Independent rebuild of the tagged release, digests published | External | Builds are byte-for-byte reproducible across Linux, Windows, and macOS in CI (`tools/reproducible_build.py`); nobody outside the project has rebuilt a release yet. |
+| 6. External trial with a real key service on a release candidate | External | |
+| 7. CodeQL, OpenSSF Scorecard, `pip-audit`, and Bandit clean on the release commit | Partial | All four run in CI (`codeql.yml`, `scorecard.yml`, `quality-gate.yml`); CodeQL, `pip-audit`, and Bandit are clean. Scorecard has open checks: pip installs in workflows without hashes, no fuzzing, no OpenSSF Best Practices badge, and single-maintainer review. Its vulnerability check is resolved: the `cryptography` floor is 50.0.0, which has no known vulnerability. |
+| 8a. Cross-language vectors | Met | Python and JavaScript agree on every vector and all 248 corpus cases. |
+| 8b. Malformed corpora | Met | Exhaustive bit-flip and truncation tests. |
+| 8c. Provider conformance | Met | `verify_provider` passes through the real AWS, Google Cloud, Azure, and Vault SDKs. The providers ship as Tier 2 Preview until live-service tests exist. |
+| 8d. Installed-wheel matrix | Met | The full suite runs against an installed wheel on Linux, Windows, and macOS, Python 3.11 and 3.15; Linux also runs 3.12 to 3.14. |
+| 8e. Migration rollback | Met | A migration publishes only a verified envelope, atomically, and never modifies its source; every failure, including cancellation, leaves nothing behind (`tests/integration/test_legacy_migration.py`). Rollback after promotion is the caller's backup, as RFC-0008 specifies. |
+| 8f. API and CLI snapshots | Met | `tools/api_snapshot.py --check` in the test suite. |
+| 8g. Redaction | Met | `tests/unit/test_security_contracts.py`, `tests/unit/test_hardening_regressions.py` |
+| 8h. Failure-atomic file tests | Met | Phase 4A failure-injection matrix on all three platforms. |
+| 8i. Full-SHA action pins; no mutable fetched executable | Met | Every workflow action is pinned to a commit SHA (RFC-0031 supply-chain review). |
+| 8j. Locked and audited build inputs | Met | `requirements-dev.txt`, `requirements-release.txt`, `requirements-build.txt`; `pip-audit` in the quality gate. |
+| 8k. Trusted publishing, attestations, SBOM, provenance | Met | `.github/workflows/release.yml`: Trusted Publishing, PEP 740 and build-provenance attestations, CycloneDX SBOM, for the core and every provider distribution. |
+| 8l. Protected release environments and tags | Met | The workflow requires a tagged commit of `main` and verifies artifact digests before attesting and publishing. Applied 2026-11-30: each PyPI trusted publisher is bound to its own protected environment (`pypi` for the core, `pypi-<provider>` for each provider distribution), each with a required reviewer, no administrator bypass, and `v*` tags only; only administrators can create, move, or delete tags; `main` accepts changes only through pull requests and refuses force pushes and deletion; releases are immutable. |
+| 8m. No labs, demo, or fake provider in artifacts | Met | `tests/artifact/test_artifact_contract.py` |
+| 8n. Documentation matches evidence | Met | `tests/contract/test_trust_claims.py`; documentation code runs in `tests/contract/test_documentation.py`. |
+| 8o. Incident runbooks exercised before RC3 | Partial | [Runbooks](../guide/runbooks.md) are written; none has been exercised. |
+| 9. Assurance level stated in README, SECURITY, installation guide, PyPI description, release notes | Partial | Every one of them says the code is not independently audited; the term `community-reviewed` is introduced at 4.0.0. |
+
+## Open beyond 4.0.0
+
+| Goal | Status | Evidence or gap |
+| --- | --- | --- |
+| Independent design and code audit (the `audited` level) | External | [Audit scope](security/audit-scope.md) and [threat model](security/threat-model.md) ready; internal audit with mutation testing ([RFC-0031](rfcs/RFC-0031-security-audit.md)) and blind review (RFC-0035) done. Funding applications prepared. |
+| Provider live-tier tests (Tier 1 providers) | Open | Needs test accounts in each service. |
+| Second maintainer: two-person review and approval | External | CODEOWNERS names one maintainer. |
 
 ## Next steps, in order
 
-1. Set up test accounts and live-service tests for each provider candidate.
-2. Recruit a second maintainer, an auditor, and design partners; then freeze
-   the format and the public surface at RC1.
-3. Rehearse the incident runbooks and a release.
+1. Add coverage-guided fuzzing (gate 4).
+2. Freeze the format and the public surface at RC1, publish the call for
+   review, and start the review period.
+3. Find an external reviewer, a rebuilder, and a trial user during the
+   review period; exercise the runbooks.
+4. Keep applying for audit funding; the `audited` level follows whenever an
+   audit is funded.

@@ -6,12 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+- RFC-0036 amends RFC-0010's path to 4.0.0: a public review period of at
+  least 60 days, at least one external review, an external trial, an
+  independent rebuild, and continuous fuzzing replace the funded audit,
+  design-partner soak, and independent approver. 4.0.0 will state its
+  assurance level as `community-reviewed`; the independent audit remains
+  the separate `audited` level.
+
 ### Security
 - The minimum pyca/cryptography version is 50.0.0. Earlier releases have
   known vulnerabilities: wheels before 48.0.1 bundle a vulnerable OpenSSL
   (GHSA-537c-gmf6-5ccf), and three issues in features this library does not
   use are fixed in 49.0.0 and 50.0.0 (PYSEC-2026-3552 to 3554). A floor that
   admits them let a resolver pick one.
+
+### Documentation
+- A review guide (`docs/v4/security/review-guide.md`) for reviewing the
+  code, rebuilding a release, and trying a provider.
+- `SECURITY.md` lists the beta as the supported pre-release.
 
 ## [4.0.0b2] - 2026-12-01
 

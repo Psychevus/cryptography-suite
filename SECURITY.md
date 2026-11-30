@@ -4,12 +4,14 @@
 
 | Version | Status | Security fixes |
 | --- | --- | --- |
-| `4.0.0.devN` (main branch) | Pre-release, not independently audited | Fixed on `main`; no backports |
+| `4.0.0b2` and later pre-releases | Beta, not independently audited | Fixed on `main` and in the next pre-release; no backports |
 | 3.x (PyPI 3.0.0) | Retired educational toolkit | None. Known weaknesses are documented in [docs/v4/baseline/security-findings.md](docs/v4/baseline/security-findings.md); do not use 3.x to protect real data |
 
 The v4 support windows, LTS line, and release gates are defined in
-[RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.md) and take
-effect at 4.0.0.
+[RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.md), as
+amended by [RFC-0036](docs/v4/rfcs/RFC-0036-community-review-release-path.md),
+and take effect at 4.0.0. To review the code, rebuild a release, or try it
+before then, see the [review guide](docs/v4/security/review-guide.md).
 
 ## Reporting a vulnerability
 
