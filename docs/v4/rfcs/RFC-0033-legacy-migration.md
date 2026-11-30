@@ -90,7 +90,7 @@ atomically and never over an existing file.
   migration is one atomic operation; rerunning it after a failure starts
   over, and a completed one is not repeated because its destination exists.
 - Rollback after promotion, which RFC-0008 leaves to the caller's backup.
-- Adapters for key material (`local-keystore`, `pem-der`).
+- Adapters for key material (`local-keystore`, `pem-der`): RFC-0034.
 
 ## Test and validation requirements
 

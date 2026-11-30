@@ -367,6 +367,9 @@ def test_status_file_receives_the_final_status(ws: Workspace) -> None:
         "cryptosuite-context/1",
         "cryptosuite-provider-config/1",
         "cryptosuite-status/1",
+        "cs-key-import-receipt/1",
+        "cs-key-inventory/1",
+        "cs-migration-receipt/1",
         "cs-policy/1",
     ]
     broken = ws.run("--status-file", str(ws.root), "doctor")
@@ -1018,3 +1021,315 @@ def test_text_output_escapes_what_a_terminal_could_act_on() -> None:
     assert "\\u2028" in rendered and "\\u0085" in rendered
     assert all(character not in rendered for character in "\u202e\u009b\u2028\x85")
     assert cli_main._printable("ordinary-policy_1") == "ordinary-policy_1"
+
+
+# ---------------------------------------------------------------------------
+# v3 key material (RFC-0034)
+
+KEY_VECTORS = json.loads(
+    (REPO_ROOT / "tests" / "vectors" / "legacy" / "v3-key-vectors.json").read_text(
+        encoding="utf-8"
+    )
+)
+KEY_PASSWORD: bytes = KEY_VECTORS["password"].encode()
+
+
+def _key_file(ws: Workspace, name: str) -> str:
+    vector = next(item for item in KEY_VECTORS["key_files"] if item["name"] == name)
+    data = (
+        bytes.fromhex(vector["der"])
+        if vector["encoding"] == "der"
+        else str(vector["pem"]).encode("ascii")
+    )
+    path = ws.root / f"{name}.key"
+    path.write_bytes(data)
+    return str(path)
+
+
+def _v3_keystore(ws: Workspace) -> str:
+    directory = ws.root / "v3-keys"
+    directory.mkdir()
+    for name, text in KEY_VECTORS["keystores"][0]["files"].items():
+        (directory / name).write_bytes(text.encode("utf-8"))
+    return str(directory)
+
+
+def _keys(ws: Workspace, legacy_format: str, *extra: str, **options: Any) -> Result:
+    policy = options.pop("policy", None)
+    if policy is None:
+        policy = _migration_policy(ws, legacy_format)
+    return ws.run(
+        "--output",
+        options.pop("output", "json"),
+        "--policy",
+        policy,
+        "migrate",
+        "--legacy-format",
+        legacy_format,
+        *extra,
+        **options,
+    )
+
+
+def test_migrate_inventories_a_v3_keystore(ws: Workspace) -> None:
+    directory = _v3_keystore(ws)
+    receipt = ws.path("inventory.json")
+    result = _keys(ws, "local-keystore", "--input", directory, "--receipt", receipt)
+    assert result.code == 0, result.err
+    status = result.status
+    inventory = status["result"]["inventory"]
+    assert inventory["schema_version"] == "cs-key-inventory/1"
+    assert status["result"]["listed"] == 4
+    assert status["result"]["password_in_metadata"] == 2
+    assert json.loads(Path(receipt).read_text(encoding="utf-8")) == inventory
+    warnings = " ".join(status["warnings"])
+    assert "password stored" in warnings and "stored unencrypted" in warnings
+    assert KEY_VECTORS["password"] not in result.out
+    assert "release signing" not in result.out
+
+    text = _keys(
+        ws,
+        "local-keystore",
+        "--input",
+        directory,
+        "--receipt",
+        ws.path("inventory-2.json"),
+        "--include-names",
+        output="text",
+    )
+    assert text.code == 0, text.err
+    assert "  listed: 4" in text.out and "warning: 2 key(s)" in text.out
+    named = json.loads(Path(ws.path("inventory-2.json")).read_text(encoding="utf-8"))
+    assert "release signing" in {entry.get("name") for entry in named["entries"]}
+
+
+def test_migrate_reports_quarantined_keystore_entries(ws: Workspace) -> None:
+    directory = ws.root / "stray-keys"
+    directory.mkdir()
+    (directory / "stray.pem").write_bytes(b"not a key")
+    result = _keys(
+        ws, "local-keystore", "--input", str(directory), "--receipt", ws.path("i.json")
+    )
+    assert result.code == 0, result.err
+    assert result.status["result"]["quarantined"] == 1
+    # Only the warnings that apply: no key here is unencrypted or exposed.
+    assert result.status["warnings"] == [
+        "1 entry(ies) were quarantined; see the inventory"
+    ]
+
+
+def test_migrate_checks_a_v3_key_file(ws: Workspace) -> None:
+    receipt = ws.path("import.json")
+    result = _keys(
+        ws,
+        "pem-der",
+        "--input",
+        _key_file(ws, "x25519-private-encrypted"),
+        "--key-id",
+        "partner",
+        "--receipt",
+        receipt,
+        "--password-fd",
+        ws.secret_fd(KEY_PASSWORD + b"\n"),
+    )
+    assert result.code == 0, result.err
+    outcome = result.status["result"]
+    assert outcome["receipt"]["schema_version"] == "cs-key-import-receipt/1"
+    assert outcome["receipt"]["key"]["key_id"] == "partner"
+    assert outcome["key_version"] == outcome["receipt"]["key"]["version"]
+    assert outcome["public_key_text"].startswith("cs4hpke1-x25519:")
+    assert json.loads(Path(receipt).read_text(encoding="utf-8")) == outcome["receipt"]
+    assert any("PBKDF2" in warning for warning in result.status["warnings"])
+
+    public = _keys(
+        ws,
+        "pem-der",
+        "--input",
+        _key_file(ws, "x25519-public-der"),
+        "--key-id",
+        "partner",
+        "--receipt",
+        ws.path("public.json"),
+    )
+    assert public.code == 0, public.err
+    assert public.status["result"]["public_key_text"] == outcome["public_key_text"]
+
+
+def test_migrate_asks_for_a_key_password_only_when_it_is_encrypted(
+    ws: Workspace,
+) -> None:
+    prompts: list[str] = []
+
+    def prompt(text: str) -> str:
+        prompts.append(text)
+        return KEY_PASSWORD.decode()
+
+    encrypted = _keys(
+        ws,
+        "pem-der",
+        "--input",
+        _key_file(ws, "p384-private-encrypted"),
+        "--key-id",
+        "partner",
+        "--receipt",
+        ws.path("a.json"),
+        interactive=True,
+        prompt=prompt,
+    )
+    assert encrypted.code == 0, encrypted.err
+    assert prompts == ["Legacy password: "]
+    public = _keys(
+        ws,
+        "pem-der",
+        "--input",
+        _key_file(ws, "p384-public"),
+        "--key-id",
+        "partner",
+        "--receipt",
+        ws.path("b.json"),
+        interactive=True,
+        prompt=prompt,
+    )
+    assert public.code == 0, public.err
+    assert prompts == ["Legacy password: "]
+    # A file that is not a key is refused before any password is asked for.
+    broken = ws.root / "broken.key"
+    broken.write_bytes(b"not a key")
+    refused = _keys(
+        ws,
+        "pem-der",
+        "--input",
+        str(broken),
+        "--key-id",
+        "partner",
+        "--receipt",
+        ws.path("c.json"),
+        interactive=True,
+        prompt=prompt,
+    )
+    assert (refused.code, refused.status["error"]["code"]) == (3, "FORMAT_INVALID")
+    assert prompts == ["Legacy password: "]
+    assert not Path(ws.path("c.json")).exists()
+
+
+def test_migrate_key_refusals(ws: Workspace) -> None:
+    unencrypted = _key_file(ws, "x25519-private-unencrypted")
+
+    def run(*extra: str, **options: Any) -> Result:
+        return _keys(ws, "pem-der", *extra, "--receipt", ws.path("r.json"), **options)
+
+    denied = run("--input", unencrypted, "--key-id", "k")
+    assert (denied.code, denied.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    granted = run(
+        "--input",
+        unencrypted,
+        "--key-id",
+        "k",
+        policy=_migration_policy(ws, "pem-der", "pem-der-unencrypted"),
+    )
+    assert granted.code == 0, granted.err
+    Path(ws.path("r.json")).unlink()
+    signing = run(
+        "--input",
+        _key_file(ws, "ed25519-private-encrypted"),
+        "--key-id",
+        "k",
+        "--password-fd",
+        ws.secret_fd(KEY_PASSWORD),
+    )
+    assert (signing.code, signing.status["error"]["code"]) == (
+        6,
+        "CAPABILITY_UNSUPPORTED",
+    )
+    wrong = run(
+        "--input",
+        _key_file(ws, "x25519-private-encrypted"),
+        "--key-id",
+        "k",
+        "--password-fd",
+        ws.secret_fd(b"wrong"),
+    )
+    assert (wrong.code, wrong.status["error"]["code"]) == (4, "AUTHENTICATION_FAILED")
+    public = _key_file(ws, "x25519-public")
+    usage = [
+        run("--input", public),
+        run("--input", public, "--key-id", ""),
+        run("--input", public, "--key-id", "k", "--include-names"),
+        run("--input", public, "--key-id", "k", "--password-fd", ws.secret_fd(b"x")),
+        run("--input", public, "--key-id", "k", "--output", ws.path("out")),
+        run("--input", public, "--key-id", "k", "--execute"),
+        run("--input", public, "--key-id", "k", "--secret-stdin"),
+        run(
+            "--input",
+            _key_file(ws, "x25519-private-encrypted"),
+            "--key-id",
+            "k",
+            "--password-fd",
+            ws.secret_fd(b"\n"),
+        ),
+    ]
+    for refused in usage:
+        assert (refused.code, refused.status["error"]["code"]) == (2, "USAGE_INVALID")
+    assert not Path(ws.path("r.json")).exists()
+
+
+def test_migrate_keystore_refusals(ws: Workspace) -> None:
+    directory = _v3_keystore(ws)
+
+    def run(*extra: str, **options: Any) -> Result:
+        return _keys(
+            ws, "local-keystore", *extra, "--receipt", ws.path("i.json"), **options
+        )
+
+    denied = run("--input", directory, policy=_migration_policy(ws, "pem-der"))
+    assert (denied.code, denied.status["error"]["code"]) == (5, "LEGACY_DENIED")
+    missing = run("--input", ws.path("absent"))
+    assert (missing.code, missing.status["error"]["code"]) == (8, "IO_FAILED")
+    usage = [
+        run("--input", "-"),
+        run("--input", directory, "--key-id", "k"),
+        run("--input", directory, "--password-fd", ws.secret_fd(b"x")),
+        run("--input", directory, "--context-file", ws.path("context.json")),
+        run("--input", directory, "--legacy-kdf", "scrypt"),
+        run("--input", directory, "--backup-confirmed"),
+        run("--input", directory, "--overwrite"),
+        run("--input", directory, "--secret-fd", ws.secret_fd(b"x")),
+    ]
+    for refused in usage:
+        assert (refused.code, refused.status["error"]["code"]) == (2, "USAGE_INVALID")
+    assert not Path(ws.path("i.json")).exists()
+
+
+def test_content_migrations_still_need_their_options(ws: Workspace) -> None:
+    source, password, _ = _legacy(ws, "raw-aes", "scrypt")
+    policy = _migration_policy(ws, "raw-aes")
+    for extra in (
+        ("--key-id", "k"),
+        ("--include-names",),
+    ):
+        refused = _migrate(
+            ws,
+            source,
+            "raw-aes",
+            password,
+            "--legacy-kdf",
+            "scrypt",
+            *extra,
+            policy=policy,
+        )
+        assert (refused.code, refused.status["error"]["code"]) == (2, "USAGE_INVALID")
+    bare = ws.run(
+        "--output",
+        "json",
+        "--policy",
+        policy,
+        "migrate",
+        "--legacy-format",
+        "raw-aes",
+        "--input",
+        source,
+        "--receipt",
+        ws.path("receipt.json"),
+    )
+    assert (bare.code, bare.status["error"]["code"]) == (2, "USAGE_INVALID")
+    assert "--output and --context-file" in bare.status["error"]["message"]

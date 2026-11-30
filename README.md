@@ -113,7 +113,7 @@ someone else's key is never accepted as yours.
 | Policy | Immutable [policies](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/policy.md) with content-derived identifiers that only narrow when combined; a FIPS profile |
 | Interoperability | [COSE-HPKE](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cose.md) messages and keys; a [JavaScript implementation](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/javascript.md) for browsers, Node.js, Deno, and edge runtimes |
 | Command line | [`cryptosuite`](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cli.md) with atomic output, JSON status, and stable exit codes |
-| From v3 | [Verified migration](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/migrating-from-v3.md) of v3 encrypted files into v4 envelopes, without writing plaintext |
+| From v3 | [Verified migration](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/migrating-from-v3.md) of v3 encrypted files into v4 envelopes, without writing plaintext, and an inventory and policy-checked import of v3 keys |
 
 ## Documentation
 

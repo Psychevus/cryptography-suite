@@ -30,7 +30,7 @@ Sizes are non-blank lines at the time of writing.
 | `providers/retry.py`, `_internal/secrets.py` | 121 | Retry classification and deadlines; secret buffers. |
 | [`spec/envelope-format.md`](../spec/envelope-format.md) and its vectors | | Is the format as specified sound, and does the code match it? |
 
-### Tier 2: recipients, key services, and other formats (about 4,800 lines)
+### Tier 2: recipients, key services, and other formats (about 5,700 lines)
 
 | Component | Lines | Review focus |
 | --- | ---: | --- |
@@ -39,7 +39,7 @@ Sizes are non-blank lines at the time of writing.
 | AWS, Google Cloud, Azure, and Vault provider packages | 1,431 | Header binding, key and version selection (F-1, F-2), alias resolution, error mapping, SDK retries and timeouts. |
 | `audit/chain.py` | 367 | Canonical records, hash chain, signatures, checkpoints. |
 | `cose/` | 1,123 | COSE-HPKE, the HPKE key schedule assembled from primitives, COSE_Key validation, the COSE CBOR decoder. |
-| `legacy/`, `migration.py` | 704 | Parsing of untrusted v3 files; KDF bounds; the verifying transaction and its thread; nothing published on failure (RFC-0033). |
+| `legacy/`, `migration.py` | 1,580 | Parsing of untrusted v3 files, key files, and key stores; KDF and PBKDF2 bounds; link-safe reads; the verifying transaction and its thread; nothing published or registered on failure (RFC-0033, RFC-0034). |
 
 ### Tier 3: system interfaces (about 4,600 lines)
 
@@ -79,14 +79,16 @@ Sizes are non-blank lines at the time of writing.
     publish a release that the release workflow did not build from a tag?
 11. Can a crafted v3 file make a migration publish an envelope whose
     plaintext differs from the authenticated v3 plaintext, write plaintext
-    anywhere, or exhaust memory or time before it is refused?
+    anywhere, or exhaust memory or time before it is refused? Can a
+    crafted key file or key-store entry be imported as something it is
+    not, make an inventory follow a link, or leak a stored password?
 
 ## 3. Evidence the maintainers provide
 
 | Evidence | Where |
 | --- | --- |
 | Normative specification and positive and negative vectors | `docs/v4/spec/` |
-| Design decisions | RFC-0011 to RFC-0033 in `docs/v4/rfcs/` |
+| Design decisions | RFC-0011 to RFC-0034 in `docs/v4/rfcs/` |
 | Threat model and claims, each linked to its tests | [threat-model.md](threat-model.md) |
 | Internal audit: findings F-1 to F-12, their fixes, and residual risks | [RFC-0031](../rfcs/RFC-0031-security-audit.md) |
 | Mutation testing: 425 mutants in the core and 75 in the provider distributions, every survivor explained | RFC-0031; the harness is available on request |

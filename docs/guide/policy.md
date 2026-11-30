@@ -61,7 +61,7 @@ reader allows.
 | `provider_max_attempts` | 3 | 1 – 5 | Attempts per key-service call; only transient failures are retried. |
 | `approved_wrapping_algorithms` | `None` (any) | | Wrapping algorithms recipients may use, for sealing and opening. |
 | `require_fips_backend` | `False` | | Refuse to run unless pyca/cryptography's backend is in FIPS mode. |
-| `legacy_formats` | none | | v3 formats that may be migrated; see `Policy.migration`. |
+| `legacy_formats` | none | | v3 formats that may be migrated; see `Policy.migration`. `pem-der-unencrypted` also admits unencrypted v3 private keys. |
 | `migration_deadline` | `None` | | The UTC instant the legacy permission ends; required with `legacy_formats`. |
 
 ## Combine policies

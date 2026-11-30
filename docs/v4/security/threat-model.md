@@ -27,6 +27,7 @@ would fail if it stopped holding. A claim without both is not made.
 | Audit signing key | The application. | Confidentiality. |
 | Release artifacts | PyPI and GitHub releases. | Provenance: built from reviewed source by the release workflow. |
 | v3 files and their passwords | The caller, during a migration (RFC-0033). | The plaintext reaches only the new envelope; the password reaches only the key derivation. |
+| v3 keys and key stores | The caller's v3 directories (RFC-0034). | No key is exported; a private key reaches only the caller's HPKE provider, and an inventory decrypts nothing. |
 
 ## 2. Adversaries
 
@@ -55,7 +56,7 @@ would fail if it stopped holding. A claim without both is not made.
 | B5 | SDK to the filesystem | Other local users may race the output path. |
 | B6 | SDK to observers | Errors, audit events, metrics, and CLI output are public. |
 | B7 | Source to release | Only the release workflow publishes, from a tag, through OIDC. |
-| B8 | v3 file to a legacy adapter | Untrusted, like B1: the format and key derivation are declared, never detected, and every header field, length, and KDF parameter is bounded. |
+| B8 | v3 file to a legacy adapter | Untrusted, like B1: the format and key derivation are declared, never detected, and every header field, length, and KDF parameter is bounded. Key files and key-store entries are identified by structure, bounded before decryption, read without following links, and quarantined when they cannot be trusted. |
 
 ## 4. Claims
 
@@ -95,6 +96,7 @@ would fail if it stopped holding. A claim without both is not made.
 | --- | --- | --- | --- |
 | C-22 | A migration publishes an envelope only when the whole v3 input authenticated under its GCM tag and an independent reopening of the new envelope produced the same plaintext. On any failure, cancellation included, nothing is published, no plaintext is written, and the source is unchanged. | The legacy tag is checked at the end of the stream; a second thread reopens the envelope through `open_stream` and compares a keyed digest and length; the transactional sink commits last (RFC-0033). | `tests/integration/test_legacy_migration.py`. |
 | C-23 | A v3 file is read only as the format and key derivation that the policy and the caller name: nothing is detected, a `csf-v2` header is never read as `csf-v1`, and declared KDF parameters are bounded. The permission ends at the policy's deadline, and `restrict` never grants it. | `Policy.legacy_formats` and `migration_deadline`; `LegacyKdf` bounds; strict CSF headers and Base64. | `tests/integration/test_legacy_migration.py`, `tests/unit/test_policy_migration.py`, `tests/cli/test_cli.py`. |
+| C-24 | v3 key material is never exported. An inventory decrypts no key and never reads a stored password. An import accepts only an X25519 or P-384 key that the policy permits, an unencrypted private key only under `pem-der-unencrypted`, bounds the key file's PBKDF2 work before decrypting, and registers nothing when it fails. | Structure identified from the PEM label or DER shape; PBES2 parameters read first; the HPKE provider as the only destination (RFC-0034). | `tests/integration/test_legacy_keys.py`, `tests/cli/test_cli.py`. |
 
 ### Observability, local system, and interfaces
 
@@ -139,6 +141,10 @@ users will read it.
   future quantum adversary.
 - **FIPS validation.** `Policy.fips()` restricts algorithms; no validation
   or certification is claimed.
+- **v3 keys exposed before migration.** A key that 3.0.0 stored with its
+  password beside it (RFC-0034 K-1), or stored unencrypted, may already
+  be known to anyone who could read the directory. The inventory reports
+  it; only replacing the key ends the exposure.
 - **The strength of v3 data.** A migrated file is no stronger than its v3
   password and key derivation were, and a `csf-v1` header was never
   authenticated (the receipt records a warning). Migration ends the

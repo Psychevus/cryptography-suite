@@ -81,7 +81,7 @@ $ cryptosuite --provider-config keys.json decrypt --input - --output out.pdf \
 | `provider health` | Checks each configured provider. | No |
 | `policy validate` | Checks the `--policy` document offline and prints its identifier. | No |
 | `doctor` | Reports versions, ML-KEM and FIPS availability, filesystem guarantees, and whether the given policy and configuration are valid. | No |
-| `migrate` | Moves a v3 file into a verified v4 envelope ([Migrating from version 3](migrating-from-v3.md)). A dry run unless `--execute --backup-confirmed`. | Yes, to verify |
+| `migrate` | Moves a v3 file into a verified v4 envelope, inventories a v3 key store (`local-keystore`), or checks a v3 key file (`pem-der`) ([Migrating from version 3](migrating-from-v3.md)). A file migration is a dry run unless `--execute --backup-confirmed`. | To verify a file migration |
 
 Global options go before the command:
 

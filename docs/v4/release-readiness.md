@@ -33,7 +33,7 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | `4.0.0a1` | Canonical skeleton; root API and error drafts | Met | 15-name root (`tests/contract/test_root_api.py`), typed error families |
 | `4.0.0a2` | Normative envelope specification, parser, vectors | Met | `docs/v4/spec/`, vectors checked against an independent reader |
 | `4.0.0a3` | Streaming and atomic paths; initial provider conformance | Met | Transactional sinks with failure injection; `providers.conformance` |
-| `4.0.0b1` | Provider and policy contracts functional; migration dry run | Met | Contracts are functional; `migrate_legacy` and `cryptosuite migrate` dry-run and publish verified migrations of every v3 content format ([RFC-0033](rfcs/RFC-0033-legacy-migration.md)). |
+| `4.0.0b1` | Provider and policy contracts functional; migration dry run | Met | Contracts are functional; `migrate_legacy` and `cryptosuite migrate` dry-run and publish verified migrations of every v3 content format ([RFC-0033](rfcs/RFC-0033-legacy-migration.md)), and inventory v3 key stores and import v3 keys under the policy ([RFC-0034](rfcs/RFC-0034-key-material-migration.md)). |
 | `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Partial | Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection; failed migrations publish nothing and never touch the source. No live-service tests. |
 | `4.0.0rc1` | API, CLI, JSON, and format frozen | Open | The freeze can be enforced (`tests/contract/snapshots/public-surface.txt`); the decision to freeze has not been taken. |
 | `4.0.0rc2` | Independent audit complete, remediation landed | External | [Proposed scope](security/audit-scope.md) |

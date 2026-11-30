@@ -130,6 +130,17 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   shared `Protector` and audit chain are stressed by concurrent threads
   during rotation; and every untrusted-input boundary, including the CLI,
   is fuzzed. The weekly deep run raises the budgets 25-fold.
+- Key-material migration (RFC-0034): `inventory_keystore` describes a v3
+  `LocalKeyStore` without decrypting any key, quarantines what it cannot
+  trust, and reports unencrypted keys, weak key-file encryption, and
+  passwords stored beside their keys: 3.0.0 wrote them there in clear
+  (finding K-1), so its keystore keys must be treated as unencrypted.
+  `import_legacy_key` registers a v3 PEM or DER key with an HPKE provider
+  under the policy, accepting only X25519 and P-384, an unencrypted private
+  key only under `pem-der-unencrypted`, and nothing else; no key material is
+  exported. `cryptosuite migrate` runs both, and `cs-key-inventory/1` and
+  `cs-key-import-receipt/1` record them. The vectors were made by v3's own
+  keystore and serializers.
 - Legacy migration (RFC-0008, RFC-0033): `cryptography_suite.legacy` reads
   the v3 encrypted formats (`raw-aes` and `password-aes-v3` of the 3.0.0
   release, and the unreleased `csf-v2` and `csf-v1`), with every key

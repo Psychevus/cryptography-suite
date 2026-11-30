@@ -43,12 +43,21 @@ from ..envelope import codec as envelope_codec
 from ..envelope.suites import SUITE_1_NAME
 from ..errors import CryptographySuiteError, ErrorCode, OperationalError
 from ..legacy import LegacyFormat, LegacyKdf
-from ..migration import migrate_legacy
+from ..legacy._keys import MAX_KEY_FILE_BYTES, key_structure
+from ..migration import (
+    INVENTORY_SCHEMA,
+    KEY_IMPORT_SCHEMA,
+    RECEIPT_SCHEMA,
+    KeyPurpose,
+    import_legacy_key,
+    inventory_keystore,
+    migrate_legacy,
+)
 from ..policy import SCHEMA as POLICY_SCHEMA
 from ..policy import Policy, fips_backend_active
 from ..protector import Protector, inspect_envelope
 from ..providers import KeyProvider, ProviderRequest
-from ..providers.hpke import HpkeKem
+from ..providers.hpke import HpkeKem, HpkeRecipientProvider
 from ..streaming import TransactionalSink, file_sink, filesystem_capabilities
 from .config import (
     CONTEXT_SCHEMA,
@@ -63,6 +72,9 @@ from .config import (
 )
 
 STATUS_SCHEMA: Final = "cryptosuite-status/1"
+_KEY_FORMATS: Final = frozenset(
+    {LegacyFormat.LOCAL_KEYSTORE.value, LegacyFormat.PEM_DER.value}
+)
 _MAX_TIMEOUT_SECONDS: Final = 24 * 60 * 60
 _LOG_LEVELS: Final = {"error": 0, "warning": 1, "info": 2}
 
@@ -351,22 +363,39 @@ def _legacy_password(session: _Session) -> bytes:
     return session.prompt("Legacy password: ").encode("utf-8")
 
 
-def _migrate(session: _Session) -> dict[str, Any]:
-    args = session.args
-    policy = load_policy(args.policy)
-    context = load_context(args.context_file)
-    kdf = None if args.legacy_kdf is None else LegacyKdf(args.legacy_kdf)
-    protector, _ = _protector(session, policy, needs_secret=True)
-    password = _legacy_password(session)
-    receipt_path = Path(args.receipt).absolute()
+def _receipt_sink(session: _Session, policy: Policy) -> TransactionalSink:
+    receipt_path = Path(session.args.receipt).absolute()
     try:
-        receipt_sink = file_sink(
+        return file_sink(
             output_root=receipt_path.parent,
             relative_destination=receipt_path.name,
             policy=policy,
         )
     except ValueError:
         raise UsageError("the receipt path is not allowed") from None
+
+
+def _refuse_options(session: _Session, options: dict[str, object]) -> None:
+    for option, value in options.items():
+        if value:
+            raise UsageError(f"{option} is not used with {session.args.legacy_format}")
+
+
+def _migrate(session: _Session) -> dict[str, Any]:
+    args = session.args
+    if args.legacy_format in _KEY_FORMATS:
+        return _migrate_keys(session)
+    _refuse_options(
+        session, {"--key-id": args.key_id, "--include-names": args.include_names}
+    )
+    if args.output_path is None or args.context_file is None:
+        raise UsageError(f"{args.legacy_format} needs --output and --context-file")
+    policy = load_policy(args.policy)
+    context = load_context(args.context_file)
+    kdf = None if args.legacy_kdf is None else LegacyKdf(args.legacy_kdf)
+    protector, _ = _protector(session, policy, needs_secret=True)
+    password = _legacy_password(session)
+    receipt_sink = _receipt_sink(session, policy)
     try:
         with _input(session) as source:
             destination = (
@@ -397,6 +426,106 @@ def _migrate(session: _Session) -> dict[str, Any]:
         raise
     session.warnings.extend(receipt.warnings)
     return {"receipt": json.loads(document)}
+
+
+def _migrate_keys(session: _Session) -> dict[str, Any]:
+    """Inventory a v3 keystore, or check and describe one v3 key file."""
+    args = session.args
+    _refuse_options(
+        session,
+        {
+            "--output": args.output_path,
+            "--overwrite": args.overwrite,
+            "--context-file": args.context_file,
+            "--legacy-kdf": args.legacy_kdf,
+            "--backup-confirmed": args.backup_confirmed,
+            "--execute": args.execute,
+            "--secret-fd": args.secret_fd is not None,
+            "--secret-stdin": args.secret_stdin,
+        },
+    )
+    keystore = args.legacy_format == LegacyFormat.LOCAL_KEYSTORE.value
+    if keystore:
+        _refuse_options(
+            session, {"--key-id": args.key_id, "--password-fd": args.password_fd}
+        )
+        if args.input == "-":
+            raise UsageError("a local keystore is a directory, not stdin")
+    else:
+        _refuse_options(session, {"--include-names": args.include_names})
+        if args.key_id is None:
+            raise UsageError("pem-der needs --key-id, the name the key will have")
+    policy = load_policy(args.policy)
+    receipt_sink = _receipt_sink(session, policy)
+    try:
+        if keystore:
+            result = _inventory(session, policy)
+        else:
+            result = _import_key(session, policy)
+        receipt_sink.write(result.pop("document").encode("utf-8") + b"\n")
+        receipt_sink.commit()
+    except BaseException:
+        receipt_sink.abort()
+        raise
+    return result
+
+
+def _inventory(session: _Session, policy: Policy) -> dict[str, Any]:
+    inventory = inventory_keystore(
+        Path(session.args.input),
+        policy=policy,
+        include_names=session.args.include_names,
+    )
+    document = inventory.to_json()
+    parsed = json.loads(document)
+    summary = parsed["summary"]
+    if summary["password_in_metadata"]:
+        session.warnings.append(
+            f"{summary['password_in_metadata']} key(s) have their password stored "
+            "beside them; treat them as unencrypted and replace them"
+        )
+    if summary["unencrypted"]:
+        session.warnings.append(
+            f"{summary['unencrypted']} private key(s) are stored unencrypted"
+        )
+    if summary["quarantined"]:
+        session.warnings.append(
+            f"{summary['quarantined']} entry(ies) were quarantined; see the inventory"
+        )
+    return {"document": document, "inventory": parsed, **summary}
+
+
+def _import_key(session: _Session, policy: Policy) -> dict[str, Any]:
+    with _input(session) as source:
+        data = source.read(MAX_KEY_FILE_BYTES + 1)
+    # The structure, not a guess, decides whether a password is asked for.
+    _, structure, _ = key_structure(data)
+    password = None
+    if structure == "encrypted":
+        password = _legacy_password(session)
+    else:
+        _refuse_options(session, {"--password-fd": session.args.password_fd})
+    try:
+        receipt = import_legacy_key(
+            HpkeRecipientProvider(),
+            session.args.key_id,
+            data,
+            policy=policy,
+            purpose=KeyPurpose.HPKE_RECIPIENT,
+            password=password,
+        )
+    except ValueError:
+        raise UsageError(
+            "the key id is not valid, or the password is empty or too long"
+        ) from None
+    document = receipt.to_json()
+    session.warnings.extend(receipt.warnings)
+    return {
+        "document": document,
+        "receipt": json.loads(document),
+        "key_version": receipt.key.version,
+        "public_key_text": receipt.public_key_text,
+    }
 
 
 def _provider_health(session: _Session) -> dict[str, Any]:
@@ -449,7 +578,15 @@ def _doctor(session: _Session) -> dict[str, Any]:
             "suites": [SUITE_1_NAME],
         },
         "schemas": sorted(
-            (STATUS_SCHEMA, PROVIDER_CONFIG_SCHEMA, CONTEXT_SCHEMA, POLICY_SCHEMA)
+            (
+                STATUS_SCHEMA,
+                PROVIDER_CONFIG_SCHEMA,
+                CONTEXT_SCHEMA,
+                POLICY_SCHEMA,
+                RECEIPT_SCHEMA,
+                INVENTORY_SCHEMA,
+                KEY_IMPORT_SCHEMA,
+            )
         ),
     }
     if session.args.policy is not None:
@@ -565,7 +702,9 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
         sub.set_defaults(handler=handler, label=label or name)
         return sub
 
-    def io_options(sub: argparse.ArgumentParser, *, output: bool = True) -> None:
+    def io_options(
+        sub: argparse.ArgumentParser, *, output: bool = True, required: bool = True
+    ) -> None:
         sub.add_argument(
             "--input",
             required=True,
@@ -576,7 +715,7 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
             sub.add_argument(
                 "--output",
                 dest="output_path",
-                required=True,
+                required=required,
                 metavar="PATH",
                 help="output file; it appears only once the operation succeeds",
             )
@@ -600,11 +739,11 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
             help="read the private key PEM from stdin",
         )
 
-    def context_option(sub: argparse.ArgumentParser) -> None:
+    def context_option(sub: argparse.ArgumentParser, *, required: bool = True) -> None:
         sub.add_argument(
             "--context-file",
             action="append",
-            required=True,
+            required=required,
             metavar="PATH",
             help="cryptosuite-context/1 file; repeat to merge several",
         )
@@ -637,20 +776,37 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
     )
     secret_options(rewrap)
 
-    migrate = command("migrate", _migrate, "convert a legacy file (RFC-0008)")
-    io_options(migrate)
-    context_option(migrate)
+    migrate = command(
+        "migrate",
+        _migrate,
+        "move a v3 file into v4, inventory a v3 keystore, or check a v3 key file",
+    )
+    io_options(migrate, required=False)
+    context_option(migrate, required=False)
     migrate.add_argument(
         "--legacy-format",
         required=True,
         choices=tuple(item.value for item in LegacyFormat),
-        help="the legacy format of the input",
+        help="the legacy format of the input; local-keystore and pem-der are "
+        "v3 keys, the others encrypted files (which need --output and "
+        "--context-file)",
     )
     migrate.add_argument(
         "--receipt",
         required=True,
         metavar="PATH",
-        help="where to write the cs-migration-receipt/1 receipt; must not exist",
+        help="where to write the receipt, or the inventory of a keystore; "
+        "must not exist",
+    )
+    migrate.add_argument(
+        "--key-id",
+        metavar="NAME",
+        help="pem-der: the name the key will have as an HPKE recipient",
+    )
+    migrate.add_argument(
+        "--include-names",
+        action="store_true",
+        help="local-keystore: also report the key names v3 stored",
     )
     migrate.add_argument(
         "--legacy-kdf",

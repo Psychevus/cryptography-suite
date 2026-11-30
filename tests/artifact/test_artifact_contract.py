@@ -35,6 +35,7 @@ RUNTIME_FILES = {
     "cryptography_suite/errors.py",
     "cryptography_suite/legacy/__init__.py",
     "cryptography_suite/legacy/_adapters.py",
+    "cryptography_suite/legacy/_keys.py",
     "cryptography_suite/legacy/formats.py",
     "cryptography_suite/migration.py",
     "cryptography_suite/lifecycle/__init__.py",

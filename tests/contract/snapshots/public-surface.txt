@@ -237,9 +237,22 @@ module cryptography_suite.lifecycle
       DESTROYED = 'DESTROYED'
 
 module cryptography_suite.migration
+  constant INVENTORY_SCHEMA: str = 'cs-key-inventory/1'
+  constant KEY_IMPORT_SCHEMA: str = 'cs-key-import-receipt/1'
+  class KeyImportReceipt(operation_id: str, purpose: str, source_sha256: str, source_bytes: int, encoding: str, private: bool, encrypted: bool, algorithm: str, fingerprint_sha256: str, key: KeyRef, wrapping_algorithm: str, public_key_text: str, policy_id: str, started_at: datetime, completed_at: datetime, warnings: tuple[str, ...], schema_version: str = 'cs-key-import-receipt/1') -> None
+      method to_json() -> str
+  class KeyPurpose(StrEnum)
+      HPKE_RECIPIENT = 'hpke-recipient'
+  class KeystoreEntry(key_id: str | None, status: str, reason: str | None = None, name_sha256: str | None = None, file_sha256: str | None = None, file_bytes: int | None = None, encrypted: bool | None = None, algorithm: str | None = None, fingerprint_sha256: str | None = None, verified: bool = False, v3_type: str | None = None, created: str | None = None, name: str | None = None, v4_use: str | None = None, findings: tuple[str, ...] = ()) -> None
+      method to_dict() -> dict[str, Any]
+  class KeystoreInventory(operation_id: str, policy_id: str, started_at: datetime, completed_at: datetime, entries: tuple[KeystoreEntry, ...], ignored_entries: int, schema_version: str = 'cs-key-inventory/1') -> None
+      method to_json() -> str
   class MigrationReceipt(operation_id: str, dry_run: bool, legacy_format: str, kdf: str, source_sha256: str, source_bytes: int, plaintext_bytes: int, envelope_sha256: str, envelope_bytes: int, recipients: tuple[KeyRef, ...], policy_id: str, context_commitment_id: str | None, started_at: datetime, completed_at: datetime, verification: str, warnings: tuple[str, ...], schema_version: str = 'cs-migration-receipt/1') -> None
       method to_json() -> str
   constant RECEIPT_SCHEMA: str = 'cs-migration-receipt/1'
+  constant UNENCRYPTED_KEY_GRANT: str = 'pem-der-unencrypted'
+  function import_legacy_key(provider: HpkeRecipientProvider, key_id: str, source: bytes | bytearray, *, policy: Policy, purpose: KeyPurpose | str, password: bytes | bytearray | None = None) -> KeyImportReceipt
+  function inventory_keystore(directory: str | PathLike[str], *, policy: Policy, include_names: bool = False) -> KeystoreInventory
   function migrate_legacy(protector: Protector, source: BinaryIO, destination: TransactionalSink | None, *, legacy_format: LegacyFormat | str, password: bytes, context: EncryptionContext, kdf: LegacyKdf | None = None, backup_confirmed: bool = False, cancel: Callable[[], bool] | None = None) -> MigrationReceipt
 
 module cryptography_suite.policy
@@ -494,11 +507,13 @@ cli cryptosuite
     option --input PATH|- required
   command migrate
     option --input PATH|- required
-    option --output PATH required
+    option --output PATH
     option --overwrite
-    option --context-file PATH required
+    option --context-file PATH
     option --legacy-format {csf-v2, csf-v1, raw-aes, password-aes-v3, local-keystore, pem-der} required
     option --receipt PATH required
+    option --key-id NAME
+    option --include-names
     option --legacy-kdf {scrypt, pbkdf2, argon2}
     option --password-fd FD
     option --backup-confirmed
@@ -558,4 +573,7 @@ schemas
   json cs-audit-chain/1
   json cs-audit-chain/2
   json cs-audit/1
+  json cs-key-import-receipt/1
+  json cs-key-inventory/1
+  json cs-migration-receipt/1
   json cs-policy/1

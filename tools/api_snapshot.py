@@ -228,6 +228,7 @@ def _schemas() -> Iterator[str]:
     config = importlib.import_module("cryptography_suite.cli.config")
     policy = importlib.import_module("cryptography_suite.policy")
     chain = importlib.import_module("cryptography_suite.audit.chain")
+    migration = importlib.import_module("cryptography_suite.migration")
     codec = importlib.import_module("cryptography_suite.envelope.codec")
     suites = importlib.import_module("cryptography_suite.envelope.suites")
     yield f"  envelope {codec.FORMAT_NAME} {codec.MAJOR_VERSION}.{codec.MINOR_VERSION}"
@@ -244,6 +245,9 @@ def _schemas() -> Iterator[str]:
             "cs-audit/1",
             chain.SCHEMA,
             chain.HYBRID_SCHEMA,
+            migration.RECEIPT_SCHEMA,
+            migration.INVENTORY_SCHEMA,
+            migration.KEY_IMPORT_SCHEMA,
         )
     ):
         yield f"  json {schema}"

@@ -51,14 +51,14 @@ redacted.
 | `POLICY_INVALID` | `PolicyError` | 2 | A policy or configuration is invalid, such as an enterprise policy without an audit sink. | Fix the configuration. |
 | `POLICY_DENIED` | `PolicyError` | 5 | The policy forbids the operation: a provider, an algorithm, a missing context key, or a migration without a confirmed backup. | Fix the request or the policy. |
 | `KEY_STATE_DENIED` | `PolicyError` | 5 | The key version is disabled or destroyed. | When opening, another recipient is tried first. Re-enable the key or recover from escrow. |
-| `LEGACY_DENIED` | `PolicyError` | 5 | The policy does not permit migrating this v3 format, or its migration deadline has passed. | Use `Policy.migration` with the format and a deadline. |
+| `LEGACY_DENIED` | `PolicyError` | 5 | The policy does not permit migrating this v3 format, or an unencrypted v3 private key without `pem-der-unencrypted`, or its migration deadline has passed. | Use `Policy.migration` with the format and a deadline. |
 | `PROVIDER_UNAVAILABLE` | `ProviderError` | 7 | The key service failed or returned something unexpected. | Retried automatically when transient. Check the service. |
 | `PROVIDER_TIMEOUT` | `ProviderError` | 7 | The operation's deadline passed. | Retried automatically. Check latency and `provider_timeout_ms`. |
 | `PROVIDER_RATE_LIMITED` | `ProviderError` | 7 | The key service throttled the request. | Retried automatically. Raise the quota, or use hierarchical keys. |
 | `PROVIDER_AUTH_FAILED` | `ProviderError` | 6 | The key service refused the caller's credentials or permissions. | Check credentials and key permissions. |
 | `KEY_NOT_FOUND` | `ProviderError` | 6 | No recipient names a trusted key, or the key does not exist. | Add the key to the `Protector`, or to `decryption_keys`. |
 | `KEY_VERSION_STALE` | `ProviderError` | 6 | The key service answered for a different version than requested. | Check the key configuration. |
-| `CAPABILITY_UNSUPPORTED` | `ProviderError` | 6 | The key cannot do this: wrap with a public-only key, a wrong key type, quorum shares still missing. | Use a key with the capability. |
+| `CAPABILITY_UNSUPPORTED` | `ProviderError` | 6 | The key cannot do this: wrap with a public-only key, a wrong key type (including a v3 key an HPKE recipient cannot use), quorum shares still missing. | Use a key with the capability. |
 | `MIGRATION_VERIFY_FAILED` | `MigrationError` | 10 | The migrated envelope did not reopen to the same plaintext; nothing was published. | Check that the protector can open what it seals, and report it. |
 | `MIGRATION_INCOMPLETE`, `MIGRATION_CONFLICT` | `MigrationError` | 10 | Reserved for a resumable migration store (RFC-0033). | |
 | `IO_FAILED` | `OperationalError` | 8 | Reading, writing, or committing failed, or a required audit record could not be written. | Check storage and the audit sink. |

@@ -147,9 +147,146 @@ never taken from an argument or the environment. The private key is needed
 because the new envelope is opened again to verify it. The policy file is
 `Policy.migration(...).to_json()`.
 
-## What is not migrated
+## Keys and key stores
 
-v3 key stores (`local-keystore`) and loose key files (`pem-der`) are key
-material, not encrypted content; their migration is not implemented. Import
-such keys into your key service with its own tools, or keep them only as
-long as you need them to decrypt v3 data.
+v3 also left keys behind: a `LocalKeyStore` directory of `.pem` keys with
+`.json` metadata, and key files from `serialize_private_key`,
+`serialize_public_key`, and `to_pem`. v4 never exports key material and
+keeps local keys only as HPKE recipients, so keys are inventoried and
+checked, not converted.
+
+> **Warning:** `LocalKeyStore.add_key(..., password=...)` of 3.0.0 wrote the
+> password into the key's `.json` file, next to the key it protects. Anyone
+> who can read such a directory can decrypt its keys. Treat every key of a
+> 3.0.0 keystore as stored unencrypted, and replace it.
+
+### Inventory a key store
+
+`inventory_keystore` describes each key without decrypting any of them. To
+show the result, this builds a key store as 3.0.0 wrote it:
+
+```python
+import json
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
+
+keystore = Path("v3-keys")
+keystore.mkdir()
+signing_key = ed25519.Ed25519PrivateKey.generate()
+(keystore / "3f2a9c41d07e5b18.pem").write_bytes(
+    signing_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.BestAvailableEncryption(b"v3 password"),
+    )
+)
+(keystore / "3f2a9c41d07e5b18.json").write_text(
+    json.dumps({"name": "release signing", "type": "ed25519", "password": "v3 password"})
+)
+```
+
+```python
+from cryptography_suite.migration import inventory_keystore
+
+key_policy = Policy.migration(
+    deadline=datetime.now(UTC) + timedelta(days=90),
+    legacy_formats=["local-keystore", "pem-der"],
+)
+inventory = inventory_keystore(keystore, policy=key_policy)
+for entry in inventory.entries:
+    print(entry.key_id, entry.v4_use, entry.findings)
+# 3f2a9c41d07e5b18 none ('metadata-unverified', 'password-in-metadata', 'weak-key-encryption')
+Path("keystore-inventory.json").write_text(inventory.to_json())
+```
+
+Each entry reports the algorithm and fingerprint (verified for unencrypted
+keys, claimed by the metadata otherwise), whether v4 can use the key, and
+findings:
+
+| Finding | Meaning |
+| --- | --- |
+| `password-in-metadata` | The password is stored beside the key (3.0.0). Replace the key. |
+| `unencrypted-private-key` | The key is stored unencrypted. |
+| `weak-key-encryption` | The key file is encrypted with fewer than 600,000 PBKDF2 iterations; v3 used 2,048. |
+| `unsupported-key-encryption` | The key file is encrypted with a scheme v3 did not write. |
+| `metadata-missing`, `metadata-invalid`, `metadata-unverified` | The metadata is absent, malformed, or could not be checked against an encrypted key. |
+| `metadata-mismatch` | The metadata disagrees with the key: its type, fingerprint, or encryption. |
+| `unknown-metadata-fields` | The metadata has fields v3 did not write. |
+
+`v4_use` is `hpke-recipient` for an X25519 or P-384 key that v3 did not use
+to sign, `unknown` for an encrypted key whose metadata does not say, and
+`none` otherwise. Entries v4 cannot read safely, such as links, oversized
+files, or names with unexpected characters, are quarantined with a reason.
+The names stored in the metadata are left out unless you pass
+`include_names=True`.
+
+v3 keystore keys are Ed25519, ECDSA, and RSA keys used for signatures and
+RSA decryption. v4 has no local provider for them: keep them only as long as
+you need to verify old signatures or decrypt old data, or import them into
+your key service with its own tools.
+
+### Import a key file
+
+A key v3 encrypted to, an X25519 key, can stay in use as a v4 HPKE
+recipient, so a public key you already published keeps working:
+
+```python
+from cryptography.hazmat.primitives.asymmetric import x25519
+
+from cryptography_suite.migration import KeyPurpose, import_legacy_key
+
+# A key file as 3.0.0's serialize_private_key wrote it.
+ecies_key = x25519.X25519PrivateKey.generate()
+v3_key_file = ecies_key.private_bytes(
+    serialization.Encoding.PEM,
+    serialization.PrivateFormat.PKCS8,
+    serialization.BestAvailableEncryption(b"v3 password"),
+)
+
+recipients = HpkeRecipientProvider()
+key_receipt = import_legacy_key(
+    recipients,
+    "partner",
+    v3_key_file,
+    policy=key_policy,
+    purpose=KeyPurpose.HPKE_RECIPIENT,
+    password=b"v3 password",
+)
+partner = Protector(provider=recipients, policy=Policy(), primary_key=key_receipt.key)
+sealed = partner.seal(b"for the partner", context=context)
+assert partner.open(sealed, context=context) == b"for the partner"
+print(key_receipt.wrapping_algorithm)  # cs4-hpke-x25519-hkdf-sha256-aes-256-gcm
+```
+
+A private key becomes an identity and a public key a recipient that can
+only be sealed to. The rules:
+
+- Only X25519 and EC P-384 keys are accepted; anything else is
+  `CAPABILITY_UNSUPPORTED`. Declare `KeyPurpose.HPKE_RECIPIENT` only for a
+  key that was used for key agreement or decryption, never for one that
+  signed. v3 used EC keys only to sign, so a P-384 import carries a warning.
+- PEM and DER PKCS #8 and SubjectPublicKeyInfo are read; the structure comes
+  from the PEM label or the DER shape. The password is required exactly
+  when the key is encrypted.
+- An unencrypted private key also needs the `pem-der-unencrypted` grant in
+  the policy.
+- The policy's provider and algorithm lists apply: a FIPS policy accepts
+  P-384 keys and refuses X25519.
+- Nothing is written or exported. The receipt (`cs-key-import-receipt/1`)
+  records the key's fingerprint, its v4 reference, and its public key text.
+
+### With the command line
+
+```console
+$ cryptosuite --policy migration-policy.json migrate \
+      --legacy-format local-keystore --input ./keys --receipt inventory.json
+$ cryptosuite --policy migration-policy.json migrate \
+      --legacy-format pem-der --input partner.pem --key-id partner \
+      --receipt partner-import.json
+Legacy password:
+```
+
+The second command checks the key and reports its `key_version` and
+`public_key_text`, which go into a provider configuration. The password is
+asked for only when the key is encrypted.
