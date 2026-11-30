@@ -114,6 +114,41 @@ def _tlv(tag: int, content: bytes) -> bytes:
     return bytes([tag, 0x80 | len(length)]) + length + content
 
 
+#: X25519, Ed25519, X448, Ed448: the raw-key algorithms v3 could write.
+RAW_KEY_OIDS = ["2b656e", "2b6570", "2b656f", "2b6571"]
+
+
+def _raw_private_key(oid: str, size: int) -> bytes:
+    """A PKCS #8 key whose raw private key has ``size`` bytes."""
+    return _tlv(
+        0x30,
+        _tlv(0x02, b"\x00")
+        + _tlv(0x30, _tlv(0x06, bytes.fromhex(oid)))
+        + _tlv(0x04, _tlv(0x04, bytes(size))),
+    )
+
+
+@pytest.mark.parametrize("oid", RAW_KEY_OIDS)
+@pytest.mark.parametrize("size", [0, 1, 31, 33])
+def test_a_raw_key_of_the_wrong_length_is_format_invalid(oid: str, size: int) -> None:
+    """Found by the coverage-guided fuzzer (fuzz/fuzz_keys.py, #210).
+
+    OpenSSL reports such a key as an internal error, which escaped the
+    reader as ``cryptography.exceptions.InternalError`` instead of its
+    documented ``EnvelopeError``.
+    """
+    der = _raw_private_key(oid, size)
+    pem = (
+        b"-----BEGIN PRIVATE KEY-----\n"
+        + base64.encodebytes(der)
+        + b"-----END PRIVATE KEY-----\n"
+    )
+    for data in (der, pem):
+        with pytest.raises(EnvelopeError) as raised:
+            _keys.parse_key(data, password=None)
+        assert _code(raised) is ErrorCode.FORMAT_INVALID
+
+
 def _items(der: bytes) -> list[tuple[int, bytes]]:
     items, offset = [], 0
     while offset < len(der):

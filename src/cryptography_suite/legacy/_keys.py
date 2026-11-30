@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
-from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.exceptions import InternalError, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import (
     dsa,
@@ -354,10 +354,11 @@ def parse_key(data: bytes, *, password: bytes | None) -> ParsedKey:
             public_key = private_key.public_key()
     except UnsupportedAlgorithm:
         raise _unsupported() from None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, InternalError):
         # The library's message can describe the key or the password; it is
         # replaced, not chained. A wrong password and changed encrypted bytes
-        # cannot be told apart.
+        # cannot be told apart. OpenSSL reports a raw key of the wrong length
+        # (X25519, Ed25519) as an internal error, found by fuzzing.
         if structure == "encrypted":
             raise AuthenticationError() from None
         raise _invalid() from None
