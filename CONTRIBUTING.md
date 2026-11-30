@@ -117,7 +117,10 @@ Releases follow [RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.m
    first release of a distribution, register a pending trusted publisher
    for it on PyPI: workflow `release.yml`, environment `pypi` for the core
    and `pypi-<provider>` for a provider (for example `pypi-aws-kms`). PyPI
-   refuses the files of a distribution it has no publisher for.
+   refuses the files of a distribution it has no publisher for, and holds
+   at most three pending publishers at a time: register three, approve
+   those environments first, register the rest once their projects exist,
+   then approve the remaining environments of the same run.
 3. The release workflow verifies the tag, changelog, and full quality gate;
    builds every distribution reproducibly; generates a CycloneDX SBOM; attests build provenance;
    and, after approval of the protected `pypi` and `pypi-<provider>`
