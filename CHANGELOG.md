@@ -273,6 +273,10 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     It found 70 guards and limits that no test pinned; each now has a test.
     377 mutants are detected, and the other 48 are equivalent: each is
     refused next by another check, with the same error.
+  - Mutation testing of the five provider distributions made 75 mutants;
+    74 are detected and one is equivalent. The eight gaps, all exact
+    boundaries (deadlines, KEM ciphertext lengths, key validity instants,
+    queue bounds), now have tests.
   - The AWS KMS and Vault Transit READMEs build their clients with timeouts
     inside the policy deadline: boto3 and hvac set timeouts per client, so the
     deadline cannot cut a call in flight short.

@@ -312,6 +312,34 @@ or is equivalent.
   These checks are kept on purpose: they fail early, bound work before
   allocation, and give the specific error.
 
+### Provider distributions
+
+A second run applied the same operators to the five provider distributions,
+with each package's tests, including the real-SDK tests.
+
+| Package | Mutants | Detected | Equivalent |
+| --- | ---: | ---: | ---: |
+| `cryptography-suite-aws-kms` | 14 | 14 | 0 |
+| `cryptography-suite-gcp-kms` | 20 | 19 | 1 |
+| `cryptography-suite-azure-keyvault` | 16 | 16 | 0 |
+| `cryptography-suite-hashicorp-vault` | 18 | 18 | 0 |
+| `cryptography-suite-opentelemetry` | 7 | 7 | 0 |
+| **Total** | **75** | **74** | **1** |
+
+The first pass left nine survivors. Eight were test gaps, all at an exact
+boundary, now closed in `tests/provider_packages/test_provider_boundaries.py`:
+
+- a deadline reached exactly, refused before the SDK is called (Google
+  Cloud, Azure);
+- a KEM ciphertext no longer than its encapsulation, refused without a
+  `Decapsulate` call (Google Cloud);
+- an Azure key version that expires, or becomes valid, at the current
+  instant;
+- both bounds of the OpenTelemetry sink's queue.
+
+The equivalent mutant extends the HKDF-Expand loop of the Google Cloud KEM
+key schedule by one block, which the truncation that follows discards.
+
 ## Test and validation requirements
 
 | Test file | Covers |
@@ -327,6 +355,7 @@ or is equivalent.
 | `tests/provider_packages/test_azure_keyvault_client.py` | F-10, F-11, and the Azure provider through the real SDK pipeline. |
 | `tests/provider_packages/test_aws_kms_client.py` | F-12, and the AWS provider through the real boto3 client. |
 | `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py` | Mutation-testing gaps. |
+| `tests/provider_packages/test_provider_boundaries.py` | Mutation-testing gaps in the provider distributions. |
 
 Each finding's regression test fails on `18211e6` and passes after the
 fix; this was verified by running the tests against that commit. The suite

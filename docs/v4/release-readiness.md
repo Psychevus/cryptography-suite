@@ -44,7 +44,7 @@ beta and stable engineering gates are met. What remains is of two kinds:
 
 | Gate | Status | Evidence or gap |
 | --- | --- | --- |
-| Independent design and code audit after freeze, remediation independently validated | External | Internal audit and mutation testing done ([RFC-0031](rfcs/RFC-0031-security-audit.md), F-1 to F-12); [threat model](security/threat-model.md) and audit scope ready. |
+| Independent design and code audit after freeze, remediation independently validated | External | Internal audit done ([RFC-0031](rfcs/RFC-0031-security-audit.md), F-1 to F-12), with mutation testing of the core (425 mutants) and the provider distributions (75 mutants), every survivor a closed gap or explained; [threat model](security/threat-model.md) and audit scope ready. |
 | Fresh independent security scan | External | |
 | No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every internal finding is fixed with a regression test. The residual risks in RFC-0031 have rationale and compensating controls, but no named owner or expiry yet. |
 | Design-partner soak with incident and rollback report | External | |

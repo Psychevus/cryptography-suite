@@ -85,7 +85,7 @@ Sizes are non-blank lines at the time of writing.
 | Design decisions | RFC-0011 to RFC-0031 in `docs/v4/rfcs/` |
 | Threat model and claims, each linked to its tests | [threat-model.md](threat-model.md) |
 | Internal audit: findings F-1 to F-12, their fixes, and residual risks | [RFC-0031](../rfcs/RFC-0031-security-audit.md) |
-| Mutation testing: 425 mutants, every survivor explained | RFC-0031; the harness is available on request |
+| Mutation testing: 425 mutants in the core and 75 in the provider distributions, every survivor explained | RFC-0031; the harness is available on request |
 | 100% line and branch coverage, combined across platforms | `fail_under = 100` in `pyproject.toml`; `.github/workflows/filesystem-boundary.yml` |
 | Fuzzing of every untrusted-input boundary, 25 times the budget weekly | `tests/integration/test_untrusted_input_properties.py`, `.github/workflows/fuzz.yml` |
 | Exhaustive bit-flip and truncation tests | `tests/integration/test_exhaustive_tampering.py` |
