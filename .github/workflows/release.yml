@@ -13,9 +13,10 @@ name: Release
 # attestations), and attached to a GitHub release with the CycloneDX SBOM.
 #
 # Repository settings this relies on, outside this file: a tag ruleset for
-# `v*`, the `pypi` environment with a required reviewer (self-review
-# prevented) and a `v*` deployment-tag rule, and the PyPI trusted publisher
-# bound to that environment.
+# `v*`, the `pypi` environment with a required reviewer, no administrator
+# bypass, and a `v*` deployment-tag rule (prevent self-review too once the
+# project has a second maintainer; with one, it would block every release),
+# and the PyPI trusted publisher bound to that environment.
 
 on:
   push:
