@@ -88,7 +88,8 @@ Sizes are non-blank lines at the time of writing.
 | Evidence | Where |
 | --- | --- |
 | Normative specification and positive and negative vectors | `docs/v4/spec/` |
-| Design decisions | RFC-0011 to RFC-0034 in `docs/v4/rfcs/` |
+| Design decisions | RFC-0011 to RFC-0035 in `docs/v4/rfcs/` |
+| Second internal review: a blind adversarial review, its 36 findings, fixes, and residual risks; to read after your own review | [RFC-0035](../rfcs/RFC-0035-blind-review.md) |
 | Threat model and claims, each linked to its tests | [threat-model.md](threat-model.md) |
 | Internal audit: findings F-1 to F-12, their fixes, and residual risks | [RFC-0031](../rfcs/RFC-0031-security-audit.md) |
 | Mutation testing: 425 mutants in the core and 75 in the provider distributions, every survivor explained | RFC-0031; the harness is available on request |

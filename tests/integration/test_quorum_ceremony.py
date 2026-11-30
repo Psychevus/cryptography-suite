@@ -107,7 +107,11 @@ def test_two_of_three_custodians_recover_without_sharing_keys() -> None:
 
     # Custodians 1 and 3 each act alone, on their own machine, with text.
     for index in (0, 2):
-        response = release_share(_request_for(ceremony, index), custodians[index])
+        response = release_share(
+            _request_for(ceremony, index),
+            custodians[index],
+            coordinator=ceremony.fingerprint,
+        )
         accepted = ceremony.accept(response)
         assert accepted.index == index + 1
         assert (
@@ -133,7 +137,11 @@ def test_local_identities_and_releases_combine() -> None:
     provider.add_custodian_identity(custodians[0])  # present in the room
     _first_attempt(reader, envelope)
     assert sorted(request.index for request in ceremony.requests()) == [2, 3]
-    ceremony.accept(release_share(_request_for(ceremony, 2), custodians[2]))
+    ceremony.accept(
+        release_share(
+            _request_for(ceremony, 2), custodians[2], coordinator=ceremony.fingerprint
+        )
+    )
     assert reader.open(envelope, context=CONTEXT) == SECRET
 
     # More releases than needed are fine; only the threshold is used.
@@ -141,7 +149,13 @@ def test_local_identities_and_releases_combine() -> None:
     reader, _ = _coordinator(custodians, everyone)
     _first_attempt(reader, envelope)
     for index in range(3):
-        everyone.accept(release_share(_request_for(everyone, index), custodians[index]))
+        everyone.accept(
+            release_share(
+                _request_for(everyone, index),
+                custodians[index],
+                coordinator=everyone.fingerprint,
+            )
+        )
     assert reader.open(envelope, context=CONTEXT) == SECRET
 
 
@@ -152,7 +166,13 @@ def test_a_corrupted_release_is_caught_by_the_integrity_tag() -> None:
     reader, _ = _coordinator(custodians, ceremony)
     _first_attempt(reader, envelope)
     for index in (0, 1):
-        ceremony.accept(release_share(_request_for(ceremony, index), custodians[index]))
+        ceremony.accept(
+            release_share(
+                _request_for(ceremony, index),
+                custodians[index],
+                coordinator=ceremony.fingerprint,
+            )
+        )
     (shares,) = ceremony._shares.values()
     shares[0][0] ^= 0x01
     with pytest.raises(AuthenticationError):
@@ -166,8 +186,9 @@ def test_custodians_refuse_requests_that_are_not_theirs_or_were_altered() -> Non
     reader, _ = _coordinator(custodians, ceremony)
     _first_attempt(reader, envelope)
     text = _request_for(ceremony, 0)
+    fingerprint = ceremony.fingerprint
     with pytest.raises(ValueError):
-        release_share(text, custodians[1])
+        release_share(text, custodians[1], coordinator=fingerprint)
     document = json.loads(text)
     for field, value in (
         ("binding_digest", "0" * 64),  # a different envelope
@@ -180,12 +201,14 @@ def test_custodians_refuse_requests_that_are_not_theirs_or_were_altered() -> Non
     ):
         altered = json.dumps({**document, field: value})
         with pytest.raises(AuthenticationError):
-            release_share(altered, custodians[0])
+            release_share(altered, custodians[0], coordinator=fingerprint)
     with pytest.raises(TypeError):
-        release_share(text, object())  # type: ignore[arg-type]
+        release_share(text, object(), coordinator=fingerprint)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        release_share(text, custodians[0], coordinator=None)  # type: ignore[arg-type]
     bad_key = json.dumps({**document, "coordinator_key": "cs4hpke1-x25519:AA"})
     with pytest.raises(ValueError):
-        release_share(bad_key, custodians[0])
+        release_share(bad_key, custodians[0], coordinator=fingerprint)
 
 
 def _mutations(document: dict[str, Any]) -> list[dict[str, Any] | str]:
@@ -194,7 +217,8 @@ def _mutations(document: dict[str, Any]) -> list[dict[str, Any] | str]:
 
     without_index = {key: value for key, value in document.items() if key != "index"}
     return [
-        changed(schema="cs-quorum-share-request/2"),
+        changed(schema="cs-quorum-share-request/1"),
+        changed(token_ciphertext=""),
         changed(request_id="not-hex"),
         changed(binding_digest="xyz"),
         changed(index=0),
@@ -238,7 +262,11 @@ def test_coordinators_refuse_responses_that_do_not_match() -> None:
     ceremony = RecoveryCeremony()
     reader, _ = _coordinator(custodians, ceremony)
     _first_attempt(reader, envelope)
-    response = json.loads(release_share(_request_for(ceremony, 0), custodians[0]))
+    response = json.loads(
+        release_share(
+            _request_for(ceremony, 0), custodians[0], coordinator=ceremony.fingerprint
+        )
+    )
     release = bytearray(base64.b64decode(response["release"]))
     release[-1] ^= 0x01
     with pytest.raises(AuthenticationError):
@@ -254,6 +282,7 @@ def test_coordinators_refuse_responses_that_do_not_match() -> None:
         json.dumps({**response, "schema": "other"}),
         json.dumps({**response, "release": "!!"}),
         json.dumps({key: value for key, value in response.items() if key != "release"}),
+        json.dumps({**response, "mac": "!!"}),
         "not json",
     ):
         with pytest.raises(ValueError):
@@ -278,7 +307,13 @@ def test_classical_ceremony_keys_without_ml_kem(
     reader, _ = _coordinator(custodians, ceremony)
     _first_attempt(reader, envelope)
     for index in (1, 2):
-        ceremony.accept(release_share(_request_for(ceremony, index), custodians[index]))
+        ceremony.accept(
+            release_share(
+                _request_for(ceremony, index),
+                custodians[index],
+                coordinator=ceremony.fingerprint,
+            )
+        )
     assert reader.open(envelope, context=CONTEXT) == SECRET
 
 
@@ -325,7 +360,11 @@ def _three_of_five_coordinator(
 
 
 def _release(ceremony: RecoveryCeremony, custodians: list[PrivateKey], i: int) -> None:
-    ceremony.accept(release_share(_request_for(ceremony, i), custodians[i]))
+    ceremony.accept(
+        release_share(
+            _request_for(ceremony, i), custodians[i], coordinator=ceremony.fingerprint
+        )
+    )
 
 
 def _corrupt(
@@ -467,6 +506,7 @@ def test_ceremony_messages_at_their_boundaries() -> None:
                 "schema": RESPONSE_SCHEMA,
                 "request_id": request.request_id,
                 "release": payload,
+                "mac": base64.b64encode(bytes(32)).decode(),
             }
         )
 
@@ -497,3 +537,131 @@ def test_ceremony_messages_at_their_boundaries() -> None:
     ):
         with pytest.raises(ValueError):
             replace(request, **invalid)
+
+
+# ---------------------------------------------------------------------------
+# Blind review (RFC-0035): PROV-2 and PROV-3. Requests and responses travel
+# over channels nobody has to trust.
+
+
+def _forged_response(request: ShareRequest, share: bytes, attacker_key: str) -> str:
+    """A release anyone could make: encrypted to the ceremony, but no token."""
+    from cryptography_suite._internal.secrets import SecretBytes
+    from cryptography_suite.providers.hpke import (
+        HpkeRecipientProvider,
+        load_public_key_text,
+    )
+
+    releases = HpkeRecipientProvider(provider_id=quorum_module._RELEASE_PROVIDER_ID)
+    reference = releases.add_recipient(
+        "coordinator", load_public_key_text(attacker_key)
+    )
+    with SecretBytes(share) as secret:
+        wrapped = releases.wrap_data_key(
+            secret,
+            key=reference,
+            binding=request._release_binding(),
+            request=quorum_module._LOCAL,
+        )
+    return json.dumps(
+        {
+            "schema": RESPONSE_SCHEMA,
+            "request_id": request.request_id,
+            "release": base64.b64encode(wrapped.opaque_bytes).decode(),
+            "mac": base64.b64encode(bytes(32)).decode(),
+        }
+    )
+
+
+def test_custodians_release_only_to_the_coordinator_they_were_told() -> None:
+    """PROV-2: a request naming another coordinator key collects nothing."""
+    custodians = _custodians()
+    envelope, _ = _sealed(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    attacker = RecoveryCeremony()
+    for index in range(3):
+        document = json.loads(_request_for(ceremony, index))
+        swapped = json.dumps({**document, "coordinator_key": attacker.public_key})
+        # The custodian was told the real ceremony's fingerprint.
+        with pytest.raises(ValueError, match="another coordinator"):
+            release_share(swapped, custodians[index], coordinator=ceremony.fingerprint)
+        # Told the attacker's fingerprint instead, the swapped request still
+        # fails: its token was bound to the real coordinator's key.
+        with pytest.raises(AuthenticationError):
+            release_share(swapped, custodians[index], coordinator=attacker.fingerprint)
+    from cryptography_suite.providers.hpke import load_public_key_text
+
+    assert ceremony.fingerprint == key_version(
+        load_public_key_text(ceremony.public_key)
+    )
+    assert ceremony.fingerprint != attacker.fingerprint
+
+
+def test_only_the_custodian_can_answer_a_request() -> None:
+    """PROV-3: forged releases are refused, never replace one, and blame no one."""
+    custodians = _custodians()
+    envelope, _ = _sealed(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    requests = {request.index - 1: request for request in ceremony.requests()}
+    # Anyone holding the requests and the public ceremony key can encrypt a
+    # release, but cannot make its MAC.
+    for index in range(3):
+        with pytest.raises(AuthenticationError):
+            ceremony.accept(
+                _forged_response(requests[index], bytes(32), ceremony.public_key)
+            )
+    assert repr(ceremony).endswith("released_shares=0)")
+    # Honest releases arrive; a later forgery for the same index is refused
+    # before it can replace one.
+    for index in (0, 1):
+        ceremony.accept(
+            release_share(
+                requests[index].to_json(),
+                custodians[index],
+                coordinator=ceremony.fingerprint,
+            )
+        )
+        with pytest.raises(AuthenticationError):
+            ceremony.accept(
+                _forged_response(requests[index], bytes(32), ceremony.public_key)
+            )
+    # A custodian answering twice is refused too: the first release stands.
+    again = release_share(
+        requests[0].to_json(), custodians[0], coordinator=ceremony.fingerprint
+    )
+    with pytest.raises(ValueError, match="already released"):
+        ceremony.accept(again)
+    assert reader.open(envelope, context=CONTEXT) == SECRET
+    assert ceremony.rejected == ()
+
+
+def test_a_release_racing_a_duplicate_keeps_the_first() -> None:
+    """The store itself never replaces a release, even between two checks."""
+    custodians = _custodians()
+    envelope, _ = _sealed(custodians)
+    ceremony = RecoveryCeremony()
+    reader, _ = _coordinator(custodians, ceremony)
+    _first_attempt(reader, envelope)
+    first = release_share(
+        _request_for(ceremony, 0), custodians[0], coordinator=ceremony.fingerprint
+    )
+    second = release_share(
+        _request_for(ceremony, 0), custodians[0], coordinator=ceremony.fingerprint
+    )
+    original = ceremony._releases.unwrap_data_key
+
+    def late_first(*args: Any, **kwargs: Any) -> Any:
+        # The first release lands after the second one passed its check.
+        ceremony._releases.unwrap_data_key = original  # type: ignore[method-assign]
+        ceremony.accept(first)
+        return original(*args, **kwargs)
+
+    ceremony._releases.unwrap_data_key = late_first  # type: ignore[method-assign]
+    with pytest.raises(ValueError, match="already released"):
+        ceremony.accept(second)
+    (shares,) = ceremony._shares.values()
+    assert sorted(shares) == [0]

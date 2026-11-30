@@ -431,12 +431,15 @@ class Policy:
                 result[key] = value
             return result
 
-        document = json.loads(
-            data.decode("utf-8", "strict"),
-            parse_float=reject_float,
-            parse_constant=reject_float,
-            object_pairs_hook=reject_duplicates,
-        )
+        try:
+            document = json.loads(
+                data.decode("utf-8", "strict"),
+                parse_float=reject_float,
+                parse_constant=reject_float,
+                object_pairs_hook=reject_duplicates,
+            )
+        except RecursionError:
+            raise ValueError("policy document is nested too deeply") from None
         if not isinstance(document, dict) or document.get("schema") != SCHEMA:
             raise ValueError("unsupported policy schema")
         known = {item.name for item in fields(cls) if item.name != "policy_id"}

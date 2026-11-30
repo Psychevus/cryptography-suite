@@ -1016,3 +1016,29 @@ def test_more_unusable_keys() -> None:
     # alg 35.0 is not the integer 35.
     with pytest.raises(ValueError):
         cose.decode_key(_raw_map(P256_FIELDS, alg=b"\xfb" + struct.pack(">d", 35.0)))
+
+
+def test_lifted_recipients_cost_at_most_two_content_decryptions() -> None:
+    """RFC-0035 COSE-1: one message cannot make the reader decrypt its
+    content once per recipient."""
+    recipient = cose.Recipient(P256_KEY.public_key(), H.HPKE_0_KE)
+    real = _body(cose.encrypt(b"first", [recipient]))
+    lifted = [_body(cose.encrypt(b"other", [recipient]))[3][0] for _ in range(3)]
+    one_lifted = [*real[:3], [lifted[0], real[3][0]]]
+    assert cose.decrypt(_cbor.encode(_cbor.Tag(96, one_lifted)), P256_KEY) == b"first"
+    many_lifted = [*real[:3], [*lifted, real[3][0]]]
+    with pytest.raises(AuthenticationError):
+        cose.decrypt(_cbor.encode(_cbor.Tag(96, many_lifted)), P256_KEY)
+
+
+def test_protected_headers_have_a_small_item_budget() -> None:
+    """RFC-0035 COSE-2: a protected header is decoded within 256 items."""
+    recipient = cose.Recipient(P256_KEY.public_key(), H.HPKE_0_KE)
+    body = _body(cose.encrypt(b"x", [recipient]))
+    header = _cbor.decode(body[0])
+    assert isinstance(header, dict)
+    bloated = {**header, **{100 + index: 0 for index in range(200)}}
+    body[0] = _cbor.encode(bloated)
+    with pytest.raises(EnvelopeError) as refused:
+        cose.decrypt(_cbor.encode(_cbor.Tag(96, body)), P256_KEY)
+    assert _code(refused) in (ErrorCode.FORMAT_INVALID, ErrorCode.LIMIT_EXCEEDED)

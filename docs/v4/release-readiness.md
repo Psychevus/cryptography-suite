@@ -45,7 +45,7 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | --- | --- | --- |
 | Independent design and code audit after freeze, remediation independently validated | External | Internal audit done ([RFC-0031](rfcs/RFC-0031-security-audit.md), F-1 to F-12), with mutation testing of the core (425 mutants) and the provider distributions (75 mutants), every survivor a closed gap or explained; [threat model](security/threat-model.md) and audit scope ready. |
 | Fresh independent security scan | External | |
-| No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every internal finding is fixed with a regression test. The residual risks in RFC-0031 have rationale and compensating controls, but no named owner or expiry yet. |
+| No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Partial | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. The residual risks of both have rationale and compensating controls, but no named owner or expiry yet. |
 | Design-partner soak with incident and rollback report | External | |
 | Cross-language vectors | Met | Python and JavaScript agree on every vector and all 248 corpus cases. |
 | Malformed corpora and parser fuzzing | Met | Exhaustive bit-flip and truncation tests; property tests on every untrusted input, 25 times the budget weekly. |
@@ -59,9 +59,9 @@ beta and stable engineering gates are met. What remains is of two kinds:
 | Full-SHA action pins; no mutable fetched executable | Met | Every workflow action is pinned to a commit SHA (RFC-0031 supply-chain review). |
 | Locked and audited build inputs | Met | `requirements-dev.txt`, `requirements-release.txt`; `pip-audit` in the quality gate. |
 | Trusted publishing, attestations, SBOM, provenance | Met | `.github/workflows/release.yml`: Trusted Publishing, PEP 740 and build-provenance attestations, CycloneDX SBOM. |
-| Protected release environment and tags | Partial | The workflow requires the `pypi` environment; its protection rules and tag protection are repository settings not yet verified. |
+| Protected release environment and tags | Partial | The workflow requires the `pypi` environment and a tagged commit of `main`, and verifies artifact digests before attesting and publishing; the environment's reviewers, the tag ruleset, and the trusted publisher's binding are repository settings not yet applied. |
 | CODEOWNERS and two-person review | Partial | CODEOWNERS exists but names one maintainer; two-person review needs a second one. |
-| Independent, reproducible release builds | Partial | Builds are byte-for-byte reproducible (`tools/reproducible_build.py`, verified in CI and locally); no independent builder yet. |
+| Independent, reproducible release builds | Partial | Builds use a hashed environment and are byte-for-byte reproducible, compared across Linux, Windows, and macOS in CI (`tools/reproducible_build.py`); no independent builder yet. |
 | No labs, demo, or fake provider in artifacts | Met | `tests/artifact/test_artifact_contract.py` |
 | No unsupported FIPS, HSM, audit, or production claim; documentation matches evidence | Met | `tests/contract/test_trust_claims.py`; documentation code runs in `tests/contract/test_documentation.py`. |
 | Two approvers of the exact artifact digests | External | Needs a release engineer and an independent security approver. |

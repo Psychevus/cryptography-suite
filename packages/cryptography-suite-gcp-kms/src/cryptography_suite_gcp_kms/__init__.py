@@ -592,6 +592,12 @@ class GcpKmsProvider:
             return self._unwrap_kem(wrapped_key, kem_algorithm, binding, request)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
+        # Cloud KMS picks the version of a symmetric key from the ciphertext
+        # and does not report it, so the recorded version can only be checked
+        # to be a version of this key; a version pin is not enforced for
+        # symmetric keys (RFC-0035 PROV-7).
+        if not _is_version_of(wrapped_key.version, wrapped_key.key_id):
+            raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         aad = binding_aad(binding)
         response = self._call(
             "decrypt",

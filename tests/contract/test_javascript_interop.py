@@ -164,12 +164,21 @@ def test_python_and_javascript_agree_on_random_and_tampered_envelopes(
             variants.append(bytes(tampered))
         variants.append(envelope[: rng.randrange(len(envelope))])
         variants.append(envelope + rng.randbytes(rng.randrange(1, 4)))
+        # The JavaScript reader trusts exactly the keys this protector does:
+        # the version-pinned primary and the unversioned additional keys.
+        trusted = [[keys[0].provider_id, keys[0].key_id, keys[0].version]] + [
+            [key.provider_id, key.key_id, None] for key in keys[1:recipients]
+        ]
         for variant in variants:
-            cases.append({"envelope_hex": variant.hex(), "context": pairs})
+            cases.append(
+                {"envelope_hex": variant.hex(), "context": pairs, "trusted": trusted}
+            )
             expected.append(_python_outcome(protector, variant, context, streaming))
         # A different context must fail the same way in both.
         other: list[list[object]] = [*pairs, ["unexpected", {"text": "value"}]]
-        cases.append({"envelope_hex": envelope.hex(), "context": other})
+        cases.append(
+            {"envelope_hex": envelope.hex(), "context": other, "trusted": trusted}
+        )
         expected.append(
             _python_outcome(protector, envelope, _python_context(other), streaming)
         )
@@ -259,3 +268,62 @@ def test_envelopes_sealed_in_javascript_open_in_python(tmp_path: Path) -> None:
         assert (None if created is None else int(created.timestamp())) == case[
             "created_at"
         ]
+
+
+def test_both_readers_hold_every_profile_to_the_plaintext_limit(
+    tmp_path: Path,
+) -> None:
+    """RFC-0035 JS-3: the same limit, refused the same way, in both profiles."""
+    assert NODE is not None
+    provider = FakeKeyProvider("test.interop")
+    key = provider.add_key("key-0", "1")
+    keks = {"key-0/1": provider._kek("key-0", "1").hex()}
+    sealer = Protector(
+        providers=[provider],
+        policy=Policy(chunk_size=16, max_chunk_size=1024),
+        primary_key=key,
+    )
+    limit = 100
+    reader = Protector(
+        providers=[provider],
+        policy=Policy(chunk_size=16, max_chunk_size=1024, max_plaintext_bytes=limit),
+        primary_key=key,
+    )
+    trusted = [[key.provider_id, key.key_id, key.version]]
+    cases: list[dict[str, object]] = []
+    expected: list[dict[str, object]] = []
+    for size in (limit - 1, limit, limit + 1, 3 * limit):
+        for streaming in (False, True):
+            plaintext = bytes(size)
+            if streaming:
+                sink = MemorySink()
+                sealer.seal_stream(
+                    io.BytesIO(plaintext), sink, context=EncryptionContext({})
+                )
+                assert sink.committed is not None
+                envelope = sink.committed
+            else:
+                envelope = sealer.seal(plaintext, context=EncryptionContext({})).data
+            cases.append(
+                {
+                    "envelope_hex": envelope.hex(),
+                    "context": [],
+                    "trusted": trusted,
+                    "limits": {"maxPlaintextBytes": limit},
+                }
+            )
+            # Python's one-shot open applies max_plaintext_bytes to both.
+            expected.append(
+                _python_outcome(reader, envelope, EncryptionContext({}), False)
+            )
+    path = tmp_path / "limits.json"
+    path.write_text(json.dumps({"keks": keks, "cases": cases}), encoding="utf-8")
+    run = subprocess.run(
+        [NODE, str(JS_ROOT / "test" / "differential-runner.mjs"), str(path)],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert run.returncode == 0, run.stderr[-4000:]
+    assert json.loads(run.stdout) == expected
+    assert [item.get("code") for item in expected].count("LIMIT_EXCEEDED") == 4

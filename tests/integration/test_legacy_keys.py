@@ -329,6 +329,16 @@ def test_unknown_and_malformed_keys_are_refused() -> None:
         _tlv(0x30, _tlv(0x30, x25519_oid) + _tlv(0x03, b"\x00junk")): (
             ErrorCode.FORMAT_INVALID
         ),
+        # A loadable algorithm on a curve the backend does not support.
+        _tlv(
+            0x30,
+            _tlv(
+                0x30,
+                _tlv(0x06, bytes.fromhex("2a8648ce3d0201"))
+                + _tlv(0x06, bytes([0x2A, 3, 4])),
+            )
+            + _tlv(0x03, b"\x00\x04" + b"\x01" * 96),
+        ): ErrorCode.FORMAT_UNSUPPORTED,
     }
     for data, code in cases.items():
         with pytest.raises(EnvelopeError) as raised:
@@ -908,3 +918,102 @@ def test_an_empty_keystore_has_an_empty_inventory(tmp_path: Path) -> None:
     inventory = inventory_keystore(tmp_path, policy=_policy("local-keystore"))
     assert inventory.entries == () and inventory.ignored_entries == 0
     assert json.loads(inventory.to_json())["summary"]["listed"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Blind review (RFC-0035): MIG-1
+
+
+def _huge_rsa_pkcs8(prime_bits: int) -> bytes:
+    """An RSA key whose 'primes' would take OpenSSL hours to check."""
+
+    def integer(value: int) -> bytes:
+        return _tlv(0x02, value.to_bytes(max(1, (value.bit_length() + 8) // 8), "big"))
+
+    # Odd numbers with no small factor survive trial division, so a
+    # consistency check would run full primality tests on them.
+    rough = (1 << (prime_bits - 1)) | 1
+    while any(rough % small == 0 for small in (3, 5, 7, 11, 13, 17, 19, 23)):
+        rough += 2
+    rsa_key = _tlv(
+        0x30,
+        b"".join(
+            integer(value)
+            for value in (0, 15, 65537, 3, rough, rough + 2 * 3 * 5 * 7, 1, 1, 1)
+        ),
+    )
+    rsa_oid = _tlv(0x06, bytes.fromhex("2a864886f70d010101"))
+    algorithm = _tlv(0x30, rsa_oid + _tlv(0x05, b""))
+    return _tlv(0x30, _tlv(0x02, bytes(1)) + algorithm + _tlv(0x04, rsa_key))
+
+
+def test_a_crafted_rsa_key_costs_no_more_than_any_other(tmp_path: Path) -> None:
+    """MIG-1: RSA keys load without OpenSSL's primality-testing check."""
+    import time
+
+    key_file = _pem("PRIVATE KEY", _huge_rsa_pkcs8(24576))
+    (tmp_path / "huge.pem").write_bytes(key_file)
+    started = time.perf_counter()
+    entry = _inventory(tmp_path)["huge"]
+    with pytest.raises(ProviderError) as refused:
+        _import_bytes(key_file, _policy("pem-der", UNENCRYPTED_KEY_GRANT))
+    assert time.perf_counter() - started < 5
+    assert entry.status == "listed" and entry.algorithm == "rsa-4"
+    assert _code(refused) is ErrorCode.CAPABILITY_UNSUPPORTED
+
+
+def test_only_cheaply_loaded_key_types_are_loaded(tmp_path: Path) -> None:
+    dsa_key = dsa.generate_private_key(key_size=1024).private_bytes(
+        serialization.Encoding.DER,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    _write(tmp_path, "dsa.pem", _pem("PRIVATE KEY", dsa_key))
+    assert _inventory(tmp_path)["dsa"].reason == "unsupported-key-type"
+    with pytest.raises(EnvelopeError) as raised:
+        _keys.parse_key(dsa_key, password=None)
+    assert _code(raised) is ErrorCode.FORMAT_UNSUPPORTED
+    public = (
+        dsa.generate_private_key(key_size=1024)
+        .public_key()
+        .public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    )
+    with pytest.raises(EnvelopeError) as raised:
+        _keys.parse_key(public, password=None)
+    assert _code(raised) is ErrorCode.FORMAT_UNSUPPORTED
+
+
+def _import_bytes(data: bytes, policy: Policy) -> Any:
+    return import_legacy_key(
+        HpkeRecipientProvider(), "partner", data, policy=policy, purpose=HPKE
+    )
+
+
+def test_created_is_a_strict_timestamp(tmp_path: Path) -> None:
+    """MIG-5: fromisoformat accepts any separator; the inventory does not."""
+    key = _unencrypted_x25519()
+    for index, created in enumerate(
+        (
+            "2026-01-01\u202e00:00:00+00:00",
+            "2026-01-01\u009b00:00:00+00:00",
+            "2026-01-01\n00:00:00+00:00",
+            "2026-01-01 00:00:00",
+            "2026-01-01",
+            "2026-13-45T00:00:00",
+        )
+    ):
+        _write(tmp_path, f"k{index}.pem", key)
+        _write(tmp_path, f"k{index}.json", json.dumps({"created": created}))
+    _write(tmp_path, "good.pem", key)
+    _write(
+        tmp_path,
+        "good.json",
+        json.dumps({"created": "2026-01-01T00:00:00.123456+00:00"}),
+    )
+    entries = _inventory(tmp_path)
+    for index in range(6):
+        entry = entries[f"k{index}"]
+        assert entry.created is None and "metadata-invalid" in entry.findings
+    assert entries["good"].created == "2026-01-01T00:00:00.123456+00:00"

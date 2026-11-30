@@ -27,6 +27,12 @@ const toHex = (value) => Buffer.from(value).toString("hex");
 
 const { keks, cases } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 
+// Without a case's own list, the conformance corpus's rule: every key it
+// publishes is trusted, at any version, and nothing else.
+const corpusTrusted = [...new Set(Object.keys(keks).map((name) => name.split("/")[0]))].map(
+  (keyId) => ({ providerId: PROVIDER_ID, keyId }),
+);
+
 async function unwrap(recipient, protectedBytes) {
   if (recipient.providerId !== PROVIDER_ID) return undefined;
   if (recipient.wrappingAlgorithm !== WRAPPING_ALGORITHM) {
@@ -56,7 +62,19 @@ for (const item of cases) {
     "text" in value ? value.text : hex(value.bytes),
   ]);
   try {
-    const plaintext = await openEnvelope(hex(item.envelope_hex), { context, unwrap });
+    // The keys the Python reader of the same case trusts.
+    const trustedKeys =
+      item.trusted === undefined
+        ? corpusTrusted
+        : item.trusted.map(([providerId, keyId, keyVersion]) =>
+            keyVersion === null ? { providerId, keyId } : { providerId, keyId, keyVersion },
+          );
+    const plaintext = await openEnvelope(hex(item.envelope_hex), {
+      context,
+      trustedKeys,
+      unwrap,
+      limits: item.limits ?? {},
+    });
     results.push({ ok: true, plaintext_hex: toHex(plaintext) });
   } catch (error) {
     results.push({

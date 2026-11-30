@@ -35,7 +35,9 @@ envelope = protector.seal(b"payroll", context=context)
 `emit` runs synchronously in the operation. When the policy sets
 `audit_required`, as `Policy.enterprise()` does, an operation without an
 audit sink cannot be constructed, and an exception from `emit` fails the
-operation with `IO_FAILED`. Otherwise sink failures are ignored.
+operation with `IO_FAILED`. Otherwise sink failures are ignored. A streaming operation records its success event before it publishes its
+output, so output never exists for an operation reported as failed for want
+of an audit record.
 
 ## A tamper-evident audit trail
 

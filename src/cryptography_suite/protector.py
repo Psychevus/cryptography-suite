@@ -18,7 +18,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import BinaryIO, Final, TypeVar, cast
@@ -83,6 +83,8 @@ class _Operation:
     cancel: Callable[[], bool] | None
     key: KeyRef | None = None
     message_id: bytes | None = None
+    # Set once the success event is recorded, before output is published.
+    recorded: bool = False
 
 
 class _SealState:
@@ -690,8 +692,10 @@ class Protector:
         * the recipient ``replace`` names, when it is given (RFC-0032);
         * otherwise the recipient for the destination's logical key, when the
           envelope has one (rotation to a new version);
-        * otherwise the recipient that unwrapped (migration to another key),
-          which is normally the primary key.
+        * otherwise the first recipient, which the sealer always writes as
+          its primary (migration to another key). Which recipient unwrapped
+          does not matter, so the result never depends on which key service
+          was available (RFC-0035 CORE-5).
 
         Every other recipient is kept, and every record byte is copied
         unchanged. Rewrapping to a version the envelope already holds returns
@@ -734,11 +738,14 @@ class Protector:
                 source, self._limits(self._policy.max_stream_bytes)
             )
             operation.message_id = prefix.header.message_id
-            self._walk_records(source, prefix, self._policy.max_stream_bytes)
             target = self._resolve_wrap_key(destination_key, operation)
             recipients, mac = self._rewrapped_recipients(
                 prefix, target, operation, replace
             )
+            # The records are walked only for an envelope whose recipients
+            # verified, so one that names no trusted key costs no record work
+            # (RFC-0035 CORE-3); nothing is returned before they are checked.
+            self._walk_records(source, prefix, self._policy.max_stream_bytes)
             if recipients is prefix.recipients:
                 return Envelope(data)
             section = codec.encode_recipients_section(recipients, mac)
@@ -798,7 +805,7 @@ class Protector:
                     chunks += 1
                     total += length - TAG_LENGTH
                 self._check_cancel(check_cancel)
-                sink.commit()
+                self._commit(operation, sink)
                 return self._metadata(
                     prefix.header,
                     recipients,
@@ -843,7 +850,7 @@ class Protector:
             if named is not None and holder not in (None, named) and not holds_target:
                 # Two versions of one logical key in one envelope.
                 raise PolicyError(ErrorCode.POLICY_DENIED)
-        dek, keys, used = self._unwrap_with_dek(prefix, operation)
+        dek, keys, _ = self._unwrap_with_dek(prefix, operation)
         operation.key = target
         with dek, keys:
             self._verify_recipients(keys, prefix)
@@ -863,12 +870,12 @@ class Protector:
                     prefix.header_digest, codec.encode_recipient_list(remaining)
                 )
                 return remaining, mac
-            # Rotation replaces the entry for the same logical key, so an
-            # unrelated recipient (such as an escrow key) is never lost just
-            # because it was the one that unwrapped. Otherwise the recipient
-            # that unwrapped is migrated to the destination, unless the caller
-            # named the recipient to replace.
-            replaced = named or holder or used
+            # Rotation replaces the entry for the same logical key, and
+            # migration replaces the first entry, the primary, unless the
+            # caller named the recipient to replace. Neither depends on which
+            # recipient unwrapped, so an escrow recipient that had to unwrap,
+            # because the primary's key service was down, is never dropped.
+            replaced = named or holder or prefix.recipients[0]
             if (
                 replaced.provider_id == target.provider_id
                 and replaced.key_id == target.key_id
@@ -962,7 +969,7 @@ class Protector:
                             break
                         current = following
                     self._check_cancel(check_cancel)
-                    sink.commit()
+                    self._commit(operation, sink)
                     return self._metadata(
                         state.header,
                         (),
@@ -1033,7 +1040,7 @@ class Protector:
                         total += len(chunk)
                         chunks += 1
                 self._check_cancel(check_cancel)
-                sink.commit()
+                self._commit(operation, sink)
                 return self._metadata(
                     prefix.header,
                     prefix.recipients,
@@ -1136,8 +1143,21 @@ class Protector:
                 required=False,
             )
             raise
-        self._emit(operation, "succeeded")
+        if not operation.recorded:
+            self._emit(operation, "succeeded")
         return result
+
+    def _commit(self, operation: _Operation, sink: TransactionalSink) -> None:
+        """Record success, then publish (RFC-0035 CORE-2, MIG-6).
+
+        When the policy requires auditing and the event cannot be recorded,
+        this raises before anything is published, and the caller aborts the
+        sink. A publication that fails after the event is recorded is
+        recorded as failed under the same operation.
+        """
+        self._emit(operation, "succeeded")
+        operation.recorded = True
+        sink.commit()
 
     def _emit(
         self,
@@ -1210,13 +1230,32 @@ class Protector:
         self,
         operation: _Operation,
         call: Callable[[], T],
+        request: ProviderRequest | None = None,
     ) -> T:
         return call_with_retry(
             call,
             attempts=self._policy.provider_max_attempts,
-            deadline=operation.request.deadline,
+            deadline=(request or operation.request).deadline,
             cancel=operation.cancel,
         )
+
+    @staticmethod
+    def _candidate_request(operation: _Operation, untried: int) -> ProviderRequest:
+        """A request whose deadline leaves time for the other candidates.
+
+        The operation's remaining time is shared equally by the ``untried``
+        candidates, this one included, so a key service that hangs until the
+        deadline cannot use up the time an escrow recipient needs
+        (RFC-0035 CORE-1). A candidate that finishes early leaves more for
+        the next; the operation's own deadline is never extended.
+        """
+        request = operation.request
+        if request.deadline is None or untried <= 1:
+            return request
+        # Past the deadline, the share is past it too, and the call is
+        # refused as a timeout before anything is asked.
+        now = datetime.now(UTC)
+        return replace(request, deadline=now + (request.deadline - now) / untried)
 
     def _resolve_wrap_key(self, key: KeyRef, operation: _Operation) -> KeyRef:
         provider = self._providers[key.provider_id]
@@ -1294,12 +1333,19 @@ class Protector:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         failure: CryptographySuiteError = ProviderError(ErrorCode.KEY_NOT_FOUND)
         attempted: set[tuple[str, str, str]] = set()
+        distinct = len(
+            {
+                (recipient.provider_id, recipient.key_id, recipient.key_version)
+                for recipient in candidates
+            }
+        )
         for recipient in candidates:
             # A key version is asked at most once, however many entries name
             # it, so one envelope cannot multiply key-service calls.
             identity = (recipient.provider_id, recipient.key_id, recipient.key_version)
             if identity in attempted:
                 continue
+            request = self._candidate_request(operation, distinct - len(attempted))
             attempted.add(identity)
             # The codec validates every field with rules at least as strict as
             # WrappedKey's, so this conversion cannot fail.
@@ -1314,8 +1360,9 @@ class Protector:
                         self._providers[recipient.provider_id].unwrap_data_key,
                         wrapped,
                         binding=prefix.protected_bytes,
-                        request=operation.request,
+                        request=request,
                     ),
+                    request,
                 )
             except (AuthenticationError, ProviderError) as error:
                 failure = error

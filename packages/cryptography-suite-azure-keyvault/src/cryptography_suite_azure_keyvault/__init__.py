@@ -128,13 +128,19 @@ def _translate(error: Exception, *, unwrapping: bool) -> CryptographySuiteError:
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
 
 
-def _options(request: ProviderRequest) -> dict[str, Any]:
-    """Per-call SDK options: no SDK retry, and only the time that is left."""
+def _options(request: ProviderRequest, *, requests: int = 1) -> dict[str, Any]:
+    """Per-call SDK options: no SDK retry, and only the time that is left.
+
+    ``requests`` is how many HTTP requests one SDK call may make with these
+    options; each gets an equal share of the time left, so together they end
+    by the deadline (RFC-0035 PROV-4).
+    """
     timeout = _DEFAULT_TIMEOUT_SECONDS
     if request.deadline is not None:
         timeout = (request.deadline - datetime.now(UTC)).total_seconds()
         if timeout <= 0:
             raise ProviderError(ErrorCode.PROVIDER_TIMEOUT, retryable=True)
+    timeout /= requests
     return {
         "retry_total": 0,
         "connection_timeout": timeout,
@@ -255,7 +261,8 @@ class AzureKeyVaultProvider:
     ) -> WrappedKey:
         if key.provider_id != self._provider_id or key.version is None:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
-        options = _options(request)
+        # A CryptographyClient may fetch the key before it wraps.
+        options = _options(request, requests=2)
         version = key.version
         client = self._cryptography_client(key.key_id, version)
         view = data_key.readonly_view()
@@ -291,7 +298,8 @@ class AzureKeyVaultProvider:
             raise ProviderError(ErrorCode.KEY_NOT_FOUND)
         if wrapped_key.wrapping_algorithm != WRAPPING_ALGORITHM:
             raise ProviderError(ErrorCode.CAPABILITY_UNSUPPORTED)
-        options = _options(request)
+        # A CryptographyClient may fetch the key before it unwraps.
+        options = _options(request, requests=2)
         client = self._cryptography_client(wrapped_key.key_id, wrapped_key.version)
         result = self._call(
             lambda: client.unwrap_key(

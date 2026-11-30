@@ -140,6 +140,13 @@ _UNDERSTOOD: Final = frozenset({_ALG, _CRIT, _CONTENT_TYPE, _KID, _IV, _EK, _PSK
 _TAG_ENCRYPT0: Final = 16
 _TAG_ENCRYPT: Final = 96
 _IV_LENGTH: Final = 12
+# A protected header is a small map; a budget of its own keeps one message
+# from costing 33 full decoding budgets (RFC-0035 COSE-2).
+_HEADER_ITEMS: Final = 256
+# Full-content decryptions one message may cause: a recipient lifted from
+# another message is passed over once, not up to MAX_RECIPIENTS times
+# (RFC-0035 COSE-1).
+_MAX_CONTENT_ATTEMPTS: Final = 2
 
 # COSE_Key parameters (RFC 9052 section 7, RFC 9053 section 7).
 _KTY: Final = 1
@@ -222,7 +229,9 @@ class _Headers:
 def _headers(raw_protected: object, unprotected: object) -> _Headers:
     if not isinstance(raw_protected, bytes) or not isinstance(unprotected, dict):
         raise _invalid()
-    protected = _cbor.decode(raw_protected) if raw_protected else {}
+    protected = (
+        _cbor.decode(raw_protected, max_items=_HEADER_ITEMS) if raw_protected else {}
+    )
     if not isinstance(protected, dict):
         raise _invalid()
     if any(type(label) is bytes for label in (*protected, *unprotected)):
@@ -570,6 +579,7 @@ def decrypt(
             raise _invalid()
         _check_critical(recipient)
         candidates.append((recipient, algorithm, _ciphertext(entry[2])))
+    attempts = 0
     for recipient, algorithm, wrapped in candidates:
         suite = _SUITES[algorithm]
         inputs = _psk_inputs(psk_value, recipient.protected.get(_PSK_ID))
@@ -595,6 +605,9 @@ def decrypt(
             continue
         if len(cek) != _CONTENT_KEY_LENGTHS[layer0]:
             continue
+        if attempts == _MAX_CONTENT_ATTEMPTS:
+            break
+        attempts += 1
         with SecretBytes(cek) as content_key:
             view = content_key.readonly_view()
             try:

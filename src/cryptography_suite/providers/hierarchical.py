@@ -22,6 +22,15 @@ Envelopes record the branch identifier and the exact branch key version, so
 rotation never strands one. The root key service still authorizes and logs
 every branch-key unwrap; exposure of a cached branch key is bounded by the
 cache limits.
+
+The branch-key store is untrusted for integrity: a record is used only if it
+was wrapped by the configured root key (its provider and key, directly or
+through the alias the root provider resolves, and its version when the root
+key pins one), so a record that another tenant wrapped under its own key is
+refused before the root is asked to unwrap it. A party that can both wrap
+under the root key and write to the store can still plant a branch key it
+knows; keep store writes with the key administrators, and prefer a root
+whose wrap needs authorization (a key service) over a public HPKE key.
 """
 
 from __future__ import annotations
@@ -47,7 +56,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .._internal.secrets import SecretBytes
 from .._internal.validation import validate_provider_id
-from ..errors import AuthenticationError, ErrorCode, ProviderError
+from ..errors import AuthenticationError, ErrorCode, OperationalError, ProviderError
 from .base import KeyProvider, ReadOnlySecret, SecretBuffer
 from .models import (
     KeyCapability,
@@ -72,6 +81,24 @@ _AAD_LABEL: Final = b"cryptography-suite/v4 branch binding\x00"
 _MAX_TTL_SECONDS: Final = 3600.0
 _MAX_CACHE_ENTRIES: Final = 65536
 _MAX_RECORD_TEXT: Final = 256 * 1024
+# How often a thread waiting for another's root call checks its own
+# deadline and cancellation.
+_GATE_POLL_SECONDS: Final = 0.05
+
+
+def _acquire(gate: threading.Lock, request: ProviderRequest) -> None:
+    """Wait for ``gate`` within the caller's own deadline and cancellation."""
+    while True:
+        if request.cancel is not None and request.cancel():
+            raise OperationalError(ErrorCode.CANCELLED)
+        wait = _GATE_POLL_SECONDS
+        if request.deadline is not None:
+            remaining = (request.deadline - datetime.now(UTC)).total_seconds()
+            if remaining <= 0:
+                raise ProviderError(ErrorCode.PROVIDER_TIMEOUT, retryable=True)
+            wait = min(wait, remaining)
+        if gate.acquire(timeout=wait):
+            return
 
 
 def _length_prefixed(*parts: str) -> bytes:
@@ -145,7 +172,7 @@ class BranchKeyRecord:
                     metadata=root["metadata"],
                 ),
             )
-        except (KeyError, TypeError, ValueError, binascii.Error):
+        except (KeyError, TypeError, ValueError, RecursionError, binascii.Error):
             raise ValueError("not a branch key record") from None
 
 
@@ -330,8 +357,10 @@ class HierarchicalKeyProvider:
             return cached
         with self._lock:
             gate = self._fetching.setdefault(key, threading.Lock())
-        # One root call per branch key, however many threads miss at once.
-        with gate:
+        # One root call per branch key, however many threads miss at once;
+        # each waiter keeps to its own deadline.
+        _acquire(gate, request)
+        try:
             try:
                 cached = self._cached(key)
                 if cached is not None:
@@ -350,11 +379,14 @@ class HierarchicalKeyProvider:
                 # Waiters already hold this gate; later misses find the cache.
                 with self._lock:
                     self._fetching.pop(key, None)
+        finally:
+            gate.release()
 
     def _unwrap_branch_key(
         self, branch_id: str, version: str, request: ProviderRequest
     ) -> bytearray:
         record = self._record(branch_id, version)
+        self._check_root(record.wrapped, request)
         secret = self._root.unwrap_data_key(
             record.wrapped,
             binding=self._root_binding(branch_id, version),
@@ -370,6 +402,23 @@ class HierarchicalKeyProvider:
             material[:] = bytes(len(material))
             raise AuthenticationError()
         return material
+
+    def _check_root(self, wrapped: WrappedKey, request: ProviderRequest) -> None:
+        """Refuse a record that the configured root key did not wrap."""
+        pinned = self._root_key
+        if wrapped.provider_id != pinned.provider_id or (
+            pinned.version is not None and wrapped.version != pinned.version
+        ):
+            raise AuthenticationError()
+        if wrapped.key_id == pinned.key_id:
+            return
+        # The root key may be configured by an alias or short name, and
+        # wrapped under the identifier the root provider resolves it to.
+        resolved = self._root.describe_key(
+            KeyRef(pinned.provider_id, pinned.key_id), request=request
+        )
+        if wrapped.key_id != resolved.key.key_id:
+            raise AuthenticationError()
 
     def _wrapping_key(
         self, material: bytes, salt: bytes, branch_id: str, version: str

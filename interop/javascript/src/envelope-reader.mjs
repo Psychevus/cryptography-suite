@@ -9,6 +9,10 @@
 // which receives each recipient and the envelope's protected bytes and
 // returns the 32-byte data key (or undefined when the recipient is not one it
 // can handle), so any key service SDK or HPKE implementation plugs in.
+//
+// The caller also names the keys it trusts (`trustedKeys`). Only a recipient
+// that names one of them ever reaches `unwrap`, so an envelope cannot choose
+// the key that opens it (specification section 8.2, step 2).
 
 const MAGIC = [0x89, 0x43, 0x53, 0x45];
 const MAJOR_VERSION = 4;
@@ -40,6 +44,14 @@ const HARD = Object.freeze({
   maxPlaintextBytes: MAX_ONE_SHOT_PLAINTEXT,
   maxChunkSize: MAX_CHUNK_SIZE,
 });
+
+/** The hard ceilings of specification section 9; no policy may exceed them. */
+export const HARD_LIMITS = HARD;
+
+// The same item budget as the Python reader's, per decoded map.
+const MAX_CBOR_ITEMS = 4 * MAX_MAP_ENTRIES * (HARD.maxRecipients + 1);
+// Refusals by the caller's own policy end an open; others try the next key.
+const FINAL_CODES = new Set(["POLICY_DENIED", "POLICY_INVALID", "LEGACY_DENIED"]);
 
 /** The default policy's limits (specification section 9). */
 export const DEFAULT_LIMITS = Object.freeze({
@@ -108,7 +120,13 @@ function utf8(text) {
 }
 
 function concat(...parts) {
-  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  return concatAll(parts);
+}
+
+// Joins any number of parts; never spreads them as call arguments.
+function concatAll(parts) {
+  let total = 0;
+  for (const part of parts) total += part.length;
   const out = new Uint8Array(total);
   let offset = 0;
   for (const part of parts) {
@@ -165,9 +183,10 @@ class CborText {
 }
 
 /** Decode one deterministic CBOR item that spans all of `bytes`. */
-export function decodeCbor(bytes) {
+export function decodeCbor(bytes, maxItems = MAX_CBOR_ITEMS) {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let position = 0;
+  let items = 0;
 
   const need = (count) => {
     if (position + count > bytes.length) fail("FORMAT_INVALID");
@@ -192,6 +211,8 @@ export function decodeCbor(bytes) {
 
   const readItem = (depth) => {
     if (depth > MAX_NESTING_DEPTH) fail("FORMAT_INVALID");
+    items += 1;
+    if (items > maxItems) fail("FORMAT_INVALID");
     need(1);
     const initial = bytes[position];
     position += 1;
@@ -298,6 +319,11 @@ export function canonicalContext(context = {}) {
     if (typeof rawKey !== "string" || rawKey.length === 0) {
       throw new TypeError("context keys must be non-empty strings");
     }
+    // A lone surrogate would become U+FFFD, so two different contexts would
+    // share one encoding.
+    if (!rawKey.isWellFormed() || (typeof rawValue === "string" && !rawValue.isWellFormed())) {
+      throw new TypeError("context keys and values must be well-formed Unicode");
+    }
     const key = rawKey.normalize("NFC");
     if (entries.has(key)) throw new TypeError("context keys must be unique after NFC");
     let encodedValue;
@@ -311,7 +337,7 @@ export function canonicalContext(context = {}) {
     entries.set(key, [encodeText(key), encodedValue]);
   }
   const sorted = [...entries.values()].sort((left, right) => compareBytes(left[0], right[0]));
-  return concat(head(5, sorted.length), ...sorted.flat());
+  return concatAll([head(5, sorted.length), ...sorted.flat()]);
 }
 
 // ---------------------------------------------------------------------------
@@ -346,9 +372,17 @@ function decodeMap(bytes) {
 }
 
 function effectiveLimits(limits) {
-  const merged = { ...DEFAULT_LIMITS, ...limits };
-  for (const name of Object.keys(HARD)) {
-    merged[name] = Math.min(merged[name], HARD[name]);
+  if (limits === null || typeof limits !== "object") {
+    throw new TypeError("limits must be an object");
+  }
+  const merged = { ...DEFAULT_LIMITS };
+  for (const [name, value] of Object.entries(limits)) {
+    if (!Object.hasOwn(HARD, name)) throw new TypeError(`unknown limit: ${name}`);
+    // A missing or non-numeric value must never disable a limit.
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new TypeError(`${name} must be a non-negative integer`);
+    }
+    merged[name] = Math.min(value, HARD[name]);
   }
   return merged;
 }
@@ -376,7 +410,9 @@ function parseHeader(bytes, profile, limits) {
   }
   if (critical.length > 0) fail("CRITICAL_FIELD_UNSUPPORTED");
 
-  if (uint(field(map, H.SUITE)) !== SUITE_1) fail("FORMAT_UNSUPPORTED");
+  // A suite identifier beyond 2^53 is a suite this reader does not know.
+  const suite = field(map, H.SUITE);
+  if (typeof suite === "bigint" || uint(suite) !== SUITE_1) fail("FORMAT_UNSUPPORTED");
   const chunkSize = uint(field(map, H.CHUNK_SIZE));
   if (chunkSize < MIN_CHUNK_SIZE || chunkSize > MAX_CHUNK_SIZE) fail("FORMAT_INVALID");
   if (chunkSize > limits.maxChunkSize) fail("LIMIT_EXCEEDED");
@@ -592,18 +628,61 @@ async function decryptRecord(aesKey, digest, index, final, ciphertext) {
   return undefined;
 }
 
+function trustedKeyList(trustedKeys) {
+  if (!Array.isArray(trustedKeys) || trustedKeys.length === 0) {
+    throw new TypeError("trustedKeys must name at least one key");
+  }
+  return trustedKeys.map((key) => {
+    if (
+      key === null ||
+      typeof key !== "object" ||
+      typeof key.providerId !== "string" ||
+      typeof key.keyId !== "string" ||
+      (key.keyVersion !== undefined && typeof key.keyVersion !== "string")
+    ) {
+      throw new TypeError("a trusted key is { providerId, keyId, keyVersion? } of strings");
+    }
+    return Object.freeze({
+      providerId: key.providerId,
+      keyId: key.keyId,
+      keyVersion: key.keyVersion,
+    });
+  });
+}
+
+function trustedFor(recipient, trusted) {
+  return trusted.find(
+    (key) =>
+      key.providerId === recipient.providerId &&
+      key.keyId === recipient.keyId &&
+      (key.keyVersion === undefined || key.keyVersion === recipient.keyVersion),
+  );
+}
+
 /**
  * Open and fully verify an envelope (section 8.2) and return its plaintext.
  *
  * @param envelope  Uint8Array or ArrayBuffer holding the whole envelope.
  * @param options.context  The application context (object or pairs).
- * @param options.unwrap  async (recipient, protectedBytes) => Uint8Array |
- *   undefined. Return the data key, undefined to skip a recipient, or throw
- *   to report a failure; the next recipient is then tried.
+ * @param options.trustedKeys  The keys this reader trusts: a non-empty array
+ *   of { providerId, keyId, keyVersion? }. A recipient that names no trusted
+ *   key never reaches `unwrap`; a keyVersion pins one version. Name keys as
+ *   envelopes record them (a key service's canonical identifier, not an
+ *   alias).
+ * @param options.unwrap  async (recipient, protectedBytes, trustedKey) =>
+ *   Uint8Array | undefined. Called at most once per (provider, key,
+ *   version), and only for trusted recipients. Return the data key,
+ *   undefined to skip, or throw: an error whose `code` is POLICY_DENIED,
+ *   POLICY_INVALID, or LEGACY_DENIED ends the open; any other moves on to
+ *   the next candidate.
  * @param options.limits  Policy limits; each may only lower section 9's.
  */
-export async function openEnvelope(envelope, { context = {}, unwrap, limits = {} } = {}) {
+export async function openEnvelope(
+  envelope,
+  { context = {}, trustedKeys, unwrap, limits = {} } = {},
+) {
   if (typeof unwrap !== "function") throw new TypeError("unwrap must be a function");
+  const trusted = trustedKeyList(trustedKeys);
   const bytes = asBytes(envelope);
   const effective = effectiveLimits(limits);
   const canonical = canonicalContext(context);
@@ -611,14 +690,26 @@ export async function openEnvelope(envelope, { context = {}, unwrap, limits = {}
   const prefix = readPrefix(bytes, limits);
   const { header } = prefix;
 
-  // Open step 2: the first recipient whose data key passes the commitment.
+  // Open steps 2 and 3: only trusted recipients, each key version once;
+  // the first whose data key passes the commitment is used.
   let schedule = null;
   let lastFailure = null;
+  const attempted = new Set();
   for (const recipient of prefix.recipients) {
+    const key = trustedFor(recipient, trusted);
+    if (key === undefined) continue;
+    const identity = JSON.stringify([
+      recipient.providerId,
+      recipient.keyId,
+      recipient.keyVersion,
+    ]);
+    if (attempted.has(identity)) continue;
+    attempted.add(identity);
     let dek;
     try {
-      dek = await unwrap(recipient, prefix.protectedBytes);
+      dek = await unwrap(recipient, prefix.protectedBytes, key);
     } catch (error) {
+      if (FINAL_CODES.has(error?.code)) throw error;
       lastFailure = error;
       continue;
     }
@@ -672,6 +763,13 @@ export async function openEnvelope(envelope, { context = {}, unwrap, limits = {}
       fail("FORMAT_INVALID");
     }
     if (final && plaintextLength === 0 && index !== 0) fail("FORMAT_INVALID");
+    // The same checks, in the same order, as the Python reader: every
+    // profile is held to the policy's plaintext limit before decryption.
+    total += plaintextLength;
+    if (total > effective.maxPlaintextBytes) fail("LIMIT_EXCEEDED");
+    if (header.plaintextLength !== null && total > header.plaintextLength) {
+      fail("FORMAT_INVALID");
+    }
     position += RECORD_HEADER_LENGTH;
     if (position + length > bytes.length) fail("FORMAT_INVALID");
     const plaintext = await decryptRecord(
@@ -682,10 +780,6 @@ export async function openEnvelope(envelope, { context = {}, unwrap, limits = {}
       bytes.subarray(position, position + length),
     );
     position += length;
-    total += plaintext.length;
-    if (header.plaintextLength !== null && total > header.plaintextLength) {
-      fail("FORMAT_INVALID");
-    }
     parts.push(plaintext);
     if (final) break;
   }
@@ -693,7 +787,7 @@ export async function openEnvelope(envelope, { context = {}, unwrap, limits = {}
   if (header.plaintextLength !== null && total !== header.plaintextLength) {
     fail("FORMAT_INVALID");
   }
-  return concat(...parts);
+  return concatAll(parts);
 }
 
 /**

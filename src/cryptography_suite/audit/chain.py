@@ -328,7 +328,7 @@ def _parse_line(raw: str | bytes, number: int, schema: str) -> dict[str, Any]:
             parse_constant=_reject_constant,
             object_pairs_hook=_unique_object,
         )
-    except ValueError:
+    except (ValueError, RecursionError):
         _fail(AuditChainFailure.MALFORMED, number)
     if (
         not isinstance(document, dict)

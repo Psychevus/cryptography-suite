@@ -394,20 +394,21 @@ module cryptography_suite.providers.quorum
       property provider_id: str
       method unwrap_data_key(wrapped_key: WrappedKey, *, binding: bytes, request: ProviderRequest) -> SecretBuffer
       method wrap_data_key(data_key: ReadOnlySecret, *, key: KeyRef, binding: bytes, request: ProviderRequest) -> WrappedKey
-  constant REQUEST_SCHEMA: str = 'cs-quorum-share-request/1'
-  constant RESPONSE_SCHEMA: str = 'cs-quorum-share-response/1'
+  constant REQUEST_SCHEMA: str = 'cs-quorum-share-request/2'
+  constant RESPONSE_SCHEMA: str = 'cs-quorum-share-response/2'
   class RecoveryCeremony() -> None
       method accept(response: str) -> ShareRequest
       method close() -> None
+      property fingerprint: str
       property public_key: str
       property rejected: tuple[ShareRequest, ...]
       method requests() -> tuple[ShareRequest, ...]
-  class ShareRequest(request_id: str, provider_id: str, key_id: str, version: str, index: int, custodian: str, algorithm: str, binding_digest: str, coordinator_key: str, share_ciphertext: bytes) -> None
+  class ShareRequest(request_id: str, provider_id: str, key_id: str, version: str, index: int, custodian: str, algorithm: str, binding_digest: str, coordinator_key: str, share_ciphertext: bytes, token_ciphertext: bytes) -> None
       classmethod from_json(text: str) -> ShareRequest
       method to_json() -> str
   constant WRAPPING_ALGORITHM: str = 'cs4-quorum-shamir-gf256-hpke'
   function combine_shares(points: Sequence[tuple[int, bytes | bytearray]]) -> bytearray
-  function release_share(request: str, identity: PrivateKey) -> str
+  function release_share(request: str, identity: PrivateKey, *, coordinator: str) -> str
   function split_secret(secret: bytes, *, threshold: int, count: int) -> list[bytearray]
 
 module cryptography_suite.streaming

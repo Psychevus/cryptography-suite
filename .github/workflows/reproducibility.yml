@@ -10,10 +10,22 @@ permissions:
 
 jobs:
   reproduce:
-    name: Two builds, identical bytes
-    runs-on: ubuntu-latest
+    name: Build twice on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
     steps:
+      - name: Keep line endings as committed
+        # Windows runners convert to CRLF on checkout, which would change the
+        # bytes of every source file in the distributions.
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,14 +36,40 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install release tooling
-        run: python -m pip install -r requirements-release.txt
+      - name: Install the hashed build environment
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r requirements-build.txt
 
       - name: Build twice and compare
         run: |
-          python tools/reproducible_build.py
-          sha256sum dist/* | tee first.txt
+          python tools/reproducible_build.py --no-isolation
+          python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee first.txt
           rm -rf dist build src/*.egg-info
-          python tools/reproducible_build.py
-          sha256sum dist/* | tee second.txt
+          python tools/reproducible_build.py --no-isolation
+          python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee second.txt
           diff -u first.txt second.txt
+          cp first.txt "digests-${{ matrix.os }}.txt"
+
+      - name: Upload digests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.os }}
+          path: digests-${{ matrix.os }}.txt
+
+  compare:
+    name: Identical bytes on every platform
+    needs: reproduce
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Compare
+        # An independent rebuild on any platform must match a release.
+        run: |
+          cat digests-*.txt
+          test "$(cat digests-*.txt | sort -u | wc -l)" -eq 2

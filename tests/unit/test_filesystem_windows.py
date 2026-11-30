@@ -292,3 +292,25 @@ def test_rename_failure_other_than_existing_is_io_failed(staged: Staged) -> None
     with pytest.raises(FilesystemOperationError) as captured:
         filesystem.publish_overwrite(parent, temporary, "missing-dir\\target.bin")
     assert _reason(captured) == "io_failed"
+
+
+def test_held_parent_directories_cannot_be_swapped(tmp_path: Path) -> None:
+    """RFC-0035 SYS-1: while a sink holds its parents, none can be renamed.
+
+    Renaming a held directory and putting a junction in its place would
+    otherwise redirect every later path-based step into the junction target.
+    """
+    root = tmp_path / "shared"
+    (root / "drop").mkdir(parents=True)
+    filesystem = StandardFilesystemOS()
+    parent = filesystem.open_parent(str(root.absolute()), ("drop",))
+    try:
+        for held in (root / "drop", root):
+            with pytest.raises(PermissionError):
+                held.rename(held.with_name(held.name + "-moved"))
+        # Writing inside the held directories stays possible for others.
+        (root / "drop" / "neighbour.txt").write_text("ok", encoding="utf-8")
+    finally:
+        filesystem.close_parent(parent)
+    # Released, the directories can be renamed again.
+    (root / "drop").rename(root / "drop-moved")

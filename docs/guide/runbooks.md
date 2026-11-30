@@ -16,7 +16,7 @@ Two facts shape every runbook:
 - **Rewrap replaces one recipient.** Name it with `replace=` (or
   `--replace-key` on the command line) whenever it is not the primary key.
   Without it, the recipient with the destination's name is replaced, or
-  else the recipient that unwrapped, which is normally the primary key.
+  else the first recipient, the primary key, whichever recipient unwrapped.
 
 ## A key-service key may be compromised
 

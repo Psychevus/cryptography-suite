@@ -302,3 +302,43 @@ def test_private_keys_load_from_standard_pem() -> None:
     ):
         with pytest.raises(ValueError):
             load_private_key_pem(data, password=password)
+
+
+def test_public_key_text_has_one_spelling_and_no_low_order_keys() -> None:
+    """RFC-0035 PROV-6."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization as _serialization
+    from cryptography.hazmat.primitives.asymmetric import ec as _ec
+    from cryptography.hazmat.primitives.asymmetric import x25519 as _x25519
+
+    from cryptography_suite.providers import hpke as hpke_module
+
+    def text(kem: str, raw: bytes) -> str:
+        encoded = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+        return f"cs4hpke1-{kem}:{encoded}"
+
+    p384 = _ec.generate_private_key(_ec.SECP384R1()).public_key()
+    compressed = p384.public_bytes(
+        _serialization.Encoding.X962, _serialization.PublicFormat.CompressedPoint
+    )
+    uncompressed = p384.public_bytes(
+        _serialization.Encoding.X962, _serialization.PublicFormat.UncompressedPoint
+    )
+    assert hpke_module.load_public_key_text(text("p384", uncompressed)) == p384
+    with pytest.raises(ValueError):
+        hpke_module.load_public_key_text(text("p384", compressed))
+    low_order = [
+        bytes(32),
+        b"\x01" + bytes(31),
+        bytes.fromhex(
+            "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800"
+        ),
+    ]
+    provider = hpke_module.HpkeRecipientProvider()
+    for raw in low_order:
+        with pytest.raises(ValueError):
+            hpke_module.load_public_key_text(text("x25519", raw))
+        with pytest.raises(ValueError):
+            provider.add_recipient("k", _x25519.X25519PublicKey.from_public_bytes(raw))
+    assert "keys=0" in repr(provider)

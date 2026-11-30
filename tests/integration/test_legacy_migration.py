@@ -533,3 +533,238 @@ def test_the_source_is_never_modified() -> None:
 def test_errors_cross_processes() -> None:
     error = MigrationError(ErrorCode.MIGRATION_VERIFY_FAILED)
     assert pickle.loads(pickle.dumps(error)).code is ErrorCode.MIGRATION_VERIFY_FAILED
+
+
+# ---------------------------------------------------------------------------
+# Blind review (RFC-0035): MIG-2, MIG-3, MIG-4, MIG-7
+
+
+def test_refusals_before_sealing_leave_no_staging_file(tmp_path: Path) -> None:
+    """MIG-2: the destination's temporary file is released on every failure."""
+    root = tmp_path.resolve()
+    cases: list[tuple[Protector, bytes, str, dict[str, Any]]] = [
+        (_protector("csf-v1"), _vector("csf-v2"), "csf-v2", {}),
+        (_protector(), _vector("raw-aes"), "csf-v2", {}),
+        (_protector(), _vector("raw-aes"), "raw-aes", {"kdf": None}),
+        (_protector(), _vector("csf-v2"), "csf-v2", {"backup_confirmed": False}),
+    ]
+    for protector, data, legacy_format, options in cases:
+        options.setdefault("backup_confirmed", True)
+        options.setdefault("kdf", _declared(legacy_format, "scrypt"))
+        with pytest.raises((PolicyError, EnvelopeError, ValueError)):
+            migrate_legacy(
+                protector,
+                io.BytesIO(data),
+                _sink(root),
+                legacy_format=legacy_format,
+                password=PASSWORD,
+                context=CONTEXT,
+                **options,
+            )
+        assert list(root.iterdir()) == [], legacy_format
+
+
+class _AbortFails:
+    """A destination whose abort fails: the original error must survive."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.max_write_size = inner.max_write_size
+
+    def write(self, chunk: bytes) -> None:
+        self.inner.write(chunk)
+
+    def commit(self) -> None:
+        self.inner.commit()
+
+    def abort(self) -> None:
+        self.inner.abort()
+        raise OSError("cleanup failed")
+
+
+def test_a_failing_cleanup_does_not_hide_the_failure(tmp_path: Path) -> None:
+    with pytest.raises(AuthenticationError):
+        migrate_legacy(
+            _protector(),
+            io.BytesIO(_vector("csf-v2")),
+            _AbortFails(_sink(tmp_path.resolve())),
+            legacy_format="csf-v2",
+            password=b"not the password",
+            context=CONTEXT,
+            backup_confirmed=True,
+        )
+    with pytest.raises(PolicyError):
+        migrate_legacy(
+            _protector("csf-v1"),
+            io.BytesIO(_vector("csf-v2")),
+            _AbortFails(_sink(tmp_path.resolve(), "other.cse")),
+            legacy_format="csf-v2",
+            password=PASSWORD,
+            context=CONTEXT,
+            backup_confirmed=True,
+        )
+
+
+class _CancelAwareProvider(HpkeRecipientProvider):
+    """Unwraps only after the caller cancels, as a hung key service would."""
+
+    def unwrap_data_key(self, wrapped_key: Any, *, binding: bytes, request: Any) -> Any:
+        import time
+
+        started = time.monotonic()
+        while request.cancel is None or not request.cancel():
+            if time.monotonic() - started > 20:
+                raise AssertionError("cancellation never reached the verifier")
+            time.sleep(0.01)
+        raise OperationalError(ErrorCode.CANCELLED)
+
+
+def test_cancellation_reaches_the_verifier(tmp_path: Path) -> None:
+    """MIG-3: a hung verifier does not hold the migration past its cancel."""
+    import time
+
+    provider = _CancelAwareProvider()
+    key = provider.add_identity("archive", generate_private_key())
+    policy = Policy.migration(
+        deadline=datetime.now(UTC) + timedelta(days=1),
+        legacy_formats=["csf-v2"],
+        base=Policy(chunk_size=16, max_chunk_size=1024),
+    )
+    protector = Protector(provider=provider, policy=policy, primary_key=key)
+    deadline = time.monotonic() + 0.3
+    started = time.monotonic()
+    with pytest.raises(OperationalError) as raised:
+        migrate_legacy(
+            protector,
+            io.BytesIO(_vector("csf-v2", "scrypt", "long")),
+            _sink(tmp_path.resolve()),
+            legacy_format="csf-v2",
+            password=PASSWORD,
+            context=CONTEXT,
+            backup_confirmed=True,
+            cancel=lambda: time.monotonic() > deadline,
+        )
+    assert _code(raised) is ErrorCode.CANCELLED
+    assert time.monotonic() - started < 10
+    assert list(tmp_path.iterdir()) == []
+
+
+class _SlowWrap(HpkeRecipientProvider):
+    def wrap_data_key(
+        self, data_key: Any, *, key: Any, binding: bytes, request: Any
+    ) -> Any:
+        import time
+
+        time.sleep(1.2)
+        return super().wrap_data_key(
+            data_key, key=key, binding=binding, request=request
+        )
+
+
+def test_the_permission_is_checked_again_at_publication(tmp_path: Path) -> None:
+    """MIG-4: a migration that outlasts its deadline publishes nothing."""
+    provider = _SlowWrap()
+    key = provider.add_identity("archive", generate_private_key())
+    policy = Policy.migration(
+        deadline=datetime.now(UTC) + timedelta(seconds=1), legacy_formats=["csf-v2"]
+    )
+    protector = Protector(provider=provider, policy=policy, primary_key=key)
+    with pytest.raises(PolicyError) as raised:
+        migrate_legacy(
+            protector,
+            io.BytesIO(_vector("csf-v2")),
+            _sink(tmp_path.resolve()),
+            legacy_format="csf-v2",
+            password=PASSWORD,
+            context=CONTEXT,
+            backup_confirmed=True,
+        )
+    assert _code(raised) is ErrorCode.LEGACY_DENIED
+    assert list(tmp_path.iterdir()) == []
+
+
+class _Trickle(io.RawIOBase):
+    """A pipe that returns at most ``size`` bytes per read."""
+
+    def __init__(self, data: bytes, size: int) -> None:
+        self._data = memoryview(data)
+        self._offset = 0
+        self._size = size
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, count: int = -1) -> bytes:
+        count = self._size if count < 0 else min(count, self._size)
+        piece = bytes(self._data[self._offset : self._offset + count])
+        self._offset += len(piece)
+        return piece
+
+
+def test_short_reads_cost_linear_time() -> None:
+    """MIG-7: reading a password-aes-v3 value in small pieces stays fast."""
+    import base64
+    import os
+    import time
+
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    salt, nonce = os.urandom(16), os.urandom(12)
+    key = LegacyKdf("scrypt").derive(PASSWORD, salt)
+    plaintext = os.urandom(6 * 1024 * 1024)
+    encoded = base64.b64encode(
+        salt + nonce + AESGCM(bytes(key)).encrypt(nonce, plaintext, None)
+    )
+    started = time.monotonic()
+    reader = open_legacy(
+        _Trickle(encoded, 1024),  # type: ignore[arg-type]
+        legacy_format="password-aes-v3",
+        password=PASSWORD,
+        kdf=LegacyKdf("scrypt"),
+    )
+    assert reader.read() == plaintext
+    assert time.monotonic() - started < 10
+
+
+class _DeafProvider(HpkeRecipientProvider):
+    """A hung key service that ignores cancellation for a while."""
+
+    def unwrap_data_key(self, wrapped_key: Any, *, binding: bytes, request: Any) -> Any:
+        import time
+
+        time.sleep(1.0)
+        raise OperationalError(ErrorCode.CANCELLED)
+
+
+def test_a_writer_waiting_on_the_verifier_notices_cancellation(tmp_path: Path) -> None:
+    """MIG-3: the writer polls the cancel while the verifier is stuck."""
+    import time
+
+    provider = _DeafProvider()
+    key = provider.add_identity("archive", generate_private_key())
+    policy = Policy.migration(
+        deadline=datetime.now(UTC) + timedelta(days=1),
+        legacy_formats=["csf-v2"],
+        base=Policy(chunk_size=16, max_chunk_size=1024),
+    )
+    protector = Protector(provider=provider, policy=policy, primary_key=key)
+    deadline = time.monotonic() + 0.3
+    checks: list[float] = []
+
+    def cancel() -> bool:
+        checks.append(time.monotonic())
+        return time.monotonic() > deadline
+
+    with pytest.raises(OperationalError) as raised:
+        migrate_legacy(
+            protector,
+            io.BytesIO(_vector("csf-v2", "scrypt", "long")),
+            _sink(tmp_path.resolve()),
+            legacy_format="csf-v2",
+            password=PASSWORD,
+            context=CONTEXT,
+            backup_confirmed=True,
+            cancel=cancel,
+        )
+    assert _code(raised) is ErrorCode.CANCELLED
+    assert list(tmp_path.iterdir()) == []

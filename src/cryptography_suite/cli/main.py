@@ -657,7 +657,8 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
     parser.add_argument(
         "--status-file",
         metavar="PATH",
-        help="also write the JSON status to PATH",
+        help="also write the JSON status to PATH, a new file (never an existing "
+        "one, and never through a link)",
     )
     parser.add_argument(
         "--policy",
@@ -933,17 +934,33 @@ def _text(label: str, status: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _write_status(path: str, encoded: str) -> None:
+    """Publish the status file like any output: no link, no overwrite."""
+    target = Path(path).absolute()
+    sink = file_sink(
+        output_root=target.parent, relative_destination=target.name, policy=Policy()
+    )
+    try:
+        sink.write(encoded.encode("ascii") + b"\n")
+        sink.commit()
+    except BaseException:
+        sink.abort()
+        raise
+
+
 def _deliver(
     session: _Session,
     out: TextIO,
     status: dict[str, Any],
     exit_code: int,
 ) -> int:
-    encoded = json.dumps(status, separators=(",", ":"), ensure_ascii=False)
+    # ASCII escapes every control, format, and unpaired surrogate character
+    # that untrusted text could carry to a terminal (RFC-0035 SYS-3, SYS-5).
+    encoded = json.dumps(status, separators=(",", ":"), ensure_ascii=True)
     if session.args.status_file is not None:
         try:
-            Path(session.args.status_file).write_text(encoded + "\n", encoding="utf-8")
-        except OSError:
+            _write_status(session.args.status_file, encoded)
+        except (OSError, ValueError, CryptographySuiteError):
             session.log("error", "the status file could not be written")
             exit_code = exit_code or 8
     if session.args.output == "json":

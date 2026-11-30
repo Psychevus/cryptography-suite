@@ -307,9 +307,24 @@ def _raw_public(public_key: PublicKey) -> bytes:
     )
 
 
+def _check_classical(public_key: ClassicalPublicKey) -> ClassicalPublicKey:
+    """Refuse an X25519 key of low order: every sender would share one secret."""
+    if isinstance(public_key, x25519.X25519PublicKey):
+        try:
+            x25519.X25519PrivateKey.generate().exchange(public_key)
+        except ValueError:
+            raise ValueError(
+                "an X25519 public key of low order is not usable"
+            ) from None
+    return public_key
+
+
 def _classical_from_raw(kem: HpkeKem, raw: bytes) -> ClassicalPublicKey:
     if kem is HpkeKem.X25519:
-        return x25519.X25519PublicKey.from_public_bytes(raw)
+        return _check_classical(x25519.X25519PublicKey.from_public_bytes(raw))
+    # Only the uncompressed point: one spelling per key (RFC-0035 PROV-6).
+    if len(raw) != 97 or raw[0] != 4:
+        raise ValueError("an EC P-384 public key must be an uncompressed point")
     return ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP384R1(), raw)
 
 
@@ -529,6 +544,11 @@ class HpkeRecipientProvider:
     def add_recipient(self, key_id: str, public_key: PublicKey) -> KeyRef:
         """Register a public key: this provider can wrap to it, not unwrap."""
         kem = _public_kem(public_key)
+        _check_classical(
+            public_key.classical_key
+            if isinstance(public_key, HybridPublicKey)
+            else public_key
+        )
         return self._add(
             key_id, key_version(public_key), _Entry(kem, _hpke_public(public_key), None)
         )

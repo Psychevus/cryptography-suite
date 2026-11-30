@@ -212,7 +212,9 @@ class LegacyReader:
     # -- parsing ---------------------------------------------------------
 
     def _take(self, count: int) -> bytes:
-        data = b""
+        # A bytearray grows in place: short reads from a pipe or socket cost
+        # linear time, not quadratic (RFC-0035 MIG-7).
+        data = bytearray()
         while len(data) < count:
             piece = self._source.read(count - len(data))
             if not piece:
@@ -220,7 +222,7 @@ class LegacyReader:
             data += piece
         self._digest.update(data)
         self._source_bytes += len(data)
-        return data
+        return bytes(data)
 
     def _read_base64(self) -> bytes:
         limit = 4 * math.ceil((_SALT + _NONCE + MAX_ONE_SHOT_PLAINTEXT + _TAG) / 3) + 2

@@ -110,9 +110,10 @@ cache expires: list the old key in `decryption_keys` before re-pointing.
 ## Rotate an additional key
 
 `rewrap` replaces one recipient. Unless told otherwise, it replaces the
-recipient with the destination's name, or else the recipient that unwrapped,
-which is normally the primary key. To move any other recipient, such as an
-escrow key, name it with `replace`:
+recipient with the destination's name, or else the first recipient, the
+primary key, whichever recipient unwrapped, so a rewrap during an outage of
+the primary's key service keeps the escrow recipient. To move any other
+recipient, such as an escrow key, name it with `replace`:
 
 ```python
 successor_identity = generate_private_key()

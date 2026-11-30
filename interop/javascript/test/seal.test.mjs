@@ -24,7 +24,7 @@ function testRecipient(keyId) {
     assert.deepEqual(protectedBytes, bindings.at(-1));
     return recipient.wrappedKey.map((byte, index) => byte ^ pad[index]);
   };
-  return { wrap, unwrap };
+  return { wrap, unwrap, trusted: [{ providerId: "test.js", keyId }] };
 }
 
 const CONTEXT = { tenant: "acme", purpose: "browser-upload" };
@@ -58,7 +58,11 @@ for (const [size, chunkSize] of [
       createdAt: 1798761600,
     });
     for (const opener of [primary, escrow]) {
-      const opened = await openEnvelope(envelope, { context: CONTEXT, unwrap: opener.unwrap });
+      const opened = await openEnvelope(envelope, {
+        context: CONTEXT,
+        trustedKeys: opener.trusted,
+        unwrap: opener.unwrap,
+      });
       assert.deepEqual(opened, plaintext);
     }
     const metadata = inspectEnvelope(envelope);
@@ -69,7 +73,11 @@ for (const [size, chunkSize] of [
       ["primary", "escrow"],
     );
     await assert.rejects(
-      openEnvelope(envelope, { context: { tenant: "other" }, unwrap: primary.unwrap }),
+      openEnvelope(envelope, {
+        context: { tenant: "other" },
+        trustedKeys: primary.trusted,
+        unwrap: primary.unwrap,
+      }),
       (error) => error.code === "CONTEXT_MISMATCH",
     );
   });

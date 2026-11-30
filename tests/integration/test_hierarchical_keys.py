@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -23,6 +23,7 @@ from cryptography_suite import (
     ProviderError,
 )
 from cryptography_suite._internal.secrets import SecretBytes
+from cryptography_suite.errors import OperationalError
 from cryptography_suite.providers import (
     KeyCapability,
     ProviderHealthStatus,
@@ -442,3 +443,133 @@ def test_limits_and_guards_at_their_boundaries() -> None:
     assert BranchKeyRecord.from_json(padded) == record
     with pytest.raises(ValueError):
         BranchKeyRecord.from_json(padded + " ")
+
+
+# ---------------------------------------------------------------------------
+# Blind review (RFC-0035): PROV-1 and PROV-5
+
+
+def test_branch_keys_must_come_from_the_configured_root_key() -> None:
+    """PROV-1: a co-tenant's record is refused before the root unwraps it."""
+    kms = FakeKeyProvider("test.kms")
+    kms.add_key("tenant-a-root")
+    kms.add_key("tenant-b-root")
+    store = InMemoryBranchKeyStore()
+    provider_a = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "tenant-a-root")
+    )
+    provider_b = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "tenant-b-root")
+    )
+    provider_a.create_branch_key("tenant-a")
+    # Tenant B writes an active record for tenant A, wrapped under B's root.
+    planted = provider_b.create_branch_key("tenant-a")
+    before = _kms_unwraps(kms)
+    with pytest.raises(AuthenticationError):
+        _wrap(provider_a, planted)
+    sealer = Protector(
+        provider=provider_a,
+        policy=Policy(),
+        primary_key=KeyRef(DEFAULT_PROVIDER_ID, "tenant-a"),
+    )
+    with pytest.raises(AuthenticationError):
+        sealer.seal(b"tenant A data", context=CONTEXT)
+    assert _kms_unwraps(kms) == before
+    # B's own provider still uses what its own root wrapped.
+    assert len(_unwrap(provider_b, _wrap(provider_b, planted))) == 32
+
+
+class AliasingKms(FakeKeyProvider):
+    """Resolves ``alias/root`` to the key ``root``, as key services do."""
+
+    def describe_key(self, key: KeyRef, *, request: ProviderRequest) -> Any:
+        if key.key_id == "alias/root":
+            key = KeyRef(key.provider_id, "root", key.version)
+        return super().describe_key(key, request=request)
+
+
+def test_a_root_key_named_by_alias_or_pinned_version() -> None:
+    kms = AliasingKms("test.kms")
+    kms.add_key("root")
+    kms.add_key("other")
+    store = InMemoryBranchKeyStore()
+    aliased = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "alias/root")
+    )
+    branch = aliased.create_branch_key("tenant-a")
+    # Wrapped under the resolved identifier, and accepted through the alias.
+    assert _unwrap(aliased, _wrap(aliased, branch)) == bytes(range(32))
+    foreign = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "other")
+    ).create_branch_key("tenant-b")
+    with pytest.raises(AuthenticationError):
+        _wrap(aliased, foreign)
+    # A pinned root version admits only records wrapped under that version.
+    kms.add_key("root", "2")
+    pinned = HierarchicalKeyProvider(
+        store=store, root=kms, root_key=KeyRef("test.kms", "root", "2")
+    )
+    with pytest.raises(AuthenticationError):
+        _wrap(pinned, branch)
+    other_provider = HierarchicalKeyProvider(
+        store=store,
+        root=FakeKeyProvider("test.other"),
+        root_key=KeyRef("test.other", "root"),
+    )
+    with pytest.raises(AuthenticationError):
+        _wrap(other_provider, branch)
+
+
+class HeldKms(FakeKeyProvider):
+    """A root whose unwrap waits until released, to hold the cache gate."""
+
+    def __init__(self) -> None:
+        super().__init__("test.kms")
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.release.set()
+
+    def unwrap_data_key(
+        self, wrapped_key: WrappedKey, *, binding: bytes, request: ProviderRequest
+    ) -> Any:
+        self.entered.set()
+        self.release.wait(10)
+        return super().unwrap_data_key(wrapped_key, binding=binding, request=request)
+
+
+def test_a_waiter_keeps_to_its_own_deadline_and_cancellation() -> None:
+    """PROV-5: one slow root call does not hold other operations past theirs."""
+    kms = HeldKms()
+    kms.add_key("root")
+    provider = HierarchicalKeyProvider(
+        store=InMemoryBranchKeyStore(), root=kms, root_key=KeyRef("test.kms", "root")
+    )
+    branch = provider.create_branch_key("tenant-a")
+    wrapped = _wrap(provider, branch)
+    provider.clear_cache()
+    kms.release.clear()
+    kms.entered.clear()
+    holder = threading.Thread(target=lambda: _unwrap(provider, wrapped))
+    holder.start()
+    try:
+        assert kms.entered.wait(10)
+        soon = ProviderRequest(
+            deadline=datetime.now(UTC) + timedelta(seconds=0.2),
+            cancel=None,
+            operation_id="op_waiter",
+        )
+        started = time.monotonic()
+        with pytest.raises(ProviderError) as raised:
+            provider.unwrap_data_key(wrapped, binding=b"h", request=soon)
+        assert raised.value.code is ErrorCode.PROVIDER_TIMEOUT
+        assert time.monotonic() - started < 2
+        cancelled = ProviderRequest(
+            deadline=None, cancel=lambda: True, operation_id="op_waiter"
+        )
+        with pytest.raises(OperationalError) as stopped:
+            provider.unwrap_data_key(wrapped, binding=b"h", request=cancelled)
+        assert stopped.value.code is ErrorCode.CANCELLED
+    finally:
+        kms.release.set()
+        holder.join()
+    assert _kms_unwraps(kms) == 2

@@ -32,6 +32,7 @@ key; it never exports key material.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -86,6 +87,8 @@ _SOURCE_RETAINED: Final = (
     "the source was left in place; delete it only through your retention process"
 )
 _QUEUE_DEPTH: Final = 8
+# How often a writer waiting for the verifier checks for cancellation.
+_PUT_POLL_SECONDS: Final = 0.05
 _DEFAULT_WRITE: Final = 4 * 1024 * 1024
 _END: Final = object()
 _ABORT: Final = object()
@@ -213,6 +216,12 @@ class _DigestSink:
         self.committed = False
 
 
+def _abort_quietly(sink: TransactionalSink | _VerifyingSink) -> None:
+    """Abort without hiding the failure that caused it (RFC-0035 MIG-2)."""
+    with contextlib.suppress(Exception):
+        sink.abort()
+
+
 class _VerifyingSink:
     """Writes the envelope and, in parallel, opens it again to verify it."""
 
@@ -223,9 +232,14 @@ class _VerifyingSink:
         context: EncryptionContext,
         plaintext: _DigestingReader,
         key: bytes,
+        *,
+        cancel: Callable[[], bool] | None,
+        permitted: Callable[[], bool],
     ) -> None:
         self._destination = destination
         self._plaintext = plaintext
+        self._cancel = cancel
+        self._permitted = permitted
         self.max_write_size = (
             destination.max_write_size if destination is not None else _DEFAULT_WRITE
         )
@@ -238,8 +252,13 @@ class _VerifyingSink:
 
         def verify() -> None:
             try:
+                # Cancellation reaches the verifier's key-service calls too
+                # (RFC-0035 MIG-3).
                 protector.open_stream(
-                    cast(BinaryIO, self._reader), self._reopened, context=context
+                    cast(BinaryIO, self._reader),
+                    self._reopened,
+                    context=context,
+                    cancel=cancel,
                 )
             except BaseException as error:  # noqa: BLE001 - reported by commit
                 self._failure = error
@@ -256,7 +275,14 @@ class _VerifyingSink:
         self.length += len(chunk)
         if self._destination is not None:
             self._destination.write(chunk)
-        self._chunks.put(chunk)
+        # A writer waiting on a busy verifier still notices cancellation.
+        while True:
+            try:
+                self._chunks.put(chunk, timeout=_PUT_POLL_SECONDS)
+                return
+            except queue.Full:
+                if self._cancel is not None and self._cancel():
+                    raise OperationalError(ErrorCode.CANCELLED) from None
 
     def commit(self) -> None:
         self._chunks.put(_END)
@@ -269,6 +295,10 @@ class _VerifyingSink:
             or not hmac.compare_digest(reopened.mac.digest(), legacy.mac.digest())
         ):
             raise MigrationError(ErrorCode.MIGRATION_VERIFY_FAILED)
+        # The permission is checked again at publication, so a migration that
+        # outlasts its deadline publishes nothing (RFC-0035 MIG-4).
+        if not self._permitted():
+            raise PolicyError(ErrorCode.LEGACY_DENIED)
         if self._destination is not None:
             self._destination.commit()
 
@@ -332,30 +362,45 @@ def migrate_legacy(
     started = datetime.now(UTC)
     declared = LegacyFormat(legacy_format)
     policy = protector.policy
-    if not policy.permits_legacy_format(declared.value, now=started):
-        raise PolicyError(ErrorCode.LEGACY_DENIED)
-    if destination is not None and not backup_confirmed:
-        raise PolicyError(ErrorCode.POLICY_DENIED)
-    reader = open_legacy(
-        source,
-        legacy_format=declared,
-        password=password,
-        kdf=kdf,
-        max_plaintext_bytes=min(_MAX_LEGACY_PLAINTEXT, policy.max_stream_bytes),
-    )
-    key = secrets.token_bytes(32)
-    plaintext = _DigestingReader(reader, key)
-    sink = _VerifyingSink(protector, destination, context, plaintext, key)
-    # seal_stream reads the legacy file to its end, where its tag is
-    # verified, and commits the sink only after that and the verification.
+    sink: _VerifyingSink | None = None
     try:
+        if not policy.permits_legacy_format(declared.value, now=started):
+            raise PolicyError(ErrorCode.LEGACY_DENIED)
+        if destination is not None and not backup_confirmed:
+            raise PolicyError(ErrorCode.POLICY_DENIED)
+        reader = open_legacy(
+            source,
+            legacy_format=declared,
+            password=password,
+            kdf=kdf,
+            max_plaintext_bytes=min(_MAX_LEGACY_PLAINTEXT, policy.max_stream_bytes),
+        )
+        key = secrets.token_bytes(32)
+        plaintext = _DigestingReader(reader, key)
+        sink = _VerifyingSink(
+            protector,
+            destination,
+            context,
+            plaintext,
+            key,
+            cancel=cancel,
+            permitted=lambda: policy.permits_legacy_format(
+                declared.value, now=datetime.now(UTC)
+            ),
+        )
+        # seal_stream reads the legacy file to its end, where its tag is
+        # verified, and commits the sink only after that and the
+        # verification.
         metadata = protector.seal_stream(
             cast(BinaryIO, plaintext), sink, context=context, cancel=cancel
         )
     except BaseException:
-        # seal_stream aborts the sink on its own failures; this also covers
-        # one raised before it used the sink, so the verifier never waits.
-        sink.abort()
+        # Any failure, even before the envelope was begun, releases the
+        # destination's staging file and stops the verifier (RFC-0035 MIG-2).
+        if sink is not None:
+            _abort_quietly(sink)
+        elif destination is not None:
+            _abort_quietly(destination)
         raise
     warnings = (*reader.warnings, _SOURCE_RETAINED)
     return MigrationReceipt(

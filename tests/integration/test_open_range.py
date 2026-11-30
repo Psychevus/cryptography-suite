@@ -239,3 +239,35 @@ def test_arguments_are_validated(
 ) -> None:
     with pytest.raises(error):
         _read(source, offset, length)
+
+
+class _StaleSize(io.BytesIO):
+    """An object whose reported size (seek to end) is older than its data."""
+
+    def __init__(self, data: bytes, size: int) -> None:
+        super().__init__(data)
+        self._size = size
+
+    def seek(self, position: int, whence: int = io.SEEK_SET) -> int:
+        result = super().seek(position, whence)
+        return self._size if whence == io.SEEK_END else result
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_a_size_with_no_room_for_a_record_is_refused(streaming: bool) -> None:
+    """RFC-0035 CORE-4: no negative layout, and no key used for it."""
+    from cryptography_suite.envelope import codec
+
+    envelope = _sealed(b"x" * 100, streaming)
+    prefix = codec.read_prefix(
+        codec.ByteSource(envelope),
+        codec.ParseLimits(1 << 16, 4, 1 << 14, 1 << 20, 1 << 24),
+    )
+    for size in (0, prefix.prefix_length - 1, prefix.prefix_length + 20):
+        with pytest.raises(EnvelopeError) as raised:
+            codec.record_layout(prefix, size)
+        assert raised.value.code is ErrorCode.FORMAT_INVALID
+        before = PROVIDER.calls.count("unwrap_data_key")
+        with pytest.raises(EnvelopeError):
+            _read(_StaleSize(envelope, size), 0, 10)
+        assert PROVIDER.calls.count("unwrap_data_key") == before

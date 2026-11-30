@@ -615,10 +615,14 @@ def record_layout(prefix: EnvelopePrefix, envelope_size: int) -> RecordLayout:
     """Derive the record layout for random access, validating its shape."""
     chunk_size = prefix.header.chunk_size
     stride = RECORD_HEADER.size + chunk_size + TAG_LENGTH
+    # A reported size that leaves no room for a record (a stale size, or one
+    # smaller than the prefix) is refused before any key is used (RFC-0035
+    # CORE-4).
+    if envelope_size < prefix.prefix_length + RECORD_HEADER.size + TAG_LENGTH:
+        raise _invalid()
     full, remainder = divmod(envelope_size - prefix.prefix_length, stride)
     if remainder == 0:
-        if full == 0:
-            raise _invalid()
+        # The size check above leaves at least one whole record here.
         final_index, final_plaintext = full - 1, chunk_size
     else:
         final_index = full

@@ -62,10 +62,13 @@ try:
 except ProviderError as error:
     print(error.code)  # CAPABILITY_UNSUPPORTED: shares are needed
 requests = {request.index: request.to_json() for request in ceremony.requests()}
+# Read this to each custodian over a channel they trust, such as a call.
+fingerprint = ceremony.fingerprint
 
-# Each custodian, on their own machine, with their own key
-released_by_cfo = release_share(requests[1], cfo)
-released_by_counsel = release_share(requests[3], counsel)
+# Each custodian, on their own machine, with their own key and the
+# fingerprint they were told
+released_by_cfo = release_share(requests[1], cfo, coordinator=fingerprint)
+released_by_counsel = release_share(requests[3], counsel, coordinator=fingerprint)
 
 # Coordinator
 ceremony.accept(released_by_cfo)
@@ -75,14 +78,23 @@ ceremony.close()  # wipe the released shares
 ```
 
 A request contains no secret: the custodian's encrypted share, the
-coordinator's ephemeral public key, and a digest that identifies the
-envelope. A custodian should check what they are asked to release before
-running `release_share`.
+coordinator's ephemeral public key, a one-time token encrypted to the
+custodian, and a digest that identifies the envelope. Requests and
+responses may travel over channels nobody trusts:
+
+- A custodian releases only to the coordinator whose fingerprint they were
+  given out of band, so an altered or forged request that names another key
+  collects nothing. Check the fingerprint by a channel the request did not
+  come through, and check what you are asked to release.
+- A release carries a MAC under the request's token, which only its
+  custodian can decrypt. The coordinator refuses anything else before
+  decrypting it, and the first authenticated release for a share stands.
 
 A released share is only as honest as its custodian. Recovery searches the
 released shares for a combination the integrity tag accepts, so one wrong
 release cannot block recovery once enough honest ones arrive. Each release
-inconsistent with the recovered key is listed in `ceremony.rejected`:
+inconsistent with the recovered key is listed in `ceremony.rejected`, and
+because releases are authenticated, it names the custodian who sent it:
 
 ```python
 assert ceremony.rejected == ()

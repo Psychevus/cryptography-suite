@@ -216,3 +216,49 @@ def test_replace_must_be_a_key_reference() -> None:
             destination_key=new,
             replace="break-glass",  # type: ignore[arg-type]
         )
+
+
+def test_rewrap_checks_recipients_before_walking_records() -> None:
+    """RFC-0035 CORE-3: an untrusted envelope costs no record work, and a
+    trusted one with damaged records is still refused."""
+    from fake_provider import FakeKeyProvider as _Fake
+
+    from cryptography_suite import (
+        EncryptionContext as _Context,
+    )
+    from cryptography_suite import (
+        EnvelopeError as _EnvelopeError,
+    )
+    from cryptography_suite import (
+        ErrorCode as _Code,
+    )
+    from cryptography_suite import (
+        KeyRef as _KeyRef,
+    )
+    from cryptography_suite import (
+        Policy as _Policy,
+    )
+    from cryptography_suite import (
+        Protector as _Protector,
+    )
+    from cryptography_suite import (
+        ProviderError as _ProviderError,
+    )
+
+    context = _Context({"tenant": "acme"}, purpose="rewrap")
+    provider = _Fake("test.kms")
+    trusted = provider.add_key("trusted")
+    stranger = provider.add_key("stranger")
+    target = provider.add_key("target")
+    tiny = _Policy(chunk_size=1, max_chunk_size=1024)
+    reader = _Protector(provider=provider, policy=tiny, primary_key=trusted)
+    foreign = _Protector(provider=provider, policy=tiny, primary_key=stranger).seal(
+        b"x" * 2000, context=context
+    )
+    with pytest.raises(_ProviderError) as untrusted:
+        reader.rewrap(foreign, destination_key=_KeyRef(target.provider_id, "target"))
+    assert untrusted.value.code is _Code.KEY_NOT_FOUND
+    assert provider.calls.count("unwrap_data_key") == 0
+    damaged = reader.seal(b"y" * 50, context=context).data[:-1]
+    with pytest.raises(_EnvelopeError):
+        reader.rewrap(damaged, destination_key=_KeyRef(target.provider_id, "target"))

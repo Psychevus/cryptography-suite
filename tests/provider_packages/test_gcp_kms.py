@@ -433,3 +433,23 @@ def test_construction_is_validated(kms: FakeCloudKms) -> None:
         repr(GcpKmsProvider(kms))
         == "GcpKmsProvider(provider_id='com.google.cloud.kms')"
     )
+
+
+def test_a_symmetric_recipient_must_name_a_version_of_its_key(
+    kms: FakeCloudKms,
+) -> None:
+    """RFC-0035 PROV-7: a label that is no version of the key never reaches
+    the service. Cloud KMS chooses the version of a symmetric key itself, so
+    within one key's versions a pin cannot be enforced (documented)."""
+    from dataclasses import replace
+
+    provider = GcpKmsProvider(kms)
+    wrapped = _wrap(provider, kms.keys[KEY]["primary"])
+    for label in ("anything-at-all", f"{KEY}x/cryptoKeyVersions/1", KEY):
+        with pytest.raises(ProviderError) as refused:
+            provider.unwrap_data_key(
+                replace(wrapped, version=label), binding=b"h", request=REQUEST
+            )
+        assert refused.value.code is ErrorCode.KEY_NOT_FOUND
+    secret = provider.unwrap_data_key(wrapped, binding=b"h", request=REQUEST)
+    secret.close()

@@ -276,10 +276,13 @@ the same binding. The replaced recipient is:
 2. otherwise the one with the destination's provider and key identifier
    (rotation to a new version of the same logical key), when the envelope
    has one;
-3. otherwise the recipient that unwrapped (migration to another key).
+3. otherwise the first recipient, which a sealer writes as its primary
+   (migration to another key).
 
-Every other recipient is kept in place, so a rotation never drops an escrow
-recipient even when the escrow key performed the unwrap. When the caller
+The choice never depends on which recipient unwrapped, so its result does
+not depend on which key service was available (RFC-0035). Every other
+recipient is kept in place, so neither a rotation nor a migration drops an
+escrow recipient even when the escrow key performed the unwrap. When the caller
 names a recipient: if the envelope does not hold it, rewrap fails with
 `KEY_NOT_FOUND` before any key is used, unless the envelope already holds the
 destination's version, in which case it is returned unchanged; if the

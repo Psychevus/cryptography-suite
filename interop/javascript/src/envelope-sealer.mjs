@@ -5,7 +5,14 @@
 // service SDK or HPKE library can wrap the data key; the sealer never sees
 // a key-encryption key.
 
-import { canonicalContext, deriveKeySchedule, headerDigest } from "./envelope-reader.mjs";
+import {
+  EnvelopeError,
+  HARD_LIMITS,
+  canonicalContext,
+  deriveKeySchedule,
+  headerDigest,
+  readPrefix,
+} from "./envelope-reader.mjs";
 
 const MAGIC = [0x89, 0x43, 0x53, 0x45];
 const MAX_CHUNK_SIZE = 4 * 1024 * 1024;
@@ -17,9 +24,19 @@ const SUITE_1 = 1;
 const CONTEXT_LABEL = new TextEncoder().encode("cryptography-suite/v4 context\u0000");
 const RECIPIENTS_LABEL = new TextEncoder().encode("cryptography-suite/v4 recipients\u0000");
 const RECORD_LABEL = new TextEncoder().encode("cryptography-suite/v4 record\u0000");
+const PROVIDER_LABEL = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_METADATA_ENTRIES = 32;
+const MAX_METADATA_TEXT = 1024;
 
 function concat(...parts) {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  return concatAll(parts);
+}
+
+// Joins any number of parts; never spreads them as call arguments.
+function concatAll(parts) {
+  let total = 0;
+  for (const part of parts) total += part.length;
+  const out = new Uint8Array(total);
   let offset = 0;
   for (const part of parts) {
     out.set(part, offset);
@@ -91,16 +108,33 @@ async function hmacSha256(key, ...parts) {
   return new Uint8Array(await crypto.subtle.sign("HMAC", handle, concat(...parts)));
 }
 
-function validateText(value, name, maximum) {
+function validateText(value, name, maximum, { allowDelete = false, minimum = 1 } = {}) {
   if (typeof value !== "string") throw new TypeError(`${name} must be a string`);
   const length = [...value].length;
-  if (length < 1 || length > maximum || /[\u0000-\u001f\u007f]/u.test(value)) {
-    throw new RangeError(`${name} must be 1..${maximum} characters without controls`);
+  const controls = allowDelete ? /[\u0000-\u001f]/u : /[\u0000-\u001f\u007f]/u;
+  if (
+    !value.isWellFormed() ||
+    length < minimum ||
+    length > maximum ||
+    controls.test(value)
+  ) {
+    throw new RangeError(
+      `${name} must be ${minimum}..${maximum} well-formed characters without controls`,
+    );
+  }
+}
+
+// The reader's rules (sections 4 and 7), applied before anything is emitted.
+function validateProviderId(value) {
+  validateText(value, "providerId", 253);
+  const labels = value.split(".");
+  if (labels.length < 2 || !labels.every((label) => PROVIDER_LABEL.test(label))) {
+    throw new RangeError("providerId must be lowercase reverse-DNS, such as com.example.kms");
   }
 }
 
 function encodeRecipient(entry) {
-  validateText(entry.providerId, "providerId", 253);
+  validateProviderId(entry.providerId);
   validateText(entry.keyId, "keyId", 2048);
   validateText(entry.keyVersion, "keyVersion", 2048);
   validateText(entry.wrappingAlgorithm, "wrappingAlgorithm", 2048);
@@ -115,6 +149,16 @@ function encodeRecipient(entry) {
     [cborUint(5), cborBytes(entry.wrappedKey)],
   ];
   const metadata = Object.entries(entry.metadata ?? {});
+  if (metadata.length > MAX_METADATA_ENTRIES) {
+    throw new RangeError(`metadata holds at most ${MAX_METADATA_ENTRIES} entries`);
+  }
+  for (const [key, value] of metadata) {
+    validateText(key, "metadata key", MAX_METADATA_TEXT);
+    validateText(value, "metadata value", MAX_METADATA_TEXT, {
+      allowDelete: true,
+      minimum: 0,
+    });
+  }
   if (metadata.length > 0) {
     fields.push([
       cborUint(6),
@@ -238,7 +282,17 @@ export async function sealEnvelope(
       new DataView(recordHeader.buffer).setUint32(1, ciphertext.length);
       records.push(recordHeader, ciphertext);
     }
-    return concat(preamble, header, recipientSection, ...records);
+    const envelope = concatAll([preamble, header, recipientSection, ...records]);
+    // Never return an envelope a reader would refuse (section 8.1).
+    try {
+      readPrefix(envelope, HARD_LIMITS);
+    } catch (error) {
+      if (error instanceof EnvelopeError) {
+        throw new RangeError(`the envelope would not be readable: ${error.code}`);
+      }
+      throw error;
+    }
+    return envelope;
   } finally {
     dek.fill(0);
   }

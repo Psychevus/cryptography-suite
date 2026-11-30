@@ -130,6 +130,19 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   shared `Protector` and audit chain are stressed by concurrent threads
   during rotation; and every untrusted-input boundary, including the CLI,
   is fuzzed. The weekly deep run raises the budgets 25-fold.
+- Blind adversarial review (RFC-0035): six context-free reviewers, each
+  finding proved by a failing test; 36 findings fixed or recorded. High:
+  hierarchical providers now use only branch keys their configured root key
+  wrapped; quorum custodians release only to the coordinator fingerprint they
+  were given (`release_share(..., coordinator=)`, schemas `/2`), and releases
+  are authenticated by per-request tokens. Medium: the JavaScript reader
+  requires `trustedKeys`; an escrow recipient keeps time and its place during
+  a primary outage (deadline sharing, and rewrap replaces the primary,
+  spec 8.4); streaming operations record their success event before
+  publishing; Windows sinks pin parent directories; `--status-file` is
+  published like any output; crafted RSA keys load in bounded time; releases
+  build from hashed tools, verify digests, and require a commit of `main`.
+  Low: limits, parsers, timeouts, and cleanup across the rest.
 - Key-material migration (RFC-0034): `inventory_keystore` describes a v3
   `LocalKeyStore` without decrypting any key, quarantines what it cannot
   trust, and reports unencrypted keys, weak key-file encryption, and

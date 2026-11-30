@@ -58,8 +58,10 @@ def main() -> None:
     requests = {request.index: request.to_json() for request in ceremony.requests()}
 
     # Two custodians act on their own machines and send back JSON.
-    ceremony.accept(release_share(requests[1], cfo))
-    ceremony.accept(release_share(requests[3], counsel))
+    # Custodians verify the fingerprint they were told by a trusted channel.
+    fingerprint = ceremony.fingerprint
+    ceremony.accept(release_share(requests[1], cfo, coordinator=fingerprint))
+    ceremony.accept(release_share(requests[3], counsel, coordinator=fingerprint))
 
     assert reader.open(envelope, context=CONTEXT) == b"board minutes, 2026-11-30"
     assert ceremony.rejected == ()  # every release was consistent

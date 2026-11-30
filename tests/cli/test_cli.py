@@ -947,7 +947,9 @@ def test_inconsistent_provider_configuration(ws: Workspace) -> None:
     result = ws.run(
         "--output", "json", "--provider-config", config, "provider", "health"
     )
-    assert result.code == 0
+    # RFC-0035 SYS-6: a provider configured twice is refused when loaded.
+    assert result.code == 2
+    assert "configured twice" in result.status["error"]["message"]
     sealed = ws.run(
         "--output",
         "json",
@@ -962,7 +964,7 @@ def test_inconsistent_provider_configuration(ws: Workspace) -> None:
         ws.path("context.json"),
     )
     assert sealed.code == 2
-    assert "inconsistent" in sealed.status["error"]["message"]
+    assert "configured twice" in sealed.status["error"]["message"]
 
 
 @pytest.mark.skipif(not post_quantum_available(), reason="backend has no ML-KEM")
@@ -1333,3 +1335,123 @@ def test_content_migrations_still_need_their_options(ws: Workspace) -> None:
     )
     assert (bare.code, bare.status["error"]["code"]) == (2, "USAGE_INVALID")
     assert "--output and --context-file" in bare.status["error"]["message"]
+
+
+# ---------------------------------------------------------------------------
+# Blind review (RFC-0035): SYS-2, SYS-3, SYS-5
+
+
+def test_the_status_file_never_replaces_a_file(ws: Workspace) -> None:
+    """SYS-2: an existing file at the status path is left untouched."""
+    existing = ws.root / "report.txt"
+    existing.write_text("the quarterly report", encoding="utf-8")
+    result = ws.run("--status-file", str(existing), "doctor")
+    assert result.code == 8
+    assert existing.read_text(encoding="utf-8") == "the quarterly report"
+    fresh = ws.root / "status.json"
+    assert ws.run("--status-file", str(fresh), "doctor").code == 0
+    assert json.loads(fresh.read_text(encoding="ascii"))["status"] == "ok"
+
+
+def _session(status_file: str | None) -> Any:
+    from types import SimpleNamespace
+
+    errors = io.StringIO()
+    return SimpleNamespace(
+        args=SimpleNamespace(
+            status_file=status_file, output="json", quiet=False, label="inspect"
+        ),
+        stderr=errors,
+        log=lambda level, message: errors.write(f"{level}: {message}\n"),
+    )
+
+
+def test_json_status_escapes_what_a_terminal_could_act_on(tmp_path: Path) -> None:
+    """SYS-3 and SYS-5: untrusted text reaches stdout and files as escapes."""
+    hostile = "key\u009b31m\u009d0;title\u0007\u202eexe\ud800end"
+    status: dict[str, Any] = {
+        "result": {"key_id": hostile},
+        "error": None,
+        "warnings": [],
+    }
+    out = io.StringIO()
+    target = tmp_path / "status.json"
+    assert cli_main._deliver(_session(str(target)), out, status, 0) == 0
+    for text in (out.getvalue(), target.read_text(encoding="ascii")):
+        assert text.isascii()
+        assert json.loads(text)["result"]["key_id"] == hostile
+
+
+def test_recipient_key_ids_are_validated_and_unique(ws: Workspace) -> None:
+    """RFC-0035 SYS-4 and SYS-6: no key_id the reader could misread."""
+    public = public_key_text(ws.archive.public_key())
+    other = public_key_text(ws.successor.public_key())
+    for recipients, message in (
+        ([{"key_id": "k\u0001", "public_key": public}], "key_id is invalid"),
+        (
+            [
+                {"key_id": "archive", "public_key": public},
+                {"key_id": "archive", "public_key": other},
+            ],
+            "listed twice",
+        ),
+    ):
+        config = ws.config(providers=[{"type": "hpke", "recipients": recipients}])
+        result = ws.run(
+            "--output", "json", "--provider-config", config, "provider", "health"
+        )
+        assert result.code == 2
+        assert message in result.status["error"]["message"]
+    config = ws.config(
+        providers=[{"type": "hpke", "identity": {"key_id": ""}}], keys={}
+    )
+    result = ws.run(
+        "--output", "json", "--provider-config", config, "provider", "health"
+    )
+    assert result.code == 2
+
+
+def test_a_key_of_an_unconfigured_provider_is_inconsistent(ws: Workspace) -> None:
+    config = ws.config(providers=[{"type": "hpke", "provider_id": "com.example.hpke"}])
+    result = ws.run(
+        "--output",
+        "json",
+        "--provider-config",
+        config,
+        "encrypt",
+        "--input",
+        ws.path("plain.txt"),
+        "--output",
+        ws.path("x.cse"),
+        "--context-file",
+        ws.path("context.json"),
+    )
+    assert result.code == 2
+    assert "inconsistent" in result.status["error"]["message"]
+
+
+def test_a_status_file_that_cannot_be_published_is_aborted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RFC-0035 SYS-2: a failed status publication leaves nothing behind."""
+    aborted: list[bool] = []
+
+    class Failing:
+        max_write_size = 1 << 20
+
+        def write(self, chunk: bytes) -> None:
+            del chunk
+
+        def commit(self) -> None:
+            raise OSError("disk full")
+
+        def abort(self) -> None:
+            aborted.append(True)
+
+    monkeypatch.setattr(cli_main, "file_sink", lambda **_: Failing())
+    with pytest.raises(OSError):
+        cli_main._write_status(str(tmp_path / "status.json"), "{}")
+    assert aborted == [True]
+    status: dict[str, Any] = {"result": {}, "error": None, "warnings": []}
+    session = _session(str(tmp_path / "status.json"))
+    assert cli_main._deliver(session, io.StringIO(), status, 0) == 8

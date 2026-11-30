@@ -330,3 +330,20 @@ def test_an_untrusted_key_in_the_same_vault_is_never_asked() -> None:
         reader.open(forged, context=CONTEXT)
     assert refused.value.code is ErrorCode.KEY_NOT_FOUND
     assert "unwrapkey" not in _operations(vault)
+
+
+def test_the_key_fetch_and_the_operation_share_the_time_left() -> None:
+    """RFC-0035 PROV-4: the SDK may fetch the key before it unwraps; the two
+    requests together must end by the deadline."""
+    vault = KeyVault()
+    vault.create()
+    protector = _protector(vault, provider_timeout_ms=4000)
+    envelope = protector.seal(b"x", context=CONTEXT)
+    vault.requests.clear()
+    assert protector.open(envelope, context=CONTEXT) == b"x"
+    operations = [operation for operation, _, _ in vault.requests]
+    assert "unwrapkey" in operations
+    for operation, _, timeout in vault.requests:
+        connect, read = timeout
+        if operation in ("unwrapkey", "get"):
+            assert 0 < connect <= 2.0 and 0 < read <= 2.0, (operation, timeout)

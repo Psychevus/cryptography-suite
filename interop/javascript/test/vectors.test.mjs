@@ -20,6 +20,11 @@ const hex = (value) => Uint8Array.from(Buffer.from(value, "hex"));
 const toHex = (value) => Buffer.from(value).toString("hex");
 const byName = new Map(vectors.vectors.map((vector) => [vector.name, vector]));
 
+// The keys a reader of the vectors trusts: every recipient they list.
+function trusted(vector) {
+  return vector.recipients.map((item) => ({ providerId: item.provider_id, keyId: item.key_id }));
+}
+
 function context(pairs) {
   return pairs.map(([key, value]) => [key, "text" in value ? value.text : hex(value.bytes)]);
 }
@@ -70,6 +75,7 @@ for (const vector of vectors.vectors) {
 
     const plaintext = await openEnvelope(envelope, {
       context: context(vector.context),
+      trustedKeys: trusted(vector),
       unwrap: unwrapFor(vector),
     });
     assert.equal(toHex(plaintext), vector.plaintext_hex);
@@ -92,6 +98,7 @@ for (const vector of vectors.negative) {
     await assert.rejects(
       openEnvelope(hex(vector.envelope_hex), {
         context: context(vector.context ?? base.context),
+        trustedKeys: trusted(base),
         unwrap: unwrapFor(base),
       }),
       (error) => {
@@ -112,6 +119,7 @@ test("authentication and context failures share one message", async () => {
     try {
       await openEnvelope(hex(vector.envelope_hex), {
         context: context(vector.context ?? base.context),
+        trustedKeys: trusted(base),
         unwrap: unwrapFor(base),
       });
     } catch (error) {
@@ -126,13 +134,18 @@ test("no matching recipient is KEY_NOT_FOUND and unwrap failures are reported", 
   const vector = byName.get("one-shot-two-recipients");
   const envelope = hex(vector.envelope_hex);
   await assert.rejects(
-    openEnvelope(envelope, { context: context(vector.context), unwrap: async () => undefined }),
+    openEnvelope(envelope, {
+      context: context(vector.context),
+      trustedKeys: trusted(vector),
+      unwrap: async () => undefined,
+    }),
     (error) => error.code === "KEY_NOT_FOUND",
   );
   const failure = new Error("key service unavailable");
   await assert.rejects(
     openEnvelope(envelope, {
       context: context(vector.context),
+      trustedKeys: trusted(vector),
       unwrap: async () => {
         throw failure;
       },
@@ -143,6 +156,7 @@ test("no matching recipient is KEY_NOT_FOUND and unwrap failures are reported", 
   let calls = 0;
   const plaintext = await openEnvelope(envelope, {
     context: context(vector.context),
+    trustedKeys: trusted(vector),
     unwrap: async (...args) => {
       calls += 1;
       return calls === 1 ? new Uint8Array(32) : unwrapFor(vector)(...args);

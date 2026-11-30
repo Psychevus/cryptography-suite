@@ -90,7 +90,7 @@ Global options go before the command:
 | `--provider-config PATH` | The key configuration. |
 | `--policy PATH` | A policy JSON document (`Policy.to_json`); the default policy otherwise. |
 | `--output text\|json` | A short summary, or one `cryptosuite-status/1` JSON object, on stdout. |
-| `--status-file PATH` | Also write the JSON status to a file. |
+| `--status-file PATH` | Also write the JSON status to a new file, published atomically like any output: never over an existing file or through a link. |
 | `--timeout SECONDS` | Cancel after this long; the output is rolled back. |
 | `--non-interactive` | Never prompt. |
 | `--quiet` | No summary on success. |

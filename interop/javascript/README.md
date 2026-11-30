@@ -23,27 +23,35 @@ It exists for two reasons:
 ```js
 import { openEnvelope, inspectEnvelope } from "./src/envelope-reader.mjs";
 
-const TRUSTED_KEYS = new Set(["arn:aws:kms:eu-west-1:111122223333:key/1234abcd"]);
-
 const plaintext = await openEnvelope(envelopeBytes, {
   context: { tenant: "acme", purpose: "invoice-archive" },
-  // Return the 32-byte data key for recipients you can unwrap (with your key
-  // service SDK or an HPKE library), undefined to skip one, or throw.
-  unwrap: async (recipient, protectedBytes) => {
-    if (recipient.providerId !== "com.example.kms") return undefined;
-    if (!TRUSTED_KEYS.has(recipient.keyId)) return undefined;
-    return myKeyService.unwrap(recipient.keyId, recipient.wrappedKey, protectedBytes);
-  },
+  // The keys this reader trusts, as envelopes record them (canonical
+  // identifiers, not aliases); a keyVersion would pin one version.
+  trustedKeys: [
+    {
+      providerId: "com.example.kms",
+      keyId: "arn:aws:kms:eu-west-1:111122223333:key/1234abcd",
+    },
+  ],
+  // Called only for recipients that name a trusted key, at most once per
+  // key version. Return the 32-byte data key, undefined to skip, or throw.
+  unwrap: async (recipient, protectedBytes, trustedKey) =>
+    myKeyService.unwrap(trustedKey.keyId, recipient.wrappedKey, protectedBytes),
 });
 ```
 
-**Decide trust in `unwrap`.** Every recipient field is chosen by whoever made
-the envelope. A key service decrypts with any key your credentials can use,
-including one an attacker created and shared with you, so an `unwrap` that
-passes any `keyId` through would accept an envelope that attacker wrote as
-authentic. Skip every recipient whose key you do not trust, and ask the key
-service for exactly the key `keyId` names. The Python `Protector` enforces
-this itself (RFC-0031).
+**The reader decides which keys count.** Every recipient field is chosen by
+whoever made the envelope, and a key service decrypts with any key your
+credentials can use, including one an attacker created and shared with you.
+So a recipient that names a key outside `trustedKeys` never reaches
+`unwrap` (specification section 8.2), and `unwrap` should ask the key service
+for the trusted key it is given. An error whose `code` is `POLICY_DENIED`,
+`POLICY_INVALID`, or `LEGACY_DENIED` ends the open; any other failure moves
+on to the next trusted recipient.
+
+Limits must be non-negative integers; a missing or non-numeric value is
+refused rather than ignored. Context keys and values must be well-formed
+Unicode.
 
 `sealEnvelope` (in `src/envelope-sealer.mjs`) writes one-shot envelopes that
 Python services open:

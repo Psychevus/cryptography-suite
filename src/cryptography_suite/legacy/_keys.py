@@ -16,7 +16,12 @@ Two key-material formats came out of v3:
   parsed to verify their type and fingerprint; encrypted keys are described
   by their metadata, which is reported as unverified.
 
-Everything read here is untrusted (threat-model boundary B8).
+Everything read here is untrusted (threat-model boundary B8). Before an
+unencrypted key is loaded, its algorithm identifier is read from the DER, and
+only algorithms whose loading costs little are loaded; RSA keys are loaded
+without OpenSSL's consistency check, whose primality tests on crafted
+"primes" can take hours (RFC-0035 MIG-1). Only the public key of a v3 key is
+ever used, so the check proves nothing the import or inventory needs.
 """
 
 from __future__ import annotations
@@ -73,6 +78,20 @@ _BIT_STRING: Final = 0x03
 _OID: Final = 0x06
 _PBES2: Final = bytes.fromhex("2a864886f70d01050d")
 _PBKDF2: Final = bytes.fromhex("2a864886f70d01050c")
+# Algorithms that load in bounded time: X25519, X448, Ed25519, Ed448, EC on
+# a named curve (explicit curves are refused by the backend), and RSA, loaded
+# without its consistency check.
+_LOADABLE_ALGORITHMS: Final = frozenset(
+    bytes.fromhex(oid)
+    for oid in (
+        "2b656e",
+        "2b656f",
+        "2b6570",
+        "2b6571",
+        "2a8648ce3d0201",
+        "2a864886f70d010101",
+    )
+)
 _CURVES: Final = {
     "secp256r1": "ec-p256",
     "secp384r1": "ec-p384",
@@ -81,6 +100,11 @@ _CURVES: Final = {
 _KEY_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _V3_TYPE: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 _FINGERPRINT: Final = re.compile(r"[0-9a-f]{64}")
+# What v3 wrote: datetime.isoformat() in UTC. fromisoformat alone accepts any
+# character as the separator, which the inventory would echo (MIG-5).
+_TIMESTAMP: Final = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?"
+)
 # v3 used these key types for signatures and RSA decryption; v4 has no local
 # provider for them, and a signing key is never made a recipient.
 _NOT_RECIPIENTS: Final = frozenset({"ed25519", "ecdsa", "rsa"})
@@ -152,6 +176,24 @@ def _structure(der: bytes) -> str:
     if der[after_algorithm] == _BIT_STRING:
         return "public"
     raise _unsupported()
+
+
+def _algorithm(der: bytes, structure: str) -> bytes:
+    """The algorithm identifier of a PKCS #8 or SubjectPublicKeyInfo key."""
+    end = len(der)
+    start, _ = _tlv(der, 0, end, _SEQUENCE)
+    if structure == "private":
+        _, start = _tlv(der, start, end, _INTEGER)
+    algorithm, algorithm_end = _tlv(der, start, end, _SEQUENCE)
+    oid, oid_end = _tlv(der, algorithm, algorithm_end, _OID)
+    return der[oid:oid_end]
+
+
+def _load_private(der: bytes, password: bytes | None) -> Any:
+    """Load a PKCS #8 key in bounded time (see the module docstring)."""
+    return serialization.load_der_private_key(
+        der, password=password, unsafe_skip_rsa_key_validation=True
+    )
 
 
 def _pbkdf2_iterations(der: bytes) -> int:
@@ -298,14 +340,17 @@ def parse_key(data: bytes, *, password: bytes | None) -> ParsedKey:
         if password is None:
             raise ValueError("this key is encrypted: supply its password")
         iterations = _pbkdf2_iterations(der)
-    elif password is not None:
-        raise ValueError("this key is not encrypted; do not supply a password")
+    else:
+        if password is not None:
+            raise ValueError("this key is not encrypted; do not supply a password")
+        if _algorithm(der, structure) not in _LOADABLE_ALGORITHMS:
+            raise _unsupported()
     private_key: Any = None
     try:
         if structure == "public":
             public_key: Any = serialization.load_der_public_key(der)
         else:
-            private_key = serialization.load_der_private_key(der, password=password)
+            private_key = _load_private(der, password)
             public_key = private_key.public_key()
     except UnsupportedAlgorithm:
         raise _unsupported() from None
@@ -491,7 +536,7 @@ def _matches(pattern: re.Pattern[str], value: object) -> bool:
 
 
 def _timestamp(value: object) -> bool:
-    if type(value) is not str or len(value) > 64:
+    if type(value) is not str or _TIMESTAMP.fullmatch(value) is None:
         return False
     try:
         datetime.fromisoformat(value)
@@ -534,8 +579,10 @@ def _describe(
     else:
         findings.add("unencrypted-private-key")
         try:
-            key = serialization.load_der_private_key(der, password=None)
-        except (TypeError, ValueError, UnsupportedAlgorithm):
+            if _algorithm(der, structure) not in _LOADABLE_ALGORITHMS:
+                raise _Quarantine("unsupported-key-type")
+            key = _load_private(der, None)
+        except (EnvelopeError, TypeError, ValueError, UnsupportedAlgorithm):
             raise _Quarantine("key-invalid") from None
         algorithm = algorithm_name(key.public_key())
         actual = fingerprint(key.public_key())

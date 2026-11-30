@@ -72,8 +72,9 @@ def parse_json(data: bytes, what: str) -> Any:
             parse_constant=_reject_number,
             object_pairs_hook=_unique,
         )
-    except ValueError:
-        # UnicodeDecodeError and JSONDecodeError are both ValueErrors.
+    except (ValueError, RecursionError):
+        # UnicodeDecodeError and JSONDecodeError are both ValueErrors; deep
+        # nesting raises RecursionError.
         raise UsageError(f"{what} is not valid JSON") from None
 
 
@@ -258,12 +259,26 @@ def _hpke_spec(raw: object) -> _HpkeSpec:
             load_public_key_text(public_key)
         except ValueError:
             raise UsageError("an hpke public key is invalid") from None
-        recipients.append((_text(recipient["key_id"], "key_id"), public_key))
+        key_id = _key_id(provider_id, recipient["key_id"])
+        # A second entry would silently become the key sealed to, while a
+        # reader of the file sees the first (RFC-0035 SYS-6).
+        if any(existing == key_id for existing, _ in recipients):
+            raise UsageError("an hpke key_id is listed twice")
+        recipients.append((key_id, public_key))
     identity_key_id = None
     if "identity" in entry:
         identity = _object(entry["identity"], "hpke identity", {"key_id"}, set())
-        identity_key_id = _text(identity["key_id"], "key_id")
+        identity_key_id = _key_id(provider_id, identity["key_id"])
     return _HpkeSpec(provider_id, tuple(recipients), identity_key_id)
+
+
+def _key_id(provider_id: str, raw: object) -> str:
+    key_id = _text(raw, "key_id")
+    try:
+        KeyRef(provider_id, key_id)
+    except ValueError:
+        raise UsageError("an hpke key_id is invalid") from None
+    return key_id
 
 
 def _key_ref(raw: object) -> KeyRef:
@@ -298,6 +313,8 @@ def load_provider_config(path: str | None) -> ProviderConfig:
             # never discovered or imported by name from a config file.
             raise UsageError("provider type is not available in this distribution")
         hpke.append(_hpke_spec(raw))
+    if len({spec.provider_id for spec in hpke}) != len(hpke):
+        raise UsageError("a provider_id is configured twice")
     if sum(spec.identity_key_id is not None for spec in hpke) > 1:
         raise UsageError("at most one identity can be supplied per invocation")
     keys_raw = document["keys"]
