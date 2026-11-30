@@ -89,5 +89,6 @@ jobs:
       - name: Compare
         # An independent rebuild on any platform must match a release.
         run: |
-          cat digests-*.txt
-          test "$(cat digests-*.txt | sort -u | wc -l)" -eq 2
+          # Python on Windows writes the digest lists with CRLF line endings.
+          cat digests-*.txt | tr -d '\r' | tee all.txt
+          test "$(sort -u all.txt | wc -l)" -eq 2
