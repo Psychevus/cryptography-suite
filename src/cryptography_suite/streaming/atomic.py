@@ -27,7 +27,7 @@ from .._internal.filesystem import (
     ParentDirectory,
     StandardFilesystemOS,
 )
-from ..errors import CryptographySuiteError, ErrorCode
+from ..errors import EnvelopeError, ErrorCode, OperationalError
 
 _HARD_MAX_WRITE_SIZE: Final = 4 * 1024 * 1024
 _HARD_MAX_TOTAL_BYTES: Final = 1 << 40
@@ -101,8 +101,35 @@ class AtomicSinkOptions:
         return self.policy_allows_overwrite and self.overwrite_requested
 
 
-class AtomicSinkError(CryptographySuiteError):
-    """Typed nondisclosing internal filesystem transaction failure."""
+class _TransactionStatus:
+    """The sink's state and commit outcome at the moment a failure was raised.
+
+    Callers catch the public error families (``OperationalError`` and
+    ``EnvelopeError``); this tells callers that need it, such as the
+    command line, whether anything was published.
+    """
+
+    _state: AtomicSinkState
+    _outcome: CommitOutcome
+
+    @property
+    def state(self) -> AtomicSinkState:
+        return self._state
+
+    @property
+    def outcome(self) -> CommitOutcome:
+        return self._outcome
+
+    def _reduce(self, code: ErrorCode) -> tuple[object, ...]:
+        return (
+            _rebuild_atomic_sink_error,
+            (code.value, self._state.value, self._outcome.value),
+        )
+
+
+class AtomicSinkError(_TransactionStatus, OperationalError):
+    """A filesystem transaction failure: ``IO_FAILED``, ``OUTPUT_EXISTS``, or
+    ``INTERNAL_ERROR``, raised as the public ``OperationalError``."""
 
     def __init__(
         self,
@@ -114,7 +141,6 @@ class AtomicSinkError(CryptographySuiteError):
         if code not in {
             ErrorCode.IO_FAILED,
             ErrorCode.OUTPUT_EXISTS,
-            ErrorCode.LIMIT_EXCEEDED,
             ErrorCode.INTERNAL_ERROR,
         }:
             raise ValueError("unsupported atomic sink error code")
@@ -123,21 +149,29 @@ class AtomicSinkError(CryptographySuiteError):
         super().__init__(code)
 
     def __reduce__(self) -> tuple[object, ...]:
-        return (
-            _rebuild_atomic_sink_error,
-            (self.code.value, self._state.value, self._outcome.value),
+        return self._reduce(self.code)
+
+
+class AtomicSinkLimitError(_TransactionStatus, EnvelopeError):
+    """Output beyond the sink's bounds: ``LIMIT_EXCEEDED``, raised as the
+    public ``EnvelopeError`` like every other resource limit."""
+
+    def __init__(self, *, state: AtomicSinkState, outcome: CommitOutcome) -> None:
+        self._state = state
+        self._outcome = outcome
+        super().__init__(ErrorCode.LIMIT_EXCEEDED)
+
+    def __reduce__(self) -> tuple[object, ...]:
+        return self._reduce(self.code)
+
+
+def _rebuild_atomic_sink_error(
+    code: str, state: str, outcome: str
+) -> AtomicSinkError | AtomicSinkLimitError:
+    if ErrorCode(code) is ErrorCode.LIMIT_EXCEEDED:
+        return AtomicSinkLimitError(
+            state=AtomicSinkState(state), outcome=CommitOutcome(outcome)
         )
-
-    @property
-    def state(self) -> AtomicSinkState:
-        return self._state
-
-    @property
-    def outcome(self) -> CommitOutcome:
-        return self._outcome
-
-
-def _rebuild_atomic_sink_error(code: str, state: str, outcome: str) -> AtomicSinkError:
     return AtomicSinkError(
         ErrorCode(code),
         state=AtomicSinkState(state),
@@ -640,12 +674,8 @@ class AtomicFileSink:
             outcome=self._outcome,
         ) from None
 
-    def _limit_error(self) -> AtomicSinkError:
-        return AtomicSinkError(
-            ErrorCode.LIMIT_EXCEEDED,
-            state=self._state,
-            outcome=self._outcome,
-        )
+    def _limit_error(self) -> AtomicSinkLimitError:
+        return AtomicSinkLimitError(state=self._state, outcome=self._outcome)
 
     def _require_state(self, required: AtomicSinkState) -> None:
         if self._state is not required:

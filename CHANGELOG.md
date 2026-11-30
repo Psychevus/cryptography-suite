@@ -193,6 +193,11 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   that only applied to v3 modules.
 
 ### Fixed
+- Failures of `file_sink` were raised as a private class outside the
+  documented error families, so `except OperationalError` missed an
+  existing output file. Existing output, I/O failures, and misuse are now
+  `OperationalError`, and output beyond the sink's bounds is
+  `EnvelopeError` (`LIMIT_EXCEEDED`), like every other resource limit.
 - `inspect` and `open` raised an untyped `OSError` on Windows for an
   envelope whose `created_at` is near the format maximum (year 9999),
   because `datetime.fromtimestamp` cannot represent it there; found by

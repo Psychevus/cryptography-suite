@@ -60,16 +60,10 @@ redacted.
 | `KEY_VERSION_STALE` | `ProviderError` | 6 | The key service answered for a different version than requested. | Check the key configuration. |
 | `CAPABILITY_UNSUPPORTED` | `ProviderError` | 6 | The key cannot do this: wrap with a public-only key, a wrong key type, quorum shares still missing. | Use a key with the capability. |
 | `MIGRATION_INCOMPLETE`, `MIGRATION_VERIFY_FAILED`, `MIGRATION_CONFLICT` | `MigrationError` | 10 | Reserved for legacy migration (RFC-0008). | |
-| `IO_FAILED` | `OperationalError`* | 8 | Reading, writing, or committing failed, or a required audit record could not be written. | Check storage and the audit sink. |
-| `OUTPUT_EXISTS` | `OperationalError`* | 8 | The destination file exists. | Choose another name, or allow overwriting. |
+| `IO_FAILED` | `OperationalError` | 8 | Reading, writing, or committing failed, or a required audit record could not be written. | Check storage and the audit sink. |
+| `OUTPUT_EXISTS` | `OperationalError` | 8 | The destination file exists. | Choose another name, or allow overwriting. |
 | `CANCELLED` | `OperationalError` | 9 | The `cancel` callback, a signal, or `--timeout` stopped the operation. Output was rolled back. | |
 | `INTERNAL_ERROR` | `OperationalError` | 70 | An unexpected failure, redacted. | Report it, with the operation identifier from the audit event. |
-
-\* Failures inside `file_sink` (`IO_FAILED`, `OUTPUT_EXISTS`, and
-`LIMIT_EXCEEDED` for output larger than the policy allows) are raised as the
-sink's own `CryptographySuiteError` subclass, which also reports whether
-the output was published. Catch `CryptographySuiteError` and branch on
-`code` to handle both alike.
 
 The command line adds exit code 2 with code `USAGE_INVALID` for invalid
 arguments or configuration files.
