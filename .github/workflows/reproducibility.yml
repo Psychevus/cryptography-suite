@@ -45,7 +45,7 @@ jobs:
         run: |
           python tools/reproducible_build.py --no-isolation
           python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee first.txt
-          rm -rf dist build src/*.egg-info
+          rm -rf dist build src/*.egg-info packages/*/build packages/*/src/*.egg-info
           python tools/reproducible_build.py --no-isolation
           python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee second.txt
           diff -u first.txt second.txt
@@ -101,5 +101,8 @@ jobs:
         # An independent rebuild on any platform must match a release.
         run: |
           # Python on Windows writes the digest lists with CRLF line endings.
-          cat digests-*.txt | tr -d '\r' | tee all.txt
-          test "$(sort -u all.txt | wc -l)" -eq 2
+          # Every distribution (the core and the provider packages) is listed.
+          for file in digests-*.txt; do tr -d '\r' < "$file" > "$file.lf"; done
+          cat digests-ubuntu-latest.txt.lf
+          test "$(wc -l < digests-ubuntu-latest.txt.lf)" -eq 12
+          for file in digests-*.txt.lf; do diff -u digests-ubuntu-latest.txt.lf "$file"; done

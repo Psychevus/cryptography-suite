@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Check ``dist/`` before publication.
 
-Exactly one pure-Python wheel and one sdist must exist, both for the version
-in ``--expect-version`` (normally the tag without its ``v``), together with
-the CycloneDX SBOM. Nothing else may be uploaded to PyPI.
+Every distribution released together (the core and each provider under
+``packages/``) must have exactly one pure-Python wheel and one sdist, all for
+the version in ``--expect-version`` (normally the tag without its ``v``),
+together with the CycloneDX SBOM. Nothing else may be uploaded to PyPI.
 """
 
 from __future__ import annotations
@@ -23,18 +24,18 @@ def main() -> int:
     version = parser.parse_args().expect_version
     errors: list[str] = []
 
-    wheels = sorted(DIST.glob("*.whl"))
-    sdists = sorted(DIST.glob("*.tar.gz"))
-    expected_wheel = f"cryptography_suite-{version}-py3-none-any.whl"
-    expected_sdist = f"cryptography_suite-{version}.tar.gz"
-    if [path.name for path in wheels] != [expected_wheel]:
-        errors.append(
-            f"expected only {expected_wheel}, found {[p.name for p in wheels]}"
-        )
-    if [path.name for path in sdists] != [expected_sdist]:
-        errors.append(
-            f"expected only {expected_sdist}, found {[p.name for p in sdists]}"
-        )
+    names = ["cryptography_suite"] + [
+        package.name.replace("-", "_")
+        for package in sorted((ROOT / "packages").glob("cryptography-suite-*"))
+    ]
+    expected_wheels = sorted(f"{name}-{version}-py3-none-any.whl" for name in names)
+    expected_sdists = sorted(f"{name}-{version}.tar.gz" for name in names)
+    wheels = [path.name for path in sorted(DIST.glob("*.whl"))]
+    sdists = [path.name for path in sorted(DIST.glob("*.tar.gz"))]
+    if wheels != expected_wheels:
+        errors.append(f"expected exactly {expected_wheels}, found {wheels}")
+    if sdists != expected_sdists:
+        errors.append(f"expected exactly {expected_sdists}, found {sdists}")
 
     sbom = DIST / "sbom.cdx.json"
     if not sbom.is_file():

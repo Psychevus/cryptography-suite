@@ -4,6 +4,9 @@ name: Release
 # matches cryptography_suite.__version__, a CHANGELOG entry, a green
 # verification run, and approval of the protected `pypi` environment.
 #
+# The core distribution and the five provider distributions under
+# packages/ are released together: one version, one tag, one approval.
+#
 # Artifacts are built once, in a job that installs nothing but the hashed
 # build environment (requirements-build.txt), and their digests become that
 # job's output. Every later job checks the artifacts against those digests,
@@ -18,8 +21,10 @@ name: Release
 # deletion; the `pypi` environment with a required reviewer, no administrator
 # bypass, and a `v*` deployment-tag rule (prevent self-review too once the
 # project has a second maintainer; with one, it would block every release);
-# immutable releases; and the PyPI trusted publisher bound to that
-# environment.
+# immutable releases; and a PyPI trusted publisher bound to that
+# environment for every distribution. A distribution's first upload needs a
+# "pending" trusted publisher registered on PyPI for its name beforehand;
+# without one, PyPI refuses that distribution's files.
 #
 # Immutable releases lock assets once a release is published, so the
 # release is published only after its assets are uploaded. A prerelease is

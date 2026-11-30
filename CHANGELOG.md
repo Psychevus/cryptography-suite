@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+- The release workflow builds, checks, attests, and publishes the five
+  provider distributions under `packages/` together with the core, at the
+  same version. The reproducible-build comparison and the SBOM cover all
+  six distributions.
+
 ## [4.0.0b1] - 2026-11-30
 
 v4 is a deliberate rewrite into a small, policy-driven envelope-encryption
