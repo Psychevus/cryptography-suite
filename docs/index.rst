@@ -55,6 +55,7 @@ architecture documents, listed in the sidebar.
    guide/javascript
    guide/custom-providers
    guide/production
+   guide/runbooks
    guide/migrating-from-v3
 
 .. toctree::
@@ -64,6 +65,7 @@ architecture documents, listed in the sidebar.
    api/modules
    api/public_api_table
    reference/errors
+   reference/support
    v4/spec/envelope-format
    v4/benchmarks
 
@@ -74,6 +76,7 @@ architecture documents, listed in the sidebar.
    v4/security/threat-model
    v4/security/audit-scope
    v4/rfcs/RFC-0031-security-audit
+   v4/release-readiness
 
 .. toctree::
    :maxdepth: 1

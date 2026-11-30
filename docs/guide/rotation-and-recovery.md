@@ -98,6 +98,25 @@ print([key.key_id for key in protector_2027.inspect(migrated).recipients])
 Once every envelope has been rewrapped, remove the old key from
 `decryption_keys` and retire it at the key service.
 
+```{warning}
+`rewrap` replaces one recipient. When the envelope already has a recipient
+with the destination's name, that one is replaced; otherwise the recipient
+that unwrapped is, which is normally the primary key. So rotate an
+*additional* key, such as an escrow key, by registering a new version under
+the **same name**; rewrapping to an escrow key with a new name would replace
+the primary recipient and keep the old escrow one.
+```
+
+```python
+replacement_identity = generate_private_key()
+new_escrow = escrow.add_recipient("break-glass", replacement_identity.public_key())
+
+escrow_rotated = protector_2027.rewrap(migrated, destination_key=new_escrow)
+recipients = protector_2027.inspect(escrow_rotated).recipients
+assert [key.key_id for key in recipients] == ["payments-2027", "break-glass"]
+assert recipients[1].version == new_escrow.version  # only the escrow changed
+```
+
 ```{important}
 Only keys you configure are trusted. A recipient that names any other key is
 never sent to a key service, even when your credentials could use that key,

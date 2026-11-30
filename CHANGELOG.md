@@ -147,6 +147,16 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   and the README and checks every link, so the documentation stays correct.
   The README is now a landing page whose links also work on PyPI, and the
   API reference covers every public module.
+- Release readiness: `tools/api_snapshot.py` records the whole public
+  surface (every public signature, enum value, and error code, the CLI's
+  commands, options, and exit codes, and the format and schema
+  identifiers) in `tests/contract/snapshots/public-surface.txt`, and the
+  test suite fails on any unreviewed change, as RFC-0010 requires before
+  the API freeze. `cryptosuite doctor` reports the envelope format, suites,
+  and JSON schemas this build speaks. New pages: support and
+  compatibility, incident runbooks, and a release readiness report that
+  maps every RFC-0010 gate to its evidence. SUPPORT.md, CODE_OF_CONDUCT.md,
+  and CITATION.cff complete the repository.
 
 ### Changed
 - `cryptosuite --help` describes every option and lists the exit codes; the

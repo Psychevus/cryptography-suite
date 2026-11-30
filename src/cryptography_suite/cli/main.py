@@ -39,14 +39,19 @@ from cryptography.hazmat.backends.openssl import backend as openssl_backend
 
 from .. import __version__
 from ..envelope import EnvelopeMetadata
+from ..envelope import codec as envelope_codec
+from ..envelope.suites import SUITE_1_NAME
 from ..errors import CryptographySuiteError, ErrorCode, OperationalError, PolicyError
 from ..legacy import LegacyFormat
+from ..policy import SCHEMA as POLICY_SCHEMA
 from ..policy import Policy, fips_backend_active
 from ..protector import Protector, inspect_envelope
 from ..providers import KeyProvider, ProviderRequest
 from ..providers.hpke import HpkeKem
 from ..streaming import TransactionalSink, file_sink, filesystem_capabilities
 from .config import (
+    CONTEXT_SCHEMA,
+    PROVIDER_CONFIG_SCHEMA,
     ProviderConfig,
     UsageError,
     load_context,
@@ -374,6 +379,18 @@ def _doctor(session: _Session) -> dict[str, Any]:
         "ml_kem_available": bool(openssl_backend.mlkem_supported()),
         "fips_backend": fips_backend_active(),
         "filesystem": dict(filesystem_capabilities(tempfile.gettempdir())),
+        # What this build reads and writes, reported offline (RFC-0010).
+        "envelope_format": {
+            "name": envelope_codec.FORMAT_NAME,
+            "version": (
+                f"{envelope_codec.MAJOR_VERSION}.{envelope_codec.MINOR_VERSION}"
+            ),
+            "profiles": sorted(envelope_codec.PROFILE_NAMES.values()),
+            "suites": [SUITE_1_NAME],
+        },
+        "schemas": sorted(
+            (STATUS_SCHEMA, PROVIDER_CONFIG_SCHEMA, CONTEXT_SCHEMA, POLICY_SCHEMA)
+        ),
     }
     if session.args.policy is not None:
         result["policy_id"] = load_policy(session.args.policy).policy_id

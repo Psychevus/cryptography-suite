@@ -30,6 +30,7 @@ python -m bandit -q -r src/cryptography_suite packages
 python -m pip_audit -r requirements.txt --strict
 python tools/generate_envelope_vectors.py --check
 python tools/conformance.py generate --check
+python tools/api_snapshot.py --check
 python -m pytest --cov=cryptography_suite --cov-branch --cov-config=pyproject.toml --cov-fail-under=0
 ```
 
@@ -53,6 +54,15 @@ that keep the combined figure at 100%:
 - delete code that cannot run instead of hiding it;
 - `pragma: no cover` is not used. The only exclusion is the body of
   `Protocol` classes, which are typing declarations and never execute.
+
+## Public surface
+
+`tests/contract/snapshots/public-surface.txt` records every public name,
+signature, enum value, and error code, the CLI's commands, options, and exit
+codes, and the format and schema identifiers. A change to any of them fails
+`tools/api_snapshot.py --check`. If the change is intended, regenerate the
+snapshot with `--update`, and describe the change in `CHANGELOG.md`; after
+the first release candidate, it must also follow the deprecation policy.
 
 ## Documentation
 

@@ -120,8 +120,11 @@ someone else's key is never accepted as yours.
   and [concepts](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/concepts.md)
 - [Key services](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md),
   with the permissions each operation needs
-- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md)
-  and the [production checklist](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/production.md)
+- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md),
+  the [production checklist](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/production.md), and the
+  [incident runbooks](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/runbooks.md)
+- [Support and compatibility](https://github.com/Psychevus/cryptography-suite/blob/main/docs/reference/support.md) and the
+  [release readiness report](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/release-readiness.md)
 - [Errors](https://github.com/Psychevus/cryptography-suite/blob/main/docs/reference/errors.md),
   the [envelope format](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/spec/envelope-format.md),
   and [runnable examples](https://github.com/Psychevus/cryptography-suite/tree/main/examples)

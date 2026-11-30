@@ -289,6 +289,18 @@ def test_status_file_receives_the_final_status(ws: Workspace) -> None:
     assert status["result"]["hpke_kems"] == [kem.value for kem in HpkeKem]
     assert status["result"]["fips_backend"] is False
     assert isinstance(status["result"]["filesystem"]["atomic_replacement"], bool)
+    assert status["result"]["envelope_format"] == {
+        "name": "cryptography-suite-envelope",
+        "version": "4.0",
+        "profiles": ["one-shot", "streaming"],
+        "suites": ["CS4-AES256GCM-HKDF-SHA512-COMMIT"],
+    }
+    assert status["result"]["schemas"] == [
+        "cryptosuite-context/1",
+        "cryptosuite-provider-config/1",
+        "cryptosuite-status/1",
+        "cs-policy/1",
+    ]
     broken = ws.run("--status-file", str(ws.root), "doctor")
     assert broken.code == 8
     assert "status file could not be written" in broken.err

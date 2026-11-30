@@ -80,6 +80,12 @@ checklist describes how the SDK is meant to be deployed once it is released.
 - [ ] One `Protector` per configuration is shared across threads; it is
       immutable and thread-safe.
 
+## Incidents
+
+- [ ] The [runbooks](runbooks.md) for key compromise, escrow compromise,
+      key-service outage, authentication failures, and audit-trail failures
+      have been adapted to your deployment and rehearsed.
+
 ## Before upgrading
 
 - [ ] The [changelog](https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md)
