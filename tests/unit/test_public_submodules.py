@@ -13,7 +13,16 @@ from cryptography_suite.providers import KeyRef
 EXPECTED_SUBMODULE_EXPORTS = {
     "audit": ["AuditEvent", "AuditSink"],
     "envelope": ["AuthenticationStatus", "Envelope", "EnvelopeMetadata"],
-    "legacy": ["LegacyAdapter", "LegacyFormat"],
+    "legacy": [
+        "MAX_ONE_SHOT_PLAINTEXT",
+        "MAX_STREAM_PLAINTEXT",
+        "SUPPORTED_FORMATS",
+        "LegacyAdapter",
+        "LegacyFormat",
+        "LegacyKdf",
+        "LegacyReader",
+        "open_legacy",
+    ],
     "lifecycle": ["KeyRecord", "KeyState"],
     "providers": [
         "KeyCapability",
@@ -26,9 +35,15 @@ EXPECTED_SUBMODULE_EXPORTS = {
         "ProviderRequest",
         "ReadOnlySecret",
         "SecretBuffer",
+        "SecretBytes",
         "WrappedKey",
     ],
-    "streaming": ["SinkState", "TransactionalSink"],
+    "streaming": [
+        "SinkState",
+        "TransactionalSink",
+        "file_sink",
+        "filesystem_capabilities",
+    ],
 }
 
 
@@ -50,6 +65,14 @@ def test_all_public_submodule_exports_are_exact() -> None:
     assert actual == EXPECTED_SUBMODULE_EXPORTS
     assert "LegacyFormat" not in suite.__all__
     assert "KeyRecord" not in suite.__all__
+
+
+def test_atomic_filesystem_sink_remains_private() -> None:
+    for module in (suite, streaming):
+        assert not hasattr(module, "AtomicFileSink")
+        assert not hasattr(module, "AtomicSinkOptions")
+        assert not hasattr(module, "AtomicSinkState")
+        assert not hasattr(module, "CommitOutcome")
 
 
 def test_legacy_namespace_is_declaration_only() -> None:

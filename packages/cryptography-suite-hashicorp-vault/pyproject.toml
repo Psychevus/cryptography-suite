@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cryptography-suite-hashicorp-vault"
+version = "4.0.0b1"
+description = "HashiCorp Vault Transit key provider for cryptography-suite v4 envelope encryption (pre-release; not independently audited)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["cryptography-suite==4.0.0b1"]
+authors = [{name = "Mojtaba Zaferanloo"}]
+keywords = [
+    "hashicorp",
+    "vault",
+    "transit",
+    "envelope-encryption",
+    "cryptography",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/Psychevus/cryptography-suite"
+Documentation = "https://psychevus.github.io/cryptography-suite"
+Source = "https://github.com/Psychevus/cryptography-suite/tree/main/packages/cryptography-suite-hashicorp-vault"
+Changelog = "https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md"
+Tracker = "https://github.com/Psychevus/cryptography-suite/issues"
+
+[project.optional-dependencies]
+hvac = ["hvac>=2.1"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["cryptography_suite_hashicorp_vault*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+cryptography_suite_hashicorp_vault = ["py.typed"]

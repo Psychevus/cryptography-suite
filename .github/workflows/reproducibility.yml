@@ -1,30 +1,94 @@
 name: Reproducible Build
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  reproduce:
+    name: Build twice on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep line endings as committed
+        # Windows runners convert to CRLF on checkout, which would change the
+        # bytes of every source file in the distributions.
+        run: git config --global core.autocrlf false
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the hashed build environment
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r requirements-build.txt
+
+      - name: Build twice and compare
+        run: |
+          python tools/reproducible_build.py --no-isolation
+          python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee first.txt
+          rm -rf dist build src/*.egg-info
+          python tools/reproducible_build.py --no-isolation
+          python -c "import hashlib, pathlib; [print(hashlib.sha256(p.read_bytes()).hexdigest(), p.name) for p in sorted(pathlib.Path('dist').glob('*')) if p.suffix in ('.whl', '.gz')]" | tee second.txt
+          diff -u first.txt second.txt
+          cp first.txt "digests-${{ matrix.os }}.txt"
+
+      - name: List member digests
+        # When platforms disagree, comparing these lists names the member.
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib, tarfile, zipfile
+          for path in sorted(pathlib.Path("dist").iterdir()):
+              if path.suffix == ".whl":
+                  with zipfile.ZipFile(path) as archive:
+                      for info in archive.infolist():
+                          digest = hashlib.sha256(archive.read(info)).hexdigest()
+                          print("member", digest[:16], info.external_attr, info.filename)
+              elif path.name.endswith(".tar.gz"):
+                  with tarfile.open(path) as archive:
+                      for member in archive.getmembers():
+                          data = archive.extractfile(member).read() if member.isfile() else b""
+                          print("member", hashlib.sha256(data).hexdigest()[:16], member.mode, member.name)
+          PY
+
+      - name: Upload digests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.os }}
+          path: digests-${{ matrix.os }}.txt
+
+  compare:
+    name: Identical bytes on every platform
+    needs: reproduce
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-python@v4
+      - name: Download digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          python-version: '3.11'
-      - name: Install build tools
+          pattern: digests-*
+          merge-multiple: true
+
+      - name: Compare
+        # An independent rebuild on any platform must match a release.
         run: |
-          python -m pip install --upgrade pip
-          pip install build
-      - name: Build once
-        run: |
-          python tools/reproducible_build.py
-          sha256sum dist/* > hash1.txt
-      - name: Clean and build again
-        run: |
-          rm -rf dist
-          python tools/reproducible_build.py
-          sha256sum dist/* > hash2.txt
-      - name: Compare hashes
-        run: diff -u hash1.txt hash2.txt
+          # Python on Windows writes the digest lists with CRLF line endings.
+          cat digests-*.txt | tr -d '\r' | tee all.txt
+          test "$(sort -u all.txt | wc -l)" -eq 2

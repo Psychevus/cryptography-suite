@@ -1,7 +1,9 @@
-"""Stable v4 package facade.
+"""Policy-driven envelope encryption and key lifecycle (v4 pre-release).
 
-Phase 3 establishes declarations and value models only. Operational
-cryptography is intentionally unavailable.
+The package root exports exactly the RFC-0004 facade: ``Protector`` and its
+value models, protocols, and typed errors. Supporting declarations live in
+named submodules. Importing the package performs no I/O, reads no
+environment, and discovers no plugins.
 """
 
 from .context import EncryptionContext
@@ -20,7 +22,7 @@ from .policy import Policy
 from .protector import Protector
 from .providers import KeyProvider, KeyRef
 
-__version__ = "3.0.0"
+__version__ = "4.0.0b1"
 
 __all__ = [
     "AuthenticationError",

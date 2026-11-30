@@ -1,0 +1,485 @@
+{
+  "description": "cryptography-suite envelope v4.0 test vectors. All secret values are fixed test data derived from SHA-256 of labels and protect nothing. A conforming reader opens every vector and rejects every negative case with the listed error code, given a provider that returns dek_hex for each listed wrapped_dek_hex when the binding hashes to binding_sha256_hex.",
+  "format": "cryptography-suite-envelope",
+  "negative": [
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8843534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "FORMAT_INVALID",
+      "name": "bad-magic"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534505000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "FORMAT_UNSUPPORTED",
+      "name": "unsupported-major"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000101000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "FORMAT_UNSUPPORTED",
+      "name": "nonzero-flags"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa8010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "FORMAT_INVALID",
+      "name": "header-structure-corrupted"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091820a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "AUTHENTICATION_FAILED",
+      "name": "header-value-modified"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8beb0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "AUTHENTICATION_FAILED",
+      "name": "recipients-mac-flipped"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb5",
+      "expected_error": "AUTHENTICATION_FAILED",
+      "name": "record-tag-flipped"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0100000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "AUTHENTICATION_FAILED",
+      "name": "first-record-flagged-final"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133ef",
+      "expected_error": "FORMAT_INVALID",
+      "name": "truncated-final-record"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb400",
+      "expected_error": "TRAILING_DATA",
+      "name": "trailing-byte"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "other-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "CONTEXT_MISMATCH",
+      "name": "wrong-context"
+    },
+    {
+      "base": "one-shot-multi-record-with-context-and-time",
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ]
+      ],
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "expected_error": "CONTEXT_MISMATCH",
+      "name": "missing-context-entry"
+    }
+  ],
+  "suite": "CS4-AES256GCM-HKDF-SHA512-COMMIT",
+  "vectors": [
+    {
+      "chunk_size": 16,
+      "context": [],
+      "dek_hex": "44ad031a3e9e3a9d5231ba6b97bbc54121bd253436ebdf445f77662f7b9944d4",
+      "envelope_hex": "89435345040001000000008f0000008fa80101025820248a366a6c5272d2166700e7794b3b6390ad5cb58a50e6d2a9374fa27d71180a031004582067407cb2f3626eb8bc9ce106fe5df8baf1aff8ae6ffb704781490b63ca500e1505582008809523e512860769ecbb929964ced27e1105de2c13e0b64765230561a7a34c06781a63732d706f6c6963792d76313a766563746f722d706f6c69637907800900a20181a5016b746573742e766563746f72026a766563746f722d6b6579036131046b746573742d6f706171756505583c784f9a64c0a0dfbbee7bb025ef44a86bf8885d8c5e189e507daab30853cd92fd265bc2c3c1d1a76f60be95f4a1a2ad72da5eaacce594d65525f17b0f025820f93af77ea68ec26455a330c658060f351d0a225b1316198f2cb6014f796d5cc60100000010e5a4f1351812839f98a16228a3a5881e",
+      "intermediate": {
+        "binding_sha256_hex": "13963d90a7f3fe372567285636a735f7893c778b0bd4f157fdf4f66bb97c230d",
+        "canonical_context_hex": "a0",
+        "content_key_hex": "9363dcfe4620330617a8363eeffc035a790aaab8a02ebdf2f6b2100ece89c05c",
+        "context_commitment_hex": "08809523e512860769ecbb929964ced27e1105de2c13e0b64765230561a7a34c",
+        "context_key_hex": "312d6723b2c9725d06c51b9595e86df2cf37754551fdc7890a3bc42b150c6d35",
+        "header_digest_hex": "afe3b9565543ac4ab044d8b8eae8c5fce087baaa8cff45300416cc5659497859fddf8e06440324c78fb686a26c3cd45fd4e2ca7a06607301eb78a74232be134b",
+        "key_commitment_hex": "67407cb2f3626eb8bc9ce106fe5df8baf1aff8ae6ffb704781490b63ca500e15",
+        "protected_bytes_hex": "89435345040001000000008fa80101025820248a366a6c5272d2166700e7794b3b6390ad5cb58a50e6d2a9374fa27d71180a031004582067407cb2f3626eb8bc9ce106fe5df8baf1aff8ae6ffb704781490b63ca500e1505582008809523e512860769ecbb929964ced27e1105de2c13e0b64765230561a7a34c06781a63732d706f6c6963792d76313a766563746f722d706f6c69637907800900",
+        "recipients_key_hex": "9a71fa1ea0c664b7d3f1850b5401487d4d442e5a14d55a13e6b3272c31daaad9",
+        "recipients_mac_hex": "f93af77ea68ec26455a330c658060f351d0a225b1316198f2cb6014f796d5cc6"
+      },
+      "message_id_hex": "248a366a6c5272d2166700e7794b3b6390ad5cb58a50e6d2a9374fa27d71180a",
+      "name": "one-shot-empty",
+      "plaintext_hex": "",
+      "policy_id": "cs-policy-v1:vector-policy",
+      "profile": "one-shot",
+      "recipients": [
+        {
+          "key_id": "vector-key",
+          "key_version": "1",
+          "provider_id": "test.vector",
+          "wrapped_dek_hex": "784f9a64c0a0dfbbee7bb025ef44a86bf8885d8c5e189e507daab30853cd92fd265bc2c3c1d1a76f60be95f4a1a2ad72da5eaacce594d65525f17b0f",
+          "wrapping_algorithm": "test-opaque"
+        }
+      ]
+    },
+    {
+      "chunk_size": 16,
+      "context": [
+        [
+          "tenant",
+          {
+            "text": "acme-corp"
+          }
+        ],
+        [
+          "purpose",
+          {
+            "text": "invoice-archive"
+          }
+        ],
+        [
+          "shard",
+          {
+            "bytes": "00ff10"
+          }
+        ]
+      ],
+      "created_at": 1798761600,
+      "dek_hex": "b8de6d84be6b9201f0b24b3843f49b90545b5ed3026af022410a889d92787be3",
+      "envelope_hex": "8943534504000100000000960000008fa9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821a20181a5016b746573742e766563746f72026a766563746f722d6b6579036137046b746573742d6f706171756505583c76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d02870258202a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea0000000020987893fedfebcfd5629ee1641b0e7a9d3b00bd9490eaeead1d7463eb04d72ff50000000020c38d326d650b445d1bbafba00ee1af5bf9b2674ed49774c4a4fc6525b956a8800100000011e5cd935baa1ca2a2f4ba381fd28133efb4",
+      "intermediate": {
+        "binding_sha256_hex": "8a49944a3e4dcbc803070e7135e3771ea74bdc1c08ee8bacd28a7d19b31b485d",
+        "canonical_context_hex": "a36573686172644300ff106674656e616e746961636d652d636f727067707572706f73656f696e766f6963652d61726368697665",
+        "content_key_hex": "6319c3c993ab19e0b84068c640908b0f5d5378829ca8d52d3ad5048202a167df",
+        "context_commitment_hex": "cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c44701",
+        "context_key_hex": "202c6daf6919ed6eb773e9cfa6750e5580c5c4c4b817f93d672189b76baa363c",
+        "header_digest_hex": "82f64b56c56d50b645db62a7ee60f391341b3b5b38b3fcf443d72df31b92e23bfd52c5d0dac3efd16909c2c69e5c2c48ff1a688ff7e522c8e54407975d7d85b3",
+        "key_commitment_hex": "1bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e",
+        "protected_bytes_hex": "894353450400010000000096a9010102582062fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab03100458201bc5f2d8511198d9564eca425dd4aa62acfc276e5bab161a7e038d640764e38e055820cc821f62f501284a357c82e62aa1b220d0265491fa5fdbd97419f6ad64c4470106781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780081a6b36ec80091821",
+        "recipients_key_hex": "2a3d74635eea8485ef63936831d122fbe5536405f350a316ee6555c79761a62a",
+        "recipients_mac_hex": "2a982cd9dd702105b6f9437dc9e9ecaf4e4d386cf1f10be25957ff898fcb8bea"
+      },
+      "message_id_hex": "62fab812366b49361382c01ad6d74003dfa638f75e46e3b52a7c2869eb2fccab",
+      "name": "one-shot-multi-record-with-context-and-time",
+      "plaintext_hex": "54686520717569636b2062726f776e20666f78206a756d7073206f766572203333",
+      "policy_id": "cs-policy-v1:vector-policy",
+      "profile": "one-shot",
+      "recipients": [
+        {
+          "key_id": "vector-key",
+          "key_version": "7",
+          "provider_id": "test.vector",
+          "wrapped_dek_hex": "76789c98b2ebc617eb7f30df6bb2555435f63824b6712497f3e696283130299044afaa4b19003721f2f95d892fe564d549ca0ba4729e3d94949d0287",
+          "wrapping_algorithm": "test-opaque"
+        }
+      ]
+    },
+    {
+      "chunk_size": 8,
+      "context": [
+        [
+          "purpose",
+          {
+            "text": "backup"
+          }
+        ]
+      ],
+      "dek_hex": "175c26a25e5603df316f16ecb61b9e32e3a2336b571b3b33783a9a7ef386977c",
+      "envelope_hex": "89435345040002000000008d0000008fa701010258209fb21bfa72d17fe7125bdf4e08713692fdbf77b95b41cc42e47c96042d4ccd910308045820eb555edd16e4c48518560813ae1403551c8fab4d943930dba96a818d7f2015dd05582098d643aa7e925b8ab1872c4b8b15d07313d38989976570b3c3240eef4252030706781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780a20181a5016b746573742e766563746f72026a766563746f722d6b6579036131046b746573742d6f706171756505583c57cce41f35826d9c0363851f20cee0b025beaa050bdb62c0e8afda5ba951b9e3925356c2b2e0e99c7be17447a954307d3c5b33cbbd7a7b9a98e4492b025820778b95023dffcb895650a58c511aca06886b4346e8e7ec152f6ff621469aa87c0000000018a6727f12ecb07c64306911bd214a415569fc155251ea1a8d000000001809a5f3fa6abc4de4ce33140477bfcaa2640e03eaf64bb8ea0000000018f7ea10d1820b29219e137f1df994147219e9a202b0baa7e4010000001849e8ad2d616acb3f3c551aba3692b6e17d1f888c52ca36f2",
+      "intermediate": {
+        "binding_sha256_hex": "5664877bed3e104596aaed68aae15641e62ab0cb731f32a36f1171b87f5c2892",
+        "canonical_context_hex": "a167707572706f7365666261636b7570",
+        "content_key_hex": "de4eb0da924e5e5eede9f782c50eb499059ae2833103984e7130ea7518d6d6c8",
+        "context_commitment_hex": "98d643aa7e925b8ab1872c4b8b15d07313d38989976570b3c3240eef42520307",
+        "context_key_hex": "8217529dde00c2eb64d2c4500c062bb954ca3c5a8b38c002110e9225addc514a",
+        "header_digest_hex": "ac431821f3f0178856f5049cb2ec44baacb754dd88b054d66f2e0897cf702e7335dd94d1a8013d6bdf2f009a6ed530ac586a67e03ce0880e4f8fcac8733841c6",
+        "key_commitment_hex": "eb555edd16e4c48518560813ae1403551c8fab4d943930dba96a818d7f2015dd",
+        "protected_bytes_hex": "89435345040002000000008da701010258209fb21bfa72d17fe7125bdf4e08713692fdbf77b95b41cc42e47c96042d4ccd910308045820eb555edd16e4c48518560813ae1403551c8fab4d943930dba96a818d7f2015dd05582098d643aa7e925b8ab1872c4b8b15d07313d38989976570b3c3240eef4252030706781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780",
+        "recipients_key_hex": "192c20e0f1c77dff0520b899cd33276e04f7f2dab4c786f52de6129728b5ed15",
+        "recipients_mac_hex": "778b95023dffcb895650a58c511aca06886b4346e8e7ec152f6ff621469aa87c"
+      },
+      "message_id_hex": "9fb21bfa72d17fe7125bdf4e08713692fdbf77b95b41cc42e47c96042d4ccd91",
+      "name": "streaming-exact-multiple",
+      "plaintext_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "policy_id": "cs-policy-v1:vector-policy",
+      "profile": "streaming",
+      "recipients": [
+        {
+          "key_id": "vector-key",
+          "key_version": "1",
+          "provider_id": "test.vector",
+          "wrapped_dek_hex": "57cce41f35826d9c0363851f20cee0b025beaa050bdb62c0e8afda5ba951b9e3925356c2b2e0e99c7be17447a954307d3c5b33cbbd7a7b9a98e4492b",
+          "wrapping_algorithm": "test-opaque"
+        }
+      ]
+    },
+    {
+      "chunk_size": 64,
+      "context": [
+        [
+          "purpose",
+          {
+            "text": "shared"
+          }
+        ]
+      ],
+      "dek_hex": "ff596ae9e0b26a8f5443d5bb1381ed3bd25817cb2d179c491cc72aa4a02f3723",
+      "envelope_hex": "894353450400010000000091000000f8a8010102582024e49bf0886854e165022e7d096d8baace1f309bdf62b9b2061dfd67f83344b1031840045820787f9efbab44f8078f718ec6ccdf340e12fd3d8a8bb752e2dac3f1a27547a867055820d619d726505edefd90ef264fc3ed963513a612311edd5606025ef7fdf000cc2f06781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780091821a20182a5016b746573742e766563746f72026a766563746f722d6b6579036131046b746573742d6f706171756505583cc27a62dc11bcfafe2d72e1c607d3f6940e7a880287b208cd2fbf5c80de5d6755f0c9b34f6b543cb3a945155ee78054a45156eddcaa32bdf44292c402a5016b746573742e766563746f72026a6261636b75702d6b6579036133046b746573742d6f706171756505583c79d069b7645955103aedbe53206a81a24808c5041b359c9653643ac3cbb1794bebdf760838bb2c8e6fba1d8a07e94853b15b58758b1a0cd951af7879025820bc6ead143670ff784e5ed0f21a802fbf6eb760e8c56f735a99e236bde7f702700100000031ef126e73b4b363c3fc6922b3e444761d9ff3a2796d23820f94770685fa1bfb29eb545f82d15143739c7bae6b99ece8e114",
+      "intermediate": {
+        "binding_sha256_hex": "69c748a2ce7864976b205881a082f52f9e1a865c8fdf9cd10e24a4fe961f2251",
+        "canonical_context_hex": "a167707572706f736566736861726564",
+        "content_key_hex": "8e8bbe99c8d9a62b34ced7f1d111d2b1be2a15fbec667fd4c22e8c6ad9528b8b",
+        "context_commitment_hex": "d619d726505edefd90ef264fc3ed963513a612311edd5606025ef7fdf000cc2f",
+        "context_key_hex": "7fa7544489cfe1a6384be66355915f4541e2a0f21379ecbf8b4968707e2e8310",
+        "header_digest_hex": "bc76c67a7393ba50c71979de47ec7eda268671e328032614d39da3f530d81287aa3b45a40ea69367d8186384a4c6433d1e6f33696992104e839e9e927113aca7",
+        "key_commitment_hex": "787f9efbab44f8078f718ec6ccdf340e12fd3d8a8bb752e2dac3f1a27547a867",
+        "protected_bytes_hex": "894353450400010000000091a8010102582024e49bf0886854e165022e7d096d8baace1f309bdf62b9b2061dfd67f83344b1031840045820787f9efbab44f8078f718ec6ccdf340e12fd3d8a8bb752e2dac3f1a27547a867055820d619d726505edefd90ef264fc3ed963513a612311edd5606025ef7fdf000cc2f06781a63732d706f6c6963792d76313a766563746f722d706f6c6963790780091821",
+        "recipients_key_hex": "0e525cd47ea4bbf447229265eb673bba40e3ce92c49a64f576d380ebe3bcca79",
+        "recipients_mac_hex": "bc6ead143670ff784e5ed0f21a802fbf6eb760e8c56f735a99e236bde7f70270"
+      },
+      "message_id_hex": "24e49bf0886854e165022e7d096d8baace1f309bdf62b9b2061dfd67f83344b1",
+      "name": "one-shot-two-recipients",
+      "plaintext_hex": "74776f20726563697069656e7473207368617265206f6e652064617461206b6579",
+      "policy_id": "cs-policy-v1:vector-policy",
+      "profile": "one-shot",
+      "recipients": [
+        {
+          "key_id": "vector-key",
+          "key_version": "1",
+          "provider_id": "test.vector",
+          "wrapped_dek_hex": "c27a62dc11bcfafe2d72e1c607d3f6940e7a880287b208cd2fbf5c80de5d6755f0c9b34f6b543cb3a945155ee78054a45156eddcaa32bdf44292c402",
+          "wrapping_algorithm": "test-opaque"
+        },
+        {
+          "key_id": "backup-key",
+          "key_version": "3",
+          "provider_id": "test.vector",
+          "wrapped_dek_hex": "79d069b7645955103aedbe53206a81a24808c5041b359c9653643ac3cbb1794bebdf760838bb2c8e6fba1d8a07e94853b15b58758b1a0cd951af7879",
+          "wrapping_algorithm": "test-opaque"
+        }
+      ]
+    }
+  ],
+  "version": "4.0"
+}

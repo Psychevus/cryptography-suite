@@ -1,66 +1,74 @@
 # Packaging configuration for cryptography-suite
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "cryptography-suite"
 dynamic = ["version"]
-description = "A declaration-only v4 development skeleton with no operational cryptography."
+description = "Policy-driven envelope encryption for Python: cloud key services, post-quantum recipients, quorum recovery, and verified streaming (pre-release; not independently audited)."
 readme = "README.md"
-requires-python = ">=3.10"
-license = {text = "MIT"}
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Mojtaba Zaferanloo", email = "psychevus@gmail.com"}
 ]
 keywords = [
     "cryptography",
-    "security",
-    "python",
-    "api",
-    "protocols",
-    "type-safety",
+    "envelope-encryption",
+    "kms",
     "key-management",
-    "envelope",
-    "development"
+    "hpke",
+    "post-quantum",
+    "ml-kem",
+    "cose",
+    "aead",
+    "key-commitment",
+    "streaming-encryption",
+    "security",
 ]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security :: Cryptography",
-    "Development Status :: 3 - Alpha",
-    "Intended Audience :: Developers",
-    "Intended Audience :: Education",
-    "Intended Audience :: Science/Research"
+    "Typing :: Typed",
 ]
 
 dependencies = [
-    "cryptography>=46.0.5",
+    "cryptography>=47.0.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "bandit",
-    "black",
     "build",
+    "coverage",
+    "hypothesis",
+    "mypy",
+    "pip-audit",
     "pytest",
     "pytest-cov",
-    "coverage",
-    "mypy",
-    "hypothesis",
-    "pip-audit",
     "ruff",
 ]
 docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
+
+[project.scripts]
+cryptosuite = "cryptography_suite.cli.main:main"
 
 [project.urls]
 Homepage = "https://github.com/Psychevus/cryptography-suite"
 Documentation = "https://psychevus.github.io/cryptography-suite"
 Source = "https://github.com/Psychevus/cryptography-suite"
+Changelog = "https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md"
 Tracker = "https://github.com/Psychevus/cryptography-suite/issues"
 
 [tool.setuptools.dynamic]
@@ -69,7 +77,6 @@ version = {attr = "cryptography_suite.__version__"}
 [tool.setuptools]
 package-dir = {"" = "src"}
 include-package-data = false
-license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -79,28 +86,84 @@ namespaces = false
 [tool.setuptools.package-data]
 "cryptography_suite" = ["py.typed"]
 
-[tool.black]
-line-length = 88
-target-version = ['py310']
-
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 warn_unused_configs = true
-exclude = ["^tests/"]
-
 
 [tool.pytest.ini_options]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
 markers = [
     "unit: fast deterministic unit tests",
     "integration: cross-module integration tests",
     "contract: external boundary contract tests",
     "negative: invalid input and failure-path tests",
+]
+
+[tool.coverage.run]
+branch = true
+source_pkgs = [
+    "cryptography_suite",
+    "cryptography_suite_aws_kms",
+    "cryptography_suite_gcp_kms",
+    "cryptography_suite_azure_keyvault",
+    "cryptography_suite_hashicorp_vault",
+    "cryptography_suite_opentelemetry",
+]
+relative_files = true
+parallel = true
+
+[tool.coverage.paths]
+# Map installed, Windows, and POSIX checkouts onto one tree so the Linux,
+# macOS, and Windows runs combine into a single report.
+source = [
+    "src/cryptography_suite",
+    "*/src/cryptography_suite",
+    "*\\src\\cryptography_suite",
+]
+# Provider distributions live under packages/ in this repository.
+aws_kms = [
+    "packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*/packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*\\packages\\cryptography-suite-aws-kms\\src\\cryptography_suite_aws_kms",
+]
+gcp_kms = [
+    "packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*/packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*\\packages\\cryptography-suite-gcp-kms\\src\\cryptography_suite_gcp_kms",
+]
+azure_keyvault = [
+    "packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*/packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*\\packages\\cryptography-suite-azure-keyvault\\src\\cryptography_suite_azure_keyvault",
+]
+hashicorp_vault = [
+    "packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*/packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*\\packages\\cryptography-suite-hashicorp-vault\\src\\cryptography_suite_hashicorp_vault",
+]
+opentelemetry = [
+    "packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*/packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*\\packages\\cryptography-suite-opentelemetry\\src\\cryptography_suite_opentelemetry",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# 100% line and branch coverage is mandatory. It is enforced on the data
+# combined from the Linux, macOS, and Windows CI jobs, because each platform
+# executes only its own half of _internal/filesystem.py.
+fail_under = 100
+exclude_also = [
+    # Protocol classes are typing declarations; their `...` bodies never run.
+    "^\\s*class \\w+\\(.*\\bProtocol\\b.*\\):",
 ]
