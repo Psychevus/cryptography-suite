@@ -45,7 +45,7 @@ does not import hvac itself.
 | To open | `update` on `transit/decrypt/<name>` |
 | Health check | `read` on `transit/keys/<health_key>` |
 
-```hcl
+```text
 path "transit/keys/payments"    { capabilities = ["read"] }
 path "transit/encrypt/payments" { capabilities = ["update"] }
 path "transit/decrypt/payments" { capabilities = ["update"] }

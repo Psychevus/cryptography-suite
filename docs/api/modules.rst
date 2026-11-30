@@ -9,8 +9,11 @@ Package root
 ------------
 
 .. automodule:: cryptography_suite
-   :members:
-   :show-inheritance:
+
+The root exports ``Protector``, ``Policy``, ``EncryptionContext``,
+``KeyRef``, ``KeyProvider``, ``Envelope``, ``EnvelopeMetadata``,
+``ErrorCode``, and the error classes. Each is documented below, in the
+module that defines it.
 
 Protector
 ---------

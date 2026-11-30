@@ -27,7 +27,8 @@ its context, and opens it only when every byte and every binding verifies.
    assert protector.open(envelope, context=context) == b"confidential"
 
 Start with the :doc:`quick start <guide/quickstart>`, then :doc:`connect a key
-service <guide/key-services>`.
+service <guide/key-services>`. The design is recorded in the RFCs and the
+architecture documents, listed in the sidebar.
 
 .. toctree::
    :maxdepth: 1
@@ -76,6 +77,7 @@ service <guide/key-services>`.
 
 .. toctree::
    :maxdepth: 1
+   :hidden:
    :caption: Design RFCs
    :glob:
 
@@ -83,6 +85,7 @@ service <guide/key-services>`.
 
 .. toctree::
    :maxdepth: 1
+   :hidden:
    :caption: Architecture
    :glob:
 
@@ -90,6 +93,7 @@ service <guide/key-services>`.
 
 .. toctree::
    :maxdepth: 1
+   :hidden:
    :caption: Phase evidence
    :glob:
 

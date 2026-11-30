@@ -74,7 +74,8 @@ exist (`tests/contract/test_trust_claims.py`). The examples in `examples/`
 run in CI as well.
 
 Build the site with `python -m pip install -e ".[docs]"` and
-`python -m sphinx -b html docs docs/_build/html`.
+`python -m sphinx -b html -W --keep-going docs docs/_build/html`; CI fails
+on any warning.
 
 ## Pull requests
 
