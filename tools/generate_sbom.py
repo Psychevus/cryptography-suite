@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Write a CycloneDX SBOM for the built wheel's runtime environment.
+"""Write a CycloneDX SBOM for the released wheels' runtime environment.
 
-The wheel in ``dist/`` is installed into a fresh virtual environment, and
-``cyclonedx-py environment`` describes exactly what that installation pulls
-in. Requires ``cyclonedx-bom`` 9 (pinned in requirements-release.txt); the
-output is reproducible, with its timestamp taken from ``SOURCE_DATE_EPOCH``.
+Every wheel in ``dist/`` (the core and the provider distributions) is
+installed into one fresh virtual environment, and ``cyclonedx-py
+environment`` describes exactly what that installation pulls in. Requires
+``cyclonedx-bom`` 9 (pinned in requirements-release.txt); the output is
+reproducible, with its timestamp taken from ``SOURCE_DATE_EPOCH``.
 """
 
 from __future__ import annotations
@@ -21,9 +22,9 @@ OUTPUT = DIST / "sbom.cdx.json"
 
 
 def main() -> int:
-    wheels = sorted(DIST.glob("cryptography_suite-*.whl"))
-    if len(wheels) != 1:
-        print("expected exactly one wheel in dist/", file=sys.stderr)
+    wheels = sorted(DIST.glob("*.whl"))
+    if not any(path.name.startswith("cryptography_suite-") for path in wheels):
+        print("expected the cryptography_suite wheel in dist/", file=sys.stderr)
         return 1
     with TemporaryDirectory() as temporary:
         environment = Path(temporary) / "sbom-env"
@@ -41,7 +42,7 @@ def main() -> int:
                 "pip",
                 "install",
                 "--disable-pip-version-check",
-                str(wheels[0]),
+                *(str(wheel) for wheel in wheels),
             ]
         )
         subprocess.check_call(

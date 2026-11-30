@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build the wheel and sdist reproducibly into ``dist/``.
+"""Build every distribution's wheel and sdist reproducibly into ``dist/``.
+
+The core distribution and each provider distribution under ``packages/`` are
+released together, at one version, from one tag.
 
 ``SOURCE_DATE_EPOCH`` fixes the timestamps setuptools writes. Both archives
 are then rewritten so that nothing of the machine that built them remains:
@@ -40,6 +43,8 @@ from typing import IO, cast
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
+#: The core first, then the provider distributions, released in lockstep.
+PROJECTS = [ROOT, *sorted((ROOT / "packages").glob("cryptography-suite-*"))]
 DEFAULT_EPOCH = "1700000000"
 # ZIP timestamps cannot express anything before 1980.
 _ZIP_EPOCH = 315532800
@@ -130,7 +135,10 @@ def build(*, isolation: bool = True) -> list[Path]:
     if not isolation:
         command.append("--no-isolation")
     with TemporaryDirectory() as temporary:
-        subprocess.check_call([*command, "--outdir", temporary], cwd=ROOT, env=env)
+        for project in PROJECTS:
+            subprocess.check_call(
+                [*command, "--outdir", temporary, str(project)], cwd=ROOT, env=env
+            )
         for artifact in sorted(Path(temporary).iterdir()):
             target = DIST / artifact.name
             if artifact.name.endswith(".tar.gz"):

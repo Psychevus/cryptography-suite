@@ -33,11 +33,13 @@ jobs:
       - name: Check distribution metadata
         run: python -m twine check --strict dist/*
 
-      - name: Require a single pure-Python wheel
+      - name: Require one pure-Python wheel per distribution
+        # The core and the five provider distributions under packages/.
         run: |
           ls dist
-          test "$(ls dist/*.whl | wc -l)" -eq 1
-          ls dist/*-py3-none-any.whl
+          test "$(ls dist/*.whl | wc -l)" -eq 6
+          test "$(ls dist/*-py3-none-any.whl | wc -l)" -eq 6
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 6
 
       - name: Upload distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

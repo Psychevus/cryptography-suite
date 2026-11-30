@@ -1,0 +1,72 @@
+"""The release set is the core and every provider distribution, nothing else."""
+
+from __future__ import annotations
+
+import json
+import runpy
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL: dict[str, Any] = runpy.run_path(str(ROOT / "tools" / "release_lint.py"))
+NAMES = [
+    "cryptography_suite",
+    "cryptography_suite_aws_kms",
+    "cryptography_suite_azure_keyvault",
+    "cryptography_suite_gcp_kms",
+    "cryptography_suite_hashicorp_vault",
+    "cryptography_suite_opentelemetry",
+]
+
+
+def _release(dist: Path, names: list[str], version: str = "4.0.0b2") -> None:
+    dist.mkdir()
+    for name in names:
+        (dist / f"{name}-{version}-py3-none-any.whl").write_bytes(b"")
+        (dist / f"{name}-{version}.tar.gz").write_bytes(b"")
+    (dist / "sbom.cdx.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
+
+
+def _lint(dist: Path, monkeypatch: pytest.MonkeyPatch) -> int:
+    # run_path returns a copy of the module globals; patch the real ones.
+    monkeypatch.setitem(TOOL["main"].__globals__, "DIST", dist)
+    monkeypatch.setattr(sys, "argv", ["release_lint", "--expect-version", "4.0.0b2"])
+    result: int = TOOL["main"]()
+    return result
+
+
+def test_the_full_release_set_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _release(tmp_path / "dist", NAMES)
+    assert _lint(tmp_path / "dist", monkeypatch) == 0
+
+
+def test_a_missing_provider_distribution_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release(tmp_path / "dist", NAMES[:-1])
+    assert _lint(tmp_path / "dist", monkeypatch) == 1
+    assert "cryptography_suite_opentelemetry" in capsys.readouterr().err
+
+
+def test_a_distribution_of_another_version_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _release(tmp_path / "dist", NAMES)
+    (tmp_path / "dist" / "cryptography_suite-4.0.0b1.tar.gz").write_bytes(b"")
+    assert _lint(tmp_path / "dist", monkeypatch) == 1
+
+
+def test_a_missing_or_foreign_sbom_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _release(tmp_path / "dist", NAMES)
+    sbom = tmp_path / "dist" / "sbom.cdx.json"
+    sbom.write_text(json.dumps({"bomFormat": "SPDX"}))
+    assert _lint(tmp_path / "dist", monkeypatch) == 1
+    sbom.unlink()
+    assert _lint(tmp_path / "dist", monkeypatch) == 1
