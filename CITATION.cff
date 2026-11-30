@@ -10,7 +10,7 @@ abstract: >-
 authors:
   - family-names: Zaferanloo
     given-names: Mojtaba
-version: 4.0.0b1
+version: 4.0.0b2
 license: MIT
 repository-code: "https://github.com/Psychevus/cryptography-suite"
 url: "https://psychevus.github.io/cryptography-suite"

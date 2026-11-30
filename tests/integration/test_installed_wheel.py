@@ -215,7 +215,7 @@ print(json.dumps({
         assert snapshot["atomic"]["mode"] == 0o600
     assert snapshot["failures"] == []
     assert snapshot["scripts"] == ["cryptosuite"]
-    assert snapshot["version"] == "4.0.0b1"
+    assert snapshot["version"] == "4.0.0b2"
     assert snapshot["round_trip"] is True
     assert "site-packages" in snapshot["origin"].lower()
     assert snapshot["repo_on_path"] is False

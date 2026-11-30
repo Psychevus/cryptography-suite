@@ -9,7 +9,7 @@ under a fresh key, wraps that key for every recipient you configure (a cloud
 key service, an offline escrow key, a quorum of custodians), binds the result
 to its context, and opens it only when every byte and every binding verifies.
 
-> **Status: 4.0.0b1 is a beta pre-release.** It is not independently audited,
+> **Status: 4.0.0b2 is a beta pre-release.** It is not independently audited,
 > and the envelope format may change before the first release candidate. Do
 > not protect production data with it yet. Install it with
 > `pip install --pre cryptography-suite`; without `--pre`, pip selects 3.0.0,
