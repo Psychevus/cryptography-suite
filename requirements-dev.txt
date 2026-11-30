@@ -1,5 +1,5 @@
 # Pinned developer and CI quality-gate tooling.
-black==24.10.0
+black==26.10.1
 ruff==0.6.9
 mypy==1.11.2
 bandit==1.7.10
