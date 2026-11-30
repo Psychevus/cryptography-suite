@@ -42,6 +42,14 @@ smallest envelope bytes that trigger them.
 
 ## Assurance status and known limits
 
+The adversaries, trust boundaries, and security claims, each with the tests
+that support it, are in
+[docs/v4/security/threat-model.md](docs/v4/security/threat-model.md). The
+internal audit and its findings are in
+[RFC-0031](docs/v4/rfcs/RFC-0031-security-audit.md), and the proposed scope
+of the external audit in
+[docs/v4/security/audit-scope.md](docs/v4/security/audit-scope.md).
+
 - No independent security audit has been completed. A fresh independent
   security scan and an external audit are release gates for 4.0.0.
 - The envelope format is proposed, not frozen; incompatible changes are

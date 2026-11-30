@@ -153,8 +153,8 @@ an in-process transport. Requests are the official proto types, and
 responses are real protos with real enums and wrappers. Seven of its tests
 fail on the previous code and pass now.
 
-The AWS and Azure SDKs configure retries on the client object, not per
-call. Their packages document building the client with a single attempt.
+Azure's SDK takes retry and timeout options per call, which F-10 below uses.
+boto3 and hvac take them only on the client; see the residual risks.
 
 ### F-10 and F-11: the Azure provider against the real SDK
 
@@ -180,11 +180,6 @@ answers the Key Vault REST API in process with real RSA-OAEP-256.
 On the previous code, all ten of the file's tests fail. With only F-11's fix
 applied, the four that cover F-10 still fail: hidden retries swallowed 503
 and 504, and an expired deadline was sent.
-
-The AWS SDK takes its retry configuration only on the client. Its package
-documents building the client with a single attempt; a test through
-botocore is pending, because botocore is not installed in the development
-environment.
 
 ### F-5 to F-8
 
@@ -319,5 +314,14 @@ each), with no exception outside the typed errors.
   COSE-HPKE and escrow, authenticate the recipient, not the sender: anyone
   holding the public key can seal to it. When the origin matters, sign the
   envelope or keep the HPKE recipient as escrow next to a KMS primary.
+- **Per-client timeouts (AWS, Vault).** boto3 and hvac take retries and
+  timeouts only when the client is built, so the policy's deadline is
+  checked between attempts but cannot cut a call in flight short. botocore
+  defaults to 60 seconds to connect and 60 to read, and hvac to 30. Both
+  packages' READMEs now build the client with one attempt and timeouts
+  inside the enterprise policy's 10 seconds.
+- **AWS not yet run through its SDK.** Google Cloud and Azure are tested
+  through their real client libraries (F-9 to F-11); AWS only through a fake
+  client, because botocore is not installed in the development environment.
 - **No independent audit yet.** An external audit of the format, the suite,
   and these providers remains the release gate for 4.0.0.

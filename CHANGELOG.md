@@ -238,6 +238,14 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     It found 70 guards and limits that no test pinned; each now has a test.
     377 mutants are detected, and the other 48 are equivalent: each is
     refused next by another check, with the same error.
+  - The AWS KMS and Vault Transit READMEs build their clients with timeouts
+    inside the policy deadline: boto3 and hvac set timeouts per client, so the
+    deadline cannot cut a call in flight short.
+- `docs/v4/security/threat-model.md` names the adversaries, trust
+  boundaries, and 21 security claims, each with its mechanism and tests;
+  `docs/v4/security/audit-scope.md` proposes the external audit. The
+  specification's open rule (section 8.2) now states the trusted-key
+  selection.
 
 ## Unreleased 3.x hardening (superseded by v4, never released)
 

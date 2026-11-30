@@ -235,15 +235,24 @@ or plaintext. A provider that detects a binding mismatch SHOULD raise
 ### 8.2 Open
 
 1. Parse the preamble, header, and recipient section within policy limits.
-2. For each recipient whose provider identifier matches a configured
-   provider, in envelope order: unwrap with `binding = protected_bytes`,
-   derive the key schedule, and verify the key commitment. An authentication
-   failure, a provider failure, or `KEY_STATE_DENIED` moves on to the next
-   recipient; any other policy refusal is final. The first recipient that
-   passes is used; if none does, the last failure is reported.
-3. Verify the recipient-manifest MAC, then the context commitment against the
+2. Select the recipients whose key the reader trusts. The reader, not the
+   envelope, decides which wrapping keys count: a recipient is a candidate
+   only when its provider identifier and key identifier name a key in the
+   reader's own configuration, either literally or through an alias the
+   reader's provider resolves, and, when the reader pins a version, that
+   version. A recipient that names any other key, even one the reader's
+   provider could use, MUST NOT reach the provider (RFC-0031, F-1). Each
+   (provider, key, version) is tried at most once.
+3. For each candidate, in envelope order: unwrap with
+   `binding = protected_bytes`, derive the key schedule, and verify the key
+   commitment. An authentication failure, a provider failure, or
+   `KEY_STATE_DENIED` moves on to the next candidate; any other policy
+   refusal is final. The first candidate that passes is used; if none does,
+   the last failure is reported, and `KEY_NOT_FOUND` when there was no
+   candidate.
+4. Verify the recipient-manifest MAC, then the context commitment against the
    caller's context (`CONTEXT_MISMATCH` on failure, without naming any field).
-4. Authenticate and decrypt records in order. One-shot open returns nothing
+5. Authenticate and decrypt records in order. One-shot open returns nothing
    until every record and the end of input have been verified. Stream open
    writes each authenticated record to an uncommitted `TransactionalSink` and
    commits only after the final record and end of input verify; any failure
@@ -258,7 +267,7 @@ and exposes only an opaque context-commitment identifier,
 
 ### 8.4 Rewrap
 
-Rewrap opens the recipient section as in 8.2 steps 1–3 (except the context
+Rewrap opens the recipient section as in 8.2 steps 1–4 (except the context
 commitment) and wraps the same DEK to the resolved destination version with
 the same binding. The replaced recipient is the one with the destination's
 provider and key identifier (rotation to a new version of the same logical
@@ -277,7 +286,7 @@ output; only a fully validated envelope is ever committed.
 Range open returns the plaintext bytes `[offset, offset + length)` and reads
 only the records that cover them.
 
-1. Perform open steps 1–3 against the envelope's first bytes.
+1. Perform open steps 1–4 against the envelope's first bytes.
 2. Derive the layout from the envelope size `S`. With
    `stride = 5 + chunk_size + 16` and
    `(full, rem) = divmod(S − prefix_length, stride)`: if `rem = 0`, the final
@@ -351,6 +360,13 @@ identical so the human-readable text is not an oracle.
   therefore re-authenticate the recipient section or seal new data under the
   same message; recipients are trusted for confidentiality, not for
   non-repudiation. Use signatures outside this format for that property.
+- **Reader-side key trust.** The format has no signature, so an envelope is
+  authentic only because a key the reader trusts unwrapped its DEK. A
+  reader that let the envelope choose the key would accept any envelope
+  wrapped under a key the attacker controls but the reader's provider can
+  also use (an attacker's KMS key the reader's role may decrypt with, or an
+  HPKE identity loaded for another purpose). Section 8.2 step 2 therefore
+  makes key selection the reader's decision.
 - **Metadata.** Provider identifier, key identifier and version, recipient
   count, chunk size, plaintext length (one-shot), record count, and optional
   creation time are visible.

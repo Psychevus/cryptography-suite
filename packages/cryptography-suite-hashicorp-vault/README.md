@@ -10,7 +10,7 @@ import hvac
 from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
 from cryptography_suite_hashicorp_vault import PROVIDER_ID, VaultTransitProvider
 
-client = hvac.Client(url="https://vault.internal:8200", token=vault_token)
+client = hvac.Client(url="https://vault.internal:8200", token=vault_token, timeout=5)
 protector = Protector(
     provider=VaultTransitProvider(client, mount_point="transit"),
     policy=Policy.enterprise(approved_providers=[PROVIDER_ID]),
@@ -34,5 +34,8 @@ envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
   disabled, so the protector falls back to an escrow recipient.
 - Vault errors map to the stable error codes; rate limits, sealed or standby
   nodes, and transport failures are retryable within the policy's budget.
+- hvac sets its timeout per client, not per call, so the policy's
+  `provider_timeout_ms` is checked between attempts but cannot cut a call
+  short. Keep the client's `timeout` (30 seconds by default) within it.
 - `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
   conformance checks against a test key.

@@ -11,7 +11,9 @@ from cryptography_suite import EncryptionContext, KeyRef, Policy, Protector
 from cryptography_suite_aws_kms import PROVIDER_ID, AwsKmsProvider
 
 kms = boto3.client(
-    "kms", region_name="eu-west-1", config=Config(retries={"max_attempts": 1})
+    "kms",
+    region_name="eu-west-1",
+    config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
 )
 provider = AwsKmsProvider(kms)
 protector = Protector(
@@ -32,5 +34,10 @@ envelope = protector.seal(b"...", context=EncryptionContext({"tenant": "acme"}))
   key use to an envelope without revealing it.
 - KMS errors map to the stable error codes; throttling and transient service
   errors are retryable within the policy's bounded retry budget.
+- boto3 sets timeouts and retries per client, not per call, so the policy's
+  `provider_timeout_ms` is checked between attempts but cannot cut a call
+  short. Keep `connect_timeout` plus `read_timeout` within it (botocore
+  defaults to 60 seconds each) and `max_attempts` at 1, so the SDK's retries
+  do not stack with the policy's bounded retry budget.
 - `cryptography_suite.providers.conformance.verify_provider` runs the RFC-0006
   conformance checks against a test key.

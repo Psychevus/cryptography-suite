@@ -21,6 +21,14 @@ only when every byte and every binding verifies.
 
 .. toctree::
    :maxdepth: 1
+   :caption: Security and performance
+
+   v4/security/threat-model
+   v4/security/audit-scope
+   v4/benchmarks
+
+.. toctree::
+   :maxdepth: 1
    :caption: API reference
 
    api/modules
