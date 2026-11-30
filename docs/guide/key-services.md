@@ -37,7 +37,7 @@ from cryptography_suite_aws_kms import PROVIDER_ID, AwsKmsProvider
 kms = boto3.client(
     "kms",
     region_name="eu-west-1",
-    config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
+    config=Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 1}),
 )
 protector = Protector(
     provider=AwsKmsProvider(kms),
@@ -56,11 +56,14 @@ protector = Protector(
 | To open | `kms:Decrypt`, and `kms:DescribeKey` when the trusted key is given by alias |
 | Health check | `kms:ListKeys` |
 
-boto3 sets timeouts and retries per client, not per call. The policy's
-deadline (`provider_timeout_ms`, 30 seconds by default) is checked between
-attempts but cannot interrupt a call in flight, so keep `connect_timeout`
-plus `read_timeout` within it, and `max_attempts` at 1 so the SDK's retries
-do not stack with the policy's. `grant_tokens=` passes KMS grant tokens.
+boto3 sets timeouts and retries per client, not per call, so the client
+must make exactly one attempt per call: `retries={"total_max_attempts": 1}`.
+The provider refuses any other client, because its retries would multiply
+the policy's. (botocore's `max_attempts` counts *retries*:
+`{"max_attempts": 1}` means two attempts.) The policy's deadline
+(`provider_timeout_ms`, 30 seconds by default) is checked between attempts
+but cannot interrupt a call in flight, so keep `connect_timeout` plus
+`read_timeout` within it. `grant_tokens=` passes KMS grant tokens.
 
 ## Google Cloud KMS
 
@@ -184,7 +187,7 @@ protector = Protector(
 | To open | `update` on `transit/decrypt/<name>` |
 | Health check | `read` on `transit/keys/<health_key>` |
 
-```hcl
+```text
 path "transit/keys/payments"    { capabilities = ["read"] }
 path "transit/encrypt/payments" { capabilities = ["update"] }
 path "transit/decrypt/payments" { capabilities = ["update"] }

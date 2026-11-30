@@ -37,8 +37,9 @@ checklist describes how the SDK is meant to be deployed once it is released.
 ## Key-service clients
 
 - [ ] Client timeouts fit within `provider_timeout_ms` (30 seconds by
-      default), and SDK-level retries are off where the SDK sets them per
-      client (boto3, hvac); the policy's bounded retries apply instead.
+      default). boto3 clients make one attempt per call
+      (`total_max_attempts: 1`, enforced) and hvac clients have a timeout
+      within the deadline; the policy's bounded retries apply instead.
 - [ ] `verify_provider` has passed against a test key in each environment.
 - [ ] High-volume paths use [hierarchical keys](multi-tenant.md), so the key
       service sees one call per branch key per cache period, not one per

@@ -143,7 +143,7 @@ What has been done, and what has not:
   and Windows; tests every single-bit change and truncation of envelopes
   against every reader; and fuzzes every untrusted input weekly.
 - An internal audit, including mutation testing, found and addressed
-  eleven issues ([RFC-0031](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0031-security-audit.md)).
+  twelve issues ([RFC-0031](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0031-security-audit.md)).
   The [threat model](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/threat-model.md)
   states each security claim with the tests that support it.
 - **No independent audit has been done yet.** It is a release gate for 4.0.0

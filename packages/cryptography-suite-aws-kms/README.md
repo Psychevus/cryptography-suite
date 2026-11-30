@@ -23,7 +23,7 @@ from cryptography_suite_aws_kms import PROVIDER_ID, AwsKmsProvider
 kms = boto3.client(
     "kms",
     region_name="eu-west-1",
-    config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
+    config=Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 1}),
 )
 protector = Protector(
     provider=AwsKmsProvider(kms),
@@ -59,14 +59,19 @@ import boto3 itself.
 - **Exact keys.** `Decrypt` is pinned to the key ARN the envelope records,
   and a recipient whose key and version disagree is refused before KMS is
   called, so the key used is always the one the reader trusts.
-- **Timeouts.** boto3 sets timeouts and retries per client, not per call, so
-  the policy's `provider_timeout_ms` (30 seconds by default) is checked
-  between attempts but cannot cut a call short. Keep `connect_timeout` plus
-  `read_timeout` within it (botocore defaults to 60 seconds each), and
-  `max_attempts` at 1, so the SDK's retries do not stack with the policy's.
+- **One attempt per call.** boto3 sets retries per client, not per call, so
+  the client must make exactly one attempt: `retries={"total_max_attempts":
+  1}`. Any other client is refused with a `ValueError`, because botocore's
+  retries would multiply the policy's bounded attempts. Note that botocore's
+  `max_attempts` counts retries: `{"max_attempts": 1}` means two attempts.
+- **Timeouts.** The policy's `provider_timeout_ms` (30 seconds by default) is
+  checked between attempts but cannot cut a call short. Keep
+  `connect_timeout` plus `read_timeout` within it (botocore defaults to 60
+  seconds each).
 - **Errors.** KMS errors map to stable error codes; throttling and transient
-  service errors are retryable within the policy's budget. `grant_tokens=`
-  passes KMS grant tokens.
+  service errors are retryable within the policy's budget, and missing or
+  expired credentials are `PROVIDER_AUTH_FAILED`. `grant_tokens=` passes KMS
+  grant tokens.
 
 ## Documentation
 

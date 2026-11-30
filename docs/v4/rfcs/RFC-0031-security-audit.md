@@ -42,6 +42,7 @@ workflows, and the dependencies, at commit `18211e6`. It used five methods:
 | F-10 | Medium | Azure Key Vault calls used the SDK's default retry policy (ten retries, backoff up to two minutes each, a seven-day overall timeout) unless the caller had configured otherwise. | No SDK retry; per-call timeouts from the deadline. |
 | F-11 | High (availability) | With the real Azure SDK on Python 3.11 and later, `describe_key` found no wrap capability, so sealing to Azure always failed. | Enum members are read by value. |
 | F-8 | Medium | Checksummed vectors were checked out with CRLF on Windows (`core.autocrlf`), breaking their checksum. This was a regression from the COSE-HPKE commit. | `.gitattributes`. |
+| F-12 | Medium | The AWS package advised `retries={"max_attempts": 1}`, which botocore reads as one retry: two attempts per call, so throttling doubled the policy's attempts (botocore's default made it three). Missing credentials were reported as an unavailable service. | A client that would retry is refused; credential failures are `PROVIDER_AUTH_FAILED`. |
 
 ### F-1: an envelope under the attacker's key opened as authentic
 
@@ -181,6 +182,34 @@ On the previous code, all ten of the file's tests fail. With only F-11's fix
 applied, the four that cover F-10 still fail: hidden retries swallowed 503
 and 504, and an expired deadline was sent.
 
+### F-12: the AWS provider against the real SDK
+
+`tests/provider_packages/test_aws_kms_client.py` drives the provider
+through a real boto3 KMS client. botocore validates each request against the
+KMS service model, serializes it, signs it with SigV4, runs its retry
+handler, and parses every response and error document; an in-process KMS
+answers at the `before-send` hook.
+
+- **Stacked retries.** botocore's `max_attempts` counts retries, not
+  attempts, and normalizes `{"max_attempts": 1}` to two total attempts. With
+  the configuration the package recommended, a throttled seal under the
+  default policy sent six requests instead of three; with botocore's
+  defaults, nine. The provider now reads the client's effective retry
+  configuration and refuses any client that makes more than one attempt per
+  call, naming `{"total_max_attempts": 1}`. Clients that are not botocore
+  clients, such as test doubles, are not checked.
+- **Credentials.** botocore raises `NoCredentialsError` and its relatives
+  before any request is sent. They were reported as `PROVIDER_UNAVAILABLE`
+  and are now `PROVIDER_AUTH_FAILED`, not retryable.
+
+On the previous code, five of the file's tests fail: the four client
+configurations that retry are accepted, and missing credentials are
+reported as unavailable. The other tests confirm, through the real client,
+F-1 (a key the reader's credentials can use but does not trust receives no
+`Decrypt`), F-2 (`Decrypt` is pinned to the recorded key ARN), the binding,
+the error mapping of every KMS error document, escrow fallback for a
+disabled key, grant tokens, and the health check.
+
 ### F-5 to F-8
 
 - **F-5.** An envelope may carry 32 recipients that all name one trusted
@@ -296,6 +325,7 @@ or is equivalent.
 | `tests/contract/test_trust_claims.py` | F-8. |
 | `tests/provider_packages/test_gcp_kms_client.py` | F-9, and the Google Cloud provider through the real client. |
 | `tests/provider_packages/test_azure_keyvault_client.py` | F-10, F-11, and the Azure provider through the real SDK pipeline. |
+| `tests/provider_packages/test_aws_kms_client.py` | F-12, and the AWS provider through the real boto3 client. |
 | `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py` | Mutation-testing gaps. |
 
 Each finding's regression test fails on `18211e6` and passes after the
@@ -314,14 +344,12 @@ each), with no exception outside the typed errors.
   COSE-HPKE and escrow, authenticate the recipient, not the sender: anyone
   holding the public key can seal to it. When the origin matters, sign the
   envelope or keep the HPKE recipient as escrow next to a KMS primary.
-- **Per-client timeouts (AWS, Vault).** boto3 and hvac take retries and
-  timeouts only when the client is built, so the policy's deadline is
-  checked between attempts but cannot cut a call in flight short. botocore
-  defaults to 60 seconds to connect and 60 to read, and hvac to 30. Both
-  packages' READMEs now build the client with one attempt and timeouts well
-  inside the default and enterprise deadline of 30 seconds.
-- **AWS not yet run through its SDK.** Google Cloud and Azure are tested
-  through their real client libraries (F-9 to F-11); AWS only through a fake
-  client, because botocore is not installed in the development environment.
+- **Per-client timeouts (AWS, Vault).** boto3 and hvac take timeouts only
+  when the client is built, so the policy's deadline is checked between
+  attempts but cannot cut a call in flight short. botocore defaults to 60
+  seconds to connect and 60 to read, and hvac to 30. Both packages' READMEs
+  build the client with timeouts well inside the default and enterprise
+  deadline of 30 seconds; the AWS provider also enforces a single attempt
+  (F-12).
 - **No independent audit yet.** An external audit of the format, the suite,
   and these providers remains the release gate for 4.0.0.

@@ -1,10 +1,17 @@
 """AWS KMS key provider for cryptography-suite v4 (RFC-0006, RFC-0016).
 
-The application builds the boto3 KMS client (region, credentials, retries,
+The application builds the boto3 KMS client (region, credentials,
 endpoints) and passes it in; this package never reads credentials or the
-environment and does not import boto3 itself. Configure the client with
-``botocore.config.Config(retries={"max_attempts": 1})`` so that the SDK's
-retries do not stack with the policy's bounded retry budget.
+environment and does not import boto3 itself.
+
+boto3 takes retries and timeouts only when a client is built, never per
+call, so the client must make exactly one attempt per call:
+``botocore.config.Config(retries={"total_max_attempts": 1})``. A client
+that would retry is refused, because its retries would multiply the
+policy's bounded attempts (``max_attempts`` counts retries, not attempts:
+``{"max_attempts": 1}`` means two attempts). Its ``connect_timeout`` plus
+``read_timeout`` should fit within the policy's ``provider_timeout_ms``,
+which is checked between attempts but cannot interrupt a call (RFC-0031).
 
 * Keys are named by key ID, ARN, or alias. ``describe_key`` resolves them to
   the key ARN, which is both the key identifier and the immutable version
@@ -115,6 +122,19 @@ _TRANSPORT: Final = {
     "EndpointConnectionError": ErrorCode.PROVIDER_UNAVAILABLE,
     "ConnectionClosedError": ErrorCode.PROVIDER_UNAVAILABLE,
 }
+#: botocore credential failures, matched by class name: the client has no
+#: usable credentials, which an operator must fix, not a retry.
+_CREDENTIALS: Final = frozenset(
+    {
+        "NoCredentialsError",
+        "PartialCredentialsError",
+        "CredentialRetrievalError",
+        "NoAuthTokenError",
+        "TokenRetrievalError",
+        "SSOTokenLoadError",
+        "UnauthorizedSSOTokenError",
+    }
+)
 
 
 def _translate(error: Exception) -> CryptographySuiteError:
@@ -125,10 +145,32 @@ def _translate(error: Exception) -> CryptographySuiteError:
     if isinstance(code, str) and code in _ERRORS:
         family, error_code, retryable = _ERRORS[code]
         return family(error_code, retryable=retryable)
-    transport = _TRANSPORT.get(type(error).__name__)
+    name = type(error).__name__
+    transport = _TRANSPORT.get(name)
     if transport is not None:
         return ProviderError(transport, retryable=True)
+    if name in _CREDENTIALS:
+        return ProviderError(ErrorCode.PROVIDER_AUTH_FAILED)
     return ProviderError(ErrorCode.PROVIDER_UNAVAILABLE)
+
+
+def _check_single_attempt(client: Any) -> None:
+    """Refuse a botocore client whose own retries would stack on the policy's.
+
+    botocore records the effective retry configuration, after its defaults,
+    environment, and config file, on ``client.meta.config.retries``; a client
+    without that structure (such as a test double) is not checked.
+    """
+    retries = getattr(
+        getattr(getattr(client, "meta", None), "config", None), "retries", None
+    )
+    if not isinstance(retries, Mapping):
+        return
+    if retries.get("total_max_attempts") != 1:
+        raise ValueError(
+            "the boto3 KMS client must make one attempt per call: build it with "
+            'botocore.config.Config(retries={"total_max_attempts": 1})'
+        )
 
 
 def binding_context(binding: bytes) -> dict[str, str]:
@@ -156,6 +198,7 @@ class AwsKmsProvider:
             raise TypeError("grant_tokens must be a sequence of strings")
         # Validated by KeyRef's provider-id grammar.
         KeyRef(provider_id, "validation")
+        _check_single_attempt(client)
         self._client = client
         self._provider_id = provider_id
         self._grants: dict[str, Any] = (

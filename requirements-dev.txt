@@ -10,6 +10,9 @@ pytest==9.2.0
 pytest-cov==7.1.0
 ruff==0.17.6
 twine==7.0.0
+# Drives the AWS KMS provider through the real boto3 client (botocore's
+# serialization, signing, retry handler, and error parsing).
+boto3==1.44.14
 # Exercises the Azure provider through the real SDK's local cryptography.
 azure-keyvault-keys==4.12.0
 # Checks Cloud KMS requests against the real SDK message types. It needs

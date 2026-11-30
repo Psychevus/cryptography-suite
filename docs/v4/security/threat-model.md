@@ -77,7 +77,7 @@ would fail if it stopped holding. A claim without both is not made.
 | ID | Claim | Mechanism | Evidence |
 | --- | --- | --- | --- |
 | C-11 | Parsers of untrusted input return the original or raise only their documented errors, within the policy's limits. Fuzzed or exhaustively mutated: every envelope reader, the COSE message and key decoders, key text and PEM, policy documents, contexts, audit-chain verification, and the CLI. Branch-key records and quorum messages are strictly parsed and tested at each bound. | Lengths checked before reads; hard ceilings (spec section 9); strict CBOR and JSON. | `tests/negative/test_untrusted_input_boundaries.py`, `tests/integration/test_untrusted_input_properties.py` (25 times the budget in the weekly run), `tests/integration/test_exhaustive_tampering.py`, `tests/unit/test_codec_boundaries.py`, `tests/integration/test_policy_limits_exact.py`, `tests/unit/test_cose_cbor.py`, `tests/integration/test_hierarchical_keys.py`, `tests/integration/test_quorum_ceremony.py`. |
-| C-12 | One envelope causes at most one unwrap call per distinct trusted key version. Provider calls respect a per-operation deadline and a bounded number of attempts. Google Cloud and Azure calls carry the time left as their timeout and make no SDK retries. | Trusted-key selection (F-5); `providers/retry.py`; F-9 and F-10. | `tests/integration/test_trusted_keys.py`, `tests/unit/test_suite_and_retry.py`, `tests/provider_packages/test_gcp_kms_client.py`, `tests/provider_packages/test_azure_keyvault_client.py`. |
+| C-12 | One envelope causes at most one unwrap call per distinct trusted key version. Provider calls respect a per-operation deadline and a bounded number of attempts. Google Cloud and Azure calls carry the time left as their timeout and make no SDK retries; AWS clients must make one attempt per call. | Trusted-key selection (F-5); `providers/retry.py`; F-9, F-10, and F-12. | `tests/integration/test_trusted_keys.py`, `tests/unit/test_suite_and_retry.py`, `tests/provider_packages/test_gcp_kms_client.py`, `tests/provider_packages/test_azure_keyvault_client.py`, `tests/provider_packages/test_aws_kms_client.py`. |
 
 ### Recovery, tenancy, and audit
 
@@ -139,7 +139,5 @@ RFC-0031 lists them with their mitigations. In short:
   resolution.
 - boto3 and hvac set timeouts per client, so the deadline cannot cut an AWS
   or Vault call short; their READMEs set client timeouts inside it.
-- The AWS provider is tested through a fake client only, not through
-  botocore.
 - No independent audit has been completed; [audit-scope.md](audit-scope.md)
   proposes one.

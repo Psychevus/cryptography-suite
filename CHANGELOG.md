@@ -253,6 +253,12 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
     bidirectional overrides) from envelope fields in text output.
   - `.gitattributes` keeps checksummed vectors byte-exact on Windows
     checkouts.
+  - **Medium.** The AWS KMS package advised `retries={"max_attempts": 1}`,
+    which botocore reads as one retry, so throttling doubled the policy's
+    attempts. The provider now refuses a boto3 client that makes more than
+    one attempt per call (`{"total_max_attempts": 1}`), and reports missing
+    credentials as `PROVIDER_AUTH_FAILED`. It is now also tested through the
+    real boto3 client.
   - Mutation testing made 425 mutants in twelve security-critical modules.
     It found 70 guards and limits that no test pinned; each now has a test.
     377 mutants are detected, and the other 48 are equivalent: each is
