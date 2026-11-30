@@ -65,8 +65,8 @@ module cryptography_suite
       method open(envelope: Envelope | bytes | bytearray | memoryview, *, context: EncryptionContext) -> bytes
       method open_range(source: Envelope | bytes | bytearray | memoryview | BinaryIO, *, offset: int, length: int, context: EncryptionContext) -> bytes
       method open_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
-      method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef) -> Envelope
-      method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
+      method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef, replace: KeyRef | None = None) -> Envelope
+      method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, replace: KeyRef | None = None, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
       method seal(plaintext: bytes | bytearray | memoryview, *, context: EncryptionContext) -> Envelope
       method seal_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
   class ProviderError(CryptographySuiteError)(code: ErrorCode = ErrorCode.PROVIDER_UNAVAILABLE, *, retryable: bool = False, details: Mapping[str, JSONScalar] | None = None) -> None
@@ -241,8 +241,8 @@ module cryptography_suite.protector
       method open(envelope: Envelope | bytes | bytearray | memoryview, *, context: EncryptionContext) -> bytes
       method open_range(source: Envelope | bytes | bytearray | memoryview | BinaryIO, *, offset: int, length: int, context: EncryptionContext) -> bytes
       method open_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
-      method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef) -> Envelope
-      method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
+      method rewrap(envelope: Envelope | bytes | bytearray | memoryview, *, destination_key: KeyRef, replace: KeyRef | None = None) -> Envelope
+      method rewrap_stream(source: BinaryIO, destination: TransactionalSink, *, destination_key: KeyRef, replace: KeyRef | None = None, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
       method seal(plaintext: bytes | bytearray | memoryview, *, context: EncryptionContext) -> Envelope
       method seal_stream(source: BinaryIO, destination: TransactionalSink, *, context: EncryptionContext, cancel: Callable[[], bool] | None = None) -> EnvelopeMetadata
   function inspect_envelope(source: Envelope | bytes | bytearray | memoryview | BinaryIO, *, policy: Policy | None = None) -> EnvelopeMetadata
@@ -487,6 +487,7 @@ cli cryptosuite
     option --output PATH required
     option --overwrite
     option --destination-key NAME required
+    option --replace-key NAME
     option --secret-fd FD
     option --secret-stdin
   exit 0 success

@@ -44,9 +44,10 @@ EXPECTED_SIGNATURES = {
         "(self, envelope: 'Envelope | bytes | bytearray | memoryview') "
         "-> 'EnvelopeMetadata'"
     ),
+    # RFC-0032 adds the optional, keyword-only replace.
     "rewrap": (
         "(self, envelope: 'Envelope | bytes | bytearray | memoryview', *, "
-        "destination_key: 'KeyRef') -> 'Envelope'"
+        "destination_key: 'KeyRef', replace: 'KeyRef | None' = None) -> 'Envelope'"
     ),
     "seal_stream": (
         "(self, source: 'BinaryIO', destination: 'TransactionalSink', *, "
@@ -60,8 +61,8 @@ EXPECTED_SIGNATURES = {
     ),
     "rewrap_stream": (
         "(self, source: 'BinaryIO', destination: 'TransactionalSink', *, "
-        "destination_key: 'KeyRef', cancel: 'Callable[[], bool] | None' = "
-        "None) -> 'EnvelopeMetadata'"
+        "destination_key: 'KeyRef', replace: 'KeyRef | None' = None, "
+        "cancel: 'Callable[[], bool] | None' = None) -> 'EnvelopeMetadata'"
     ),
     "open_range": (
         "(self, source: 'Envelope | bytes | bytearray | memoryview | BinaryIO', *, "

@@ -241,6 +241,71 @@ def test_encrypt_inspect_decrypt_and_rewrap(ws: Workspace) -> None:
     assert (ws.root / "reopened.txt").read_bytes() == SECRET
 
 
+def test_rewrap_names_the_recipient_to_replace(ws: Workspace) -> None:
+    both = ws.config(additional_keys=["next"])
+    sealed = ws.run(
+        "--provider-config",
+        both,
+        "encrypt",
+        "--input",
+        ws.path("plain.txt"),
+        "--output",
+        ws.path("both.cse"),
+        "--context-file",
+        ws.path("context.json"),
+        "--context-file",
+        ws.path("purpose.json"),
+    )
+    assert sealed.code == 0, sealed.err
+
+    def rewrap(source: str, output: str, *names: str) -> Result:
+        return ws.run(
+            "--output",
+            "json",
+            "--provider-config",
+            both,
+            "rewrap",
+            "--input",
+            ws.path(source),
+            "--output",
+            ws.path(output),
+            *names,
+            "--secret-stdin",
+            stdin=_pem(ws.archive),
+        )
+
+    # "next" is already a recipient, so the named "archive" is removed.
+    trimmed = rewrap(
+        "both.cse",
+        "trimmed.cse",
+        "--destination-key",
+        "next",
+        "--replace-key",
+        "archive",
+    )
+    assert trimmed.code == 0, trimmed.err
+    recipients = trimmed.status["result"]["metadata"]["recipients"]
+    assert [item["key_id"] for item in recipients] == ["next"]
+
+    # A recipient the envelope does not have is refused.
+    missing = rewrap(
+        "trimmed.cse",
+        "never.cse",
+        "--destination-key",
+        "archive",
+        "--replace-key",
+        "archive",
+    )
+    assert (missing.code, missing.status["error"]["code"]) == (6, "KEY_NOT_FOUND")
+    assert not (ws.root / "never.cse").exists()
+
+    # A name that is not in the configuration is a usage error.
+    unknown = rewrap(
+        "both.cse", "never.cse", "--destination-key", "next", "--replace-key", "nobody"
+    )
+    assert (unknown.code, unknown.status["error"]["code"]) == (2, "USAGE_INVALID")
+
+
 def test_stdin_input_and_text_output(ws: Workspace) -> None:
     sealed = ws.run(
         "--provider-config",

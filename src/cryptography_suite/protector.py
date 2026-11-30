@@ -279,6 +279,26 @@ def _rotation_target(
     return None
 
 
+def _named_recipient(
+    recipients: tuple[codec.Recipient, ...],
+    key: KeyRef,
+) -> codec.Recipient | None:
+    """Return the recipient ``key`` names; a version, when given, must match."""
+    for recipient in recipients:
+        if (
+            recipient.provider_id == key.provider_id
+            and recipient.key_id == key.key_id
+            and key.version in (None, recipient.key_version)
+        ):
+            return recipient
+    return None
+
+
+def _check_replace(replace: object) -> None:
+    if replace is not None and not isinstance(replace, KeyRef):
+        raise TypeError("replace must be a KeyRef or None")
+
+
 def _replace_recipient(
     recipients: tuple[codec.Recipient, ...],
     replaced: codec.Recipient,
@@ -655,16 +675,24 @@ class Protector:
         envelope: Envelope | bytes | bytearray | memoryview,
         *,
         destination_key: KeyRef,
+        replace: KeyRef | None = None,
     ) -> Envelope:
         """Move ``envelope`` to ``destination_key`` without re-encrypting it.
 
         A trusted key unwraps the data key, which is wrapped again for the
-        destination. When the envelope already has a recipient for the
-        destination's logical key, that recipient is replaced (rotation to a
-        new version); otherwise the recipient that unwrapped is (migration to
-        another key). Every other recipient, such as an escrow key, is kept,
-        and every record byte is copied unchanged. Rewrapping to a version the
-        envelope already holds returns it unchanged.
+        destination, replacing one recipient:
+
+        * the recipient ``replace`` names, when it is given (RFC-0032);
+        * otherwise the recipient for the destination's logical key, when the
+          envelope has one (rotation to a new version);
+        * otherwise the recipient that unwrapped (migration to another key),
+          which is normally the primary key.
+
+        Every other recipient is kept, and every record byte is copied
+        unchanged. Rewrapping to a version the envelope already holds returns
+        it unchanged, so a rewrap job can be rerun. Name the recipient with
+        ``replace`` whenever it is not the primary key, for example to move
+        an escrow recipient to an escrow key with a new name.
 
         No context is needed, because the content is not decrypted. Its
         authentication is preserved, not reverified: use :meth:`open` to
@@ -674,18 +702,26 @@ class Protector:
             envelope: An :class:`Envelope` or its bytes.
             destination_key: A key of a configured provider. Without a
                 version, the provider's current version is used.
+            replace: The recipient to replace, by provider and key name, and
+                by version when one is given. If the envelope already holds
+                the destination and not this recipient, it is returned
+                unchanged; if it holds both, this recipient is removed.
 
         Raises:
             AuthenticationError: No trusted key opens the envelope, or its
                 recipient section was changed.
             EnvelopeError: The envelope is malformed or over a policy limit.
-            PolicyError: The destination's algorithm is not allowed.
+            PolicyError: The destination's algorithm is not allowed, or
+                another recipient already holds a different version of the
+                destination's key (``POLICY_DENIED``).
             ProviderError: The destination belongs to no configured provider
                 (``CAPABILITY_UNSUPPORTED``), no recipient names a trusted key
-                (``KEY_NOT_FOUND``), or a key service failed.
+                or the one ``replace`` names (``KEY_NOT_FOUND``), or a key
+                service failed.
         """
         data = _envelope_bytes(envelope)
         self._check_destination(destination_key)
+        _check_replace(replace)
 
         def body(operation: _Operation) -> Envelope:
             source = codec.ByteSource(data)
@@ -695,7 +731,9 @@ class Protector:
             operation.message_id = prefix.header.message_id
             self._walk_records(source, prefix, self._policy.max_stream_bytes)
             target = self._resolve_wrap_key(destination_key, operation)
-            recipients, mac = self._rewrapped_recipients(prefix, target, operation)
+            recipients, mac = self._rewrapped_recipients(
+                prefix, target, operation, replace
+            )
             if recipients is prefix.recipients:
                 return Envelope(data)
             section = codec.encode_recipients_section(recipients, mac)
@@ -712,20 +750,23 @@ class Protector:
         destination: TransactionalSink,
         *,
         destination_key: KeyRef,
+        replace: KeyRef | None = None,
         cancel: Callable[[], bool] | None = None,
     ) -> EnvelopeMetadata:
         """Rewrap an envelope of any size from a stream into a sink.
 
-        Only the recipient section changes; every record is copied unchanged
-        while its framing is checked, so a multi-gigabyte archive is rewrapped
-        in bounded memory. Any failure, including a framing error after the
-        new recipients were written, aborts the sink. Content authentication
-        is preserved, not reverified.
+        The recipient replaced is chosen as for :meth:`rewrap`, including
+        ``replace``. Only the recipient section changes; every record is
+        copied unchanged while its framing is checked, so a multi-gigabyte
+        archive is rewrapped in bounded memory. Any failure, including a
+        framing error after the new recipients were written, aborts the sink.
+        Content authentication is preserved, not reverified.
         """
         reader_stream = _validate_source(source)
         sink = _validate_sink(destination)
         check_cancel = _validate_cancel(cancel)
         self._check_destination(destination_key)
+        _check_replace(replace)
 
         def body(operation: _Operation) -> EnvelopeMetadata:
             try:
@@ -735,7 +776,9 @@ class Protector:
                 operation.message_id = prefix.header.message_id
                 self._check_cancel(check_cancel)
                 target = self._resolve_wrap_key(destination_key, operation)
-                recipients, mac = self._rewrapped_recipients(prefix, target, operation)
+                recipients, mac = self._rewrapped_recipients(
+                    prefix, target, operation, replace
+                )
                 section = codec.encode_recipients_section(recipients, mac)
                 new_prefix = codec.assemble_prefix(prefix.protected_bytes, section)
                 _write_all(sink, new_prefix)
@@ -776,21 +819,51 @@ class Protector:
         prefix: codec.EnvelopePrefix,
         target: KeyRef,
         operation: _Operation,
+        replace: KeyRef | None,
     ) -> tuple[tuple[codec.Recipient, ...], bytes]:
         """Return the recipients and MAC after rewrapping to ``target``.
 
         The parsed recipients are returned unchanged (the same tuple) when the
         envelope already holds ``target``'s immutable version.
         """
+        holder = _rotation_target(prefix.recipients, target)
+        holds_target = holder is not None and holder.key_version == target.version
+        named: codec.Recipient | None = None
+        if replace is not None:
+            # Decided before any key is used, so a request that cannot apply
+            # to this envelope makes no provider call.
+            named = _named_recipient(prefix.recipients, replace)
+            if named is None and not holds_target:
+                raise ProviderError(ErrorCode.KEY_NOT_FOUND)
+            if named is not None and holder not in (None, named) and not holds_target:
+                # Two versions of one logical key in one envelope.
+                raise PolicyError(ErrorCode.POLICY_DENIED)
         dek, keys, used = self._unwrap_with_dek(prefix, operation)
         operation.key = target
         with dek, keys:
             self._verify_recipients(keys, prefix)
+            if named is not None and holder is not None and holder is not named:
+                # The destination is already a recipient: the named one is
+                # removed, and nothing is wrapped again.
+                if not self._policy.permits_wrapping_algorithm(
+                    holder.wrapping_algorithm
+                ):
+                    raise PolicyError(ErrorCode.POLICY_DENIED)
+                remaining = tuple(
+                    recipient
+                    for recipient in prefix.recipients
+                    if recipient is not named
+                )
+                mac = keys.recipients_mac(
+                    prefix.header_digest, codec.encode_recipient_list(remaining)
+                )
+                return remaining, mac
             # Rotation replaces the entry for the same logical key, so an
             # unrelated recipient (such as an escrow key) is never lost just
             # because it was the one that unwrapped. Otherwise the recipient
-            # that unwrapped is migrated to the destination.
-            replaced = _rotation_target(prefix.recipients, target) or used
+            # that unwrapped is migrated to the destination, unless the caller
+            # named the recipient to replace.
+            replaced = named or holder or used
             if (
                 replaced.provider_id == target.provider_id
                 and replaced.key_id == target.key_id

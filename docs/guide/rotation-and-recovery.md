@@ -98,25 +98,6 @@ print([key.key_id for key in protector_2027.inspect(migrated).recipients])
 Once every envelope has been rewrapped, remove the old key from
 `decryption_keys` and retire it at the key service.
 
-```{warning}
-`rewrap` replaces one recipient. When the envelope already has a recipient
-with the destination's name, that one is replaced; otherwise the recipient
-that unwrapped is, which is normally the primary key. So rotate an
-*additional* key, such as an escrow key, by registering a new version under
-the **same name**; rewrapping to an escrow key with a new name would replace
-the primary recipient and keep the old escrow one.
-```
-
-```python
-replacement_identity = generate_private_key()
-new_escrow = escrow.add_recipient("break-glass", replacement_identity.public_key())
-
-escrow_rotated = protector_2027.rewrap(migrated, destination_key=new_escrow)
-recipients = protector_2027.inspect(escrow_rotated).recipients
-assert [key.key_id for key in recipients] == ["payments-2027", "break-glass"]
-assert recipients[1].version == new_escrow.version  # only the escrow changed
-```
-
 ```{important}
 Only keys you configure are trusted. A recipient that names any other key is
 never sent to a key service, even when your credentials could use that key,
@@ -125,6 +106,33 @@ your own. When you re-point an alias to a new key, envelopes under the old
 key keep opening through the alias only until the five-minute resolution
 cache expires: list the old key in `decryption_keys` before re-pointing.
 ```
+
+## Rotate an additional key
+
+`rewrap` replaces one recipient. Unless told otherwise, it replaces the
+recipient with the destination's name, or else the recipient that unwrapped,
+which is normally the primary key. To move any other recipient, such as an
+escrow key, name it with `replace`:
+
+```python
+successor_identity = generate_private_key()
+successor = escrow.add_recipient("break-glass-2028", successor_identity.public_key())
+
+escrow_rotated = protector_2027.rewrap(
+    migrated,
+    destination_key=successor,
+    replace=KeyRef("example.escrow", "break-glass"),
+)
+recipients = protector_2027.inspect(escrow_rotated).recipients
+assert [key.key_id for key in recipients] == ["payments-2027", "break-glass-2028"]
+```
+
+Without `replace`, this rewrap would have replaced the *primary* recipient
+and kept the old escrow key. `replace` is checked before any key is used: a
+recipient the envelope does not have is refused with `KEY_NOT_FOUND`, and an
+envelope that already holds the successor is returned unchanged, so the job
+can be rerun. A new version under the same name, as with the primary key
+above, needs no `replace`.
 
 ## Recover without the key service
 

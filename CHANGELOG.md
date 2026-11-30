@@ -130,6 +130,13 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   shared `Protector` and audit chain are stressed by concurrent threads
   during rotation; and every untrusted-input boundary, including the CLI,
   is fuzzed. The weekly deep run raises the budgets 25-fold.
+- `rewrap` and `rewrap_stream` take `replace=`, and `cryptosuite rewrap` takes
+  `--replace-key`, naming the recipient to replace (RFC-0032). Without it, a
+  rewrap to a key with a new name replaces the recipient that unwrapped,
+  normally the primary key: moving an escrow recipient to a new escrow key
+  dropped the primary recipient and kept the old escrow one. A recipient the
+  envelope does not hold is refused before any key is used, and a rerun is
+  a no-op.
 - `tools/benchmark.py` measures seal and open throughput, small-message
   latency, and hierarchical keys against direct key-service calls under a
   simulated latency; `docs/v4/benchmarks.md` records a reference run.

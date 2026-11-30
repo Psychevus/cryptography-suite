@@ -77,7 +77,7 @@ $ cryptosuite --provider-config keys.json decrypt --input - --output out.pdf \
 | `encrypt` | Seals `--input` to the configured keys. | No |
 | `decrypt` | Verifies and opens `--input`. | Yes |
 | `inspect` | Shows unverified metadata, offline. | No |
-| `rewrap` | Moves an envelope to `--destination-key`, a key name from the configuration, without decrypting the content. | Yes |
+| `rewrap` | Moves an envelope to `--destination-key`, a key name from the configuration, without decrypting the content. `--replace-key` names the recipient to replace when it is not the primary key. | Yes |
 | `provider health` | Checks each configured provider. | No |
 | `policy validate` | Checks the `--policy` document offline and prints its identifier. | No |
 | `doctor` | Reports versions, ML-KEM and FIPS availability, filesystem guarantees, and whether the given policy and configuration are valid. | No |

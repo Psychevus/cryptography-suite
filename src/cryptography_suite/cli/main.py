@@ -321,10 +321,19 @@ def _rewrap(session: _Session) -> dict[str, Any]:
     policy = load_policy(session.args.policy)
     protector, config = _protector(session, policy, needs_secret=True)
     destination = config.key(session.args.destination_key)
+    replace = (
+        None
+        if session.args.replace_key is None
+        else config.key(session.args.replace_key)
+    )
     with _input(session) as source:
         sink = _output_sink(session, policy, source)
         metadata = protector.rewrap_stream(
-            source, sink, destination_key=destination, cancel=session.cancel
+            source,
+            sink,
+            destination_key=destination,
+            replace=replace,
+            cancel=session.cancel,
         )
     return {"metadata": _metadata(metadata)}
 
@@ -568,6 +577,12 @@ def _build_parser(out: TextIO) -> argparse.ArgumentParser:
         required=True,
         metavar="NAME",
         help="name of the destination key in the provider configuration",
+    )
+    rewrap.add_argument(
+        "--replace-key",
+        metavar="NAME",
+        help="name of the recipient key to replace (default: the destination's "
+        "own key if present, otherwise the key that unwrapped)",
     )
     secret_options(rewrap)
 

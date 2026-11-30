@@ -269,12 +269,24 @@ and exposes only an opaque context-commitment identifier,
 
 Rewrap opens the recipient section as in 8.2 steps 1–4 (except the context
 commitment) and wraps the same DEK to the resolved destination version with
-the same binding. The replaced recipient is the one with the destination's
-provider and key identifier (rotation to a new version of the same logical
-key) when the envelope has one, and otherwise the recipient that unwrapped
-(migration to another key). Every other recipient is kept in place, so a
-rotation never drops an escrow recipient even when the escrow key performed
-the unwrap. Rewrap recomputes the MAC and copies every record byte
+the same binding. The replaced recipient is:
+
+1. the recipient the caller names, by provider and key identifier and, when
+   given, version (RFC-0032);
+2. otherwise the one with the destination's provider and key identifier
+   (rotation to a new version of the same logical key), when the envelope
+   has one;
+3. otherwise the recipient that unwrapped (migration to another key).
+
+Every other recipient is kept in place, so a rotation never drops an escrow
+recipient even when the escrow key performed the unwrap. When the caller
+names a recipient: if the envelope does not hold it, rewrap fails with
+`KEY_NOT_FOUND` before any key is used, unless the envelope already holds the
+destination's version, in which case it is returned unchanged; if the
+envelope holds both the named recipient and the destination's version, the
+named recipient is removed and nothing is wrapped; and if another recipient
+holds a different version of the destination's key, rewrap fails with
+`POLICY_DENIED`, so that no envelope holds two versions of one logical key. Rewrap recomputes the MAC and copies every record byte
 unchanged. Content authentication is preserved, not reverified. Rewrapping to
 the version already present returns the envelope unchanged. A streaming
 rewrap MAY emit the new recipient section before the records have been read,

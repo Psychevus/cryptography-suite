@@ -13,12 +13,10 @@ Two facts shape every runbook:
   envelope's data key, and holds a copy of the envelope, can still read
   that copy. Data that must stay confidential against such an attacker is
   re-encrypted: opened and sealed again, which creates a new data key.
-- **Rewrap replaces one recipient, chosen by name.** When the envelope has a
-  recipient with the destination's provider and key name, that recipient is
-  replaced (a rotation). Otherwise the recipient that did the unwrapping is
-  replaced (a migration), and with the default order that is the primary
-  key. To replace a specific recipient, such as an escrow key, rotate it to
-  a new *version under the same name*.
+- **Rewrap replaces one recipient.** Name it with `replace=` (or
+  `--replace-key` on the command line) whenever it is not the primary key.
+  Without it, the recipient with the destination's name is replaced, or
+  else the recipient that unwrapped, which is normally the primary key.
 
 ## A key-service key may be compromised
 
@@ -62,17 +60,23 @@ handled outside its procedure.
 The escrow key opens every envelope it is a recipient of, so treat this as a
 compromise of all of them.
 
-1. Generate a new escrow key pair offline, and register its public key as a
-   **new version under the same name**:
+1. Generate a new escrow key pair offline, register its public key, and
+   make it the escrow recipient of every `Protector`.
+2. Rewrap every envelope to it, naming the recipient to replace:
 
    <!-- not-run: part of a procedure -->
    ```python
-   new_version = escrow.add_recipient("break-glass", new_escrow_public_key)
+   protector.rewrap(
+       envelope,
+       destination_key=KeyRef(escrow.provider_id, "break-glass-2028"),
+       replace=KeyRef(escrow.provider_id, "break-glass"),
+   )
    ```
 
-2. Rewrap every envelope to `new_version`. Because the name matches, the
-   escrow recipient is replaced and the primary recipient is kept. (Under a
-   new name, the primary recipient would be replaced instead.)
+   The escrow recipient is replaced and the primary recipient is kept.
+   Envelopes that already hold the new escrow key lose the old one, and
+   envelopes already rewrapped are returned unchanged, so the job can be
+   rerun.
 3. Re-encrypt envelopes whose copies the holder of the old key may have.
 4. Destroy every copy of the old escrow key once the rewrap is complete.
 
@@ -87,8 +91,8 @@ one is lost:
 
 1. Add a new quorum version without that custodian, with a new one if
    needed: `add_quorum` with the same name.
-2. Rewrap every envelope to the new version; the quorum recipient is
-   replaced and every other recipient kept.
+2. Rewrap every envelope to the new version. The name matches, so the quorum
+   recipient is replaced and every other recipient kept.
 
 If the threshold of custodians may have colluded, treat it as the escrow
 compromise above.
