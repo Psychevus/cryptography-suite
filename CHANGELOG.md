@@ -15,6 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   touches the code and nightly on `main`; the strict CBOR decoder is also
   checked to accept only what it would encode byte for byte.
 
+### Security
+- The minimum pyca/cryptography version is 50.0.0. Earlier releases have
+  known vulnerabilities: wheels before 48.0.1 bundle a vulnerable OpenSSL
+  (GHSA-537c-gmf6-5ccf), and three issues in features this library does not
+  use are fixed in 49.0.0 and 50.0.0 (PYSEC-2026-3552 to 3554). A floor that
+  admits them let a resolver pick one.
+
 ## [4.0.0b2] - 2026-12-01
 
 ### Added

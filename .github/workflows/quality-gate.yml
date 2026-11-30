@@ -103,7 +103,7 @@ jobs:
         run: python -m pytest
 
   oldest-dependencies:
-    # The declared floor (cryptography>=47.0.0) is a promise; this job keeps
+    # The declared floor (cryptography>=50.0.0) is a promise; this job keeps
     # it honest. Backends without ML-KEM skip only the post-quantum
     # round trips, whose refusal path runs everywhere.
     name: Tests (oldest supported cryptography)
@@ -129,9 +129,9 @@ jobs:
       - name: Install the dependency floor
         run: |
           python -m pip install -r requirements-dev.txt
-          python -m pip install "cryptography==47.0.0"
+          python -m pip install "cryptography==50.0.0"
           python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
-          python -c "import cryptography; assert cryptography.__version__ == '47.0.0'"
+          python -c "import cryptography; assert cryptography.__version__ == '50.0.0'"
 
       - name: Tests
         run: python -m pytest
