@@ -17,7 +17,7 @@ Public API Inventory
      - Base class for stable errors with immutable, redacted fields.
      - Root
    * - ``EncryptionContext``
-     - A bounded, immutable context mapping.
+     - The application context an envelope is bound to, such as a tenant.
      - Root
    * - ``Envelope``
      - An immutable byte container that makes no authentication claim.
@@ -32,10 +32,10 @@ Public API Inventory
      - Stable machine-readable v4 error codes.
      - Root
    * - ``KeyProvider``
-     - Base class for protocol classes.
+     - A key service that wraps and unwraps data keys (RFC-0006).
      - Root
    * - ``KeyRef``
-     - KeyRef(provider_id: 'str', key_id: 'str', version: 'str | None' = None)
+     - A reference to a key of one provider, optionally to one version.
      - Root
    * - ``MigrationError``
      - Explicit migration transaction failure.
@@ -47,19 +47,19 @@ Public API Inventory
      - Policy validation or authorization failure.
      - Root
    * - ``Protector``
-     - Seal and open envelopes with an explicit provider and policy.
+     - Seal and open envelopes with explicit providers and a policy.
      - Root
    * - ``ProviderError``
      - Normalized provider failure.
      - Root
    * - ``AuditEvent``
-     - AuditEvent(schema_version: 'str', event_id: 'str', occurred_at: 'datetime', operation_id: 'str', event_type: 'str', outcome: 'str', policy_id: 'str', error_code: 'ErrorCode | None' = None, component_id: 'str | None' = None, provider_id: 'str | None' = None, key_identifier_hash: 'str | None' = None, envelope_identifier_hash: 'str | None' = None, retry_attempt: 'int | None' = None, transition: 'str | None' = None, latency_bucket: 'str | None' = None, integrity_checkpoint_ref: 'str | None' = None)
+     - One ``cs-audit/1`` event: what happened, never what was protected.
      - Audit
    * - ``AuditSink``
-     - Base class for protocol classes.
+     - Receives :class:`AuditEvent` records as ``Protector`` operations run.
      - Audit
    * - ``AuthenticationStatus``
-     - str(object='') -> str
+     - How much of an envelope a result vouches for.
      - Envelope
    * - ``Envelope``
      - An immutable byte container that makes no authentication claim.
@@ -68,40 +68,40 @@ Public API Inventory
      - A redacted structural view; authentication is explicit.
      - Envelope
    * - ``LegacyAdapter``
-     - Base class for protocol classes.
+     - A migration adapter for one legacy format (RFC-0008).
      - Legacy declarations
    * - ``LegacyFormat``
-     - str(object='') -> str
+     - Legacy formats RFC-0008 plans migration adapters for; none ships yet.
      - Legacy declarations
    * - ``KeyRecord``
-     - KeyRecord(logical_key_id: 'str', key: 'KeyRef', state: 'KeyState', generation: 'int')
+     - A key version's lifecycle state within a logical key.
      - Lifecycle
    * - ``KeyState``
-     - str(object='') -> str
+     - Lifecycle states of a key version (RFC-0006).
      - Lifecycle
    * - ``KeyCapability``
-     - str(object='') -> str
+     - What a key version can do for this caller.
      - Providers
    * - ``KeyDescription``
-     - KeyDescription(key: 'KeyRef', capabilities: 'frozenset[KeyCapability]', state: 'ProviderKeyState', observed_at: 'datetime')
+     - A key resolved to an immutable version, with its state and capabilities.
      - Providers
    * - ``KeyProvider``
-     - Base class for protocol classes.
+     - A key service that wraps and unwraps data keys (RFC-0006).
      - Providers
    * - ``KeyRef``
-     - KeyRef(provider_id: 'str', key_id: 'str', version: 'str | None' = None)
+     - A reference to a key of one provider, optionally to one version.
      - Providers
    * - ``ProviderHealth``
-     - ProviderHealth(provider_id: 'str', status: 'ProviderHealthStatus', observed_at: 'datetime')
+     - A provider's health, as observed at ``observed_at``.
      - Providers
    * - ``ProviderHealthStatus``
-     - str(object='') -> str
+     - The result of a provider health check.
      - Providers
    * - ``ProviderKeyState``
-     - str(object='') -> str
+     - The lifecycle state of a key version at its provider.
      - Providers
    * - ``ProviderRequest``
-     - ProviderRequest(deadline: 'datetime | None', cancel: 'Callable[[], bool] | None', operation_id: 'str', idempotency_key: 'str | None' = None)
+     - Per-call controls a ``Protector`` passes to its providers.
      - Providers
    * - ``ReadOnlySecret``
      - Borrowed secret access valid only for the owning buffer's lifetime.
@@ -109,12 +109,21 @@ Public API Inventory
    * - ``SecretBuffer``
      - Closable secret storage without serialization or raw export methods.
      - Providers
+   * - ``SecretBytes``
+     - A closable secret buffer satisfying the ``SecretBuffer`` protocol.
+     - Providers
    * - ``WrappedKey``
-     - WrappedKey(provider_id: 'str', key_id: 'str', version: 'str', wrapping_algorithm: 'str', opaque_bytes: 'bytes', metadata: 'Mapping[str, str]')
+     - A data key wrapped by one provider, as recorded in an envelope.
      - Providers
    * - ``SinkState``
-     - str(object='') -> str
+     - The state of a transactional sink.
      - Streaming
    * - ``TransactionalSink``
-     - Base class for protocol classes.
+     - Output that becomes visible only when it is committed.
+     - Streaming
+   * - ``file_sink``
+     - Return a sink that publishes ``relative_destination`` on commit.
+     - Streaming
+   * - ``filesystem_capabilities``
+     - Report the atomic-output guarantees this platform gives under a root.
      - Streaming

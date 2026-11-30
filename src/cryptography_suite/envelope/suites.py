@@ -79,11 +79,9 @@ class SuiteKeys:
             salt=bytes(message_id),
             info=KEY_SCHEDULE_INFO,
         )
-        if hasattr(kdf, "derive_into"):
-            # Derive straight into the buffer the SDK owns and wipes.
-            kdf.derive_into(dek, material)
-        else:  # pragma: no cover - cryptography releases before derive_into
-            material[:] = kdf.derive(bytes(dek))
+        # Derive straight into the buffer the SDK owns and wipes
+        # (derive_into requires cryptography >= 47).
+        kdf.derive_into(dek, material)
         self._material = material
         self._aead: AESGCM | None = AESGCM(memoryview(material)[_ENCRYPTION_KEY])
 

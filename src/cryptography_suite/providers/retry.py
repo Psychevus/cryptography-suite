@@ -48,7 +48,8 @@ def call_with_retry(
     """Run ``operation`` with bounded retries for transient provider errors."""
     if type(attempts) is not int or attempts < 1:
         raise ValueError("attempts must be a positive integer")
-    for attempt in range(1, attempts + 1):
+    attempt = 1
+    while True:
         if cancel is not None and cancel():
             raise OperationalError(ErrorCode.CANCELLED)
         if deadline is not None and _now() >= deadline:
@@ -71,7 +72,7 @@ def call_with_retry(
                 raise ProviderError(ErrorCode.PROVIDER_TIMEOUT, retryable=True)
             delay = min(delay, remaining)
         _sleep(delay)
-    raise AssertionError("unreachable")  # pragma: no cover
+        attempt += 1
 
 
 __all__: list[str] = []

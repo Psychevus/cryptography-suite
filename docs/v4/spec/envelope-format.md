@@ -220,24 +220,39 @@ or plaintext. A provider that detects a binding mismatch SHOULD raise
 1. Validate caller types, plaintext and context sizes, required context keys,
    and the provider allowlist from the policy. No provider call occurs before
    these checks pass.
-2. `describe_key` resolves the primary key to an immutable, enabled version
-   with the wrap capability.
+2. `describe_key` resolves the primary key, then each additional recipient
+   key, to an immutable, enabled version with the wrap capability. A sealer
+   MUST NOT emit an envelope when any configured recipient fails to resolve
+   or wrap: a silently missing escrow recipient is a recovery failure that
+   surfaces only during an incident.
 3. Generate `DEK` and `message_id`; derive the key schedule.
 4. Build the protected header and `protected_bytes`.
-5. `wrap_data_key(DEK, binding = protected_bytes)`; build the recipient
-   section with its MAC.
+5. `wrap_data_key(DEK, binding = protected_bytes)` once per recipient key,
+   each through the provider that owns it, primary first; build the
+   recipient section with its MAC.
 6. Emit the preamble, header, recipient section, and records.
 
 ### 8.2 Open
 
 1. Parse the preamble, header, and recipient section within policy limits.
-2. For each recipient whose provider identifier matches the configured
-   provider, in order: unwrap with `binding = protected_bytes`, derive the key
-   schedule, and verify the key commitment. The first recipient that passes
-   is used; if none does, the last failure is reported.
-3. Verify the recipient-manifest MAC, then the context commitment against the
+2. Select the recipients whose key the reader trusts. The reader, not the
+   envelope, decides which wrapping keys count: a recipient is a candidate
+   only when its provider identifier and key identifier name a key in the
+   reader's own configuration, either literally or through an alias the
+   reader's provider resolves, and, when the reader pins a version, that
+   version. A recipient that names any other key, even one the reader's
+   provider could use, MUST NOT reach the provider (RFC-0031, F-1). Each
+   (provider, key, version) is tried at most once.
+3. For each candidate, in envelope order: unwrap with
+   `binding = protected_bytes`, derive the key schedule, and verify the key
+   commitment. An authentication failure, a provider failure, or
+   `KEY_STATE_DENIED` moves on to the next candidate; any other policy
+   refusal is final. The first candidate that passes is used; if none does,
+   the last failure is reported, and `KEY_NOT_FOUND` when there was no
+   candidate.
+4. Verify the recipient-manifest MAC, then the context commitment against the
    caller's context (`CONTEXT_MISMATCH` on failure, without naming any field).
-4. Authenticate and decrypt records in order. One-shot open returns nothing
+5. Authenticate and decrypt records in order. One-shot open returns nothing
    until every record and the end of input have been verified. Stream open
    writes each authenticated record to an uncommitted `TransactionalSink` and
    commits only after the final record and end of input verify; any failure
@@ -252,12 +267,61 @@ and exposes only an opaque context-commitment identifier,
 
 ### 8.4 Rewrap
 
-Rewrap opens the recipient section as in 8.2 steps 1–3 (except the context
-commitment), wraps the same DEK to the resolved destination version with the
-same binding, replaces the recipient that was used, recomputes the MAC, and
-copies every record byte unchanged. Content authentication is preserved, not
-reverified. Rewrapping to the version already in use returns the envelope
-unchanged.
+Rewrap opens the recipient section as in 8.2 steps 1–4 (except the context
+commitment) and wraps the same DEK to the resolved destination version with
+the same binding. The replaced recipient is:
+
+1. the recipient the caller names, by provider and key identifier and, when
+   given, version (RFC-0032);
+2. otherwise the one with the destination's provider and key identifier
+   (rotation to a new version of the same logical key), when the envelope
+   has one;
+3. otherwise the first recipient, which a sealer writes as its primary
+   (migration to another key).
+
+The choice never depends on which recipient unwrapped, so its result does
+not depend on which key service was available (RFC-0035). Every other
+recipient is kept in place, so neither a rotation nor a migration drops an
+escrow recipient even when the escrow key performed the unwrap. When the caller
+names a recipient: if the envelope does not hold it, rewrap fails with
+`KEY_NOT_FOUND` before any key is used, unless the envelope already holds the
+destination's version, in which case it is returned unchanged; if the
+envelope holds both the named recipient and the destination's version, the
+named recipient is removed and nothing is wrapped; and if another recipient
+holds a different version of the destination's key, rewrap fails with
+`POLICY_DENIED`, so that no envelope holds two versions of one logical key. Rewrap recomputes the MAC and copies every record byte
+unchanged. Content authentication is preserved, not reverified. Rewrapping to
+the version already present returns the envelope unchanged. A streaming
+rewrap MAY emit the new recipient section before the records have been read,
+provided that a later framing failure (section 6.5) discards the entire
+output; only a fully validated envelope is ever committed.
+
+### 8.5 Range open
+
+Range open returns the plaintext bytes `[offset, offset + length)` and reads
+only the records that cover them.
+
+1. Perform open steps 1–4 against the envelope's first bytes.
+2. Derive the layout from the envelope size `S`. With
+   `stride = 5 + chunk_size + 16` and
+   `(full, rem) = divmod(S − prefix_length, stride)`: if `rem = 0`, the final
+   record is record `full − 1` with `chunk_size` plaintext bytes (and
+   `full = 0` is `FORMAT_INVALID`); otherwise it is record `full` with
+   `rem − 21` plaintext bytes, which MUST be nonnegative and MAY be zero only
+   when `full = 0`. A one-shot envelope's `plaintext_length` MUST equal the
+   size the layout implies.
+3. Record `i` starts at `prefix_length + i · stride`. Its type MUST be final
+   exactly when `i` is the final index, and its `ct_len` MUST equal the
+   layout's plaintext size plus 16 (`FORMAT_INVALID` otherwise). Each record
+   is authenticated exactly as in 6.5, which binds its index and final flag.
+4. A request that extends past the end returns the bytes up to the end and
+   MUST authenticate the final record, even when no plaintext from it is
+   returned, so truncation cannot pass as a short read.
+
+Range open authenticates every returned byte and its position. It does not
+read, and therefore does not authenticate, records outside the range, and it
+does not detect bytes appended after the final record unless the range
+reaches the end. Readers that need the whole envelope verified use open.
 
 ## 9. Limits
 
@@ -287,7 +351,7 @@ Policy values may only lower these hard ceilings.
 | Bytes after the final record | `TRAILING_DATA` |
 | Key commitment, recipient MAC, record tag, or provider binding failure | `AUTHENTICATION_FAILED` |
 | Context commitment mismatch | `CONTEXT_MISMATCH` |
-| No recipient for the configured provider | `KEY_NOT_FOUND` |
+| No recipient for any configured provider | `KEY_NOT_FOUND` |
 
 Default messages for `AUTHENTICATION_FAILED` and `CONTEXT_MISMATCH` are
 identical so the human-readable text is not an oracle.
@@ -311,6 +375,13 @@ identical so the human-readable text is not an oracle.
   therefore re-authenticate the recipient section or seal new data under the
   same message; recipients are trusted for confidentiality, not for
   non-repudiation. Use signatures outside this format for that property.
+- **Reader-side key trust.** The format has no signature, so an envelope is
+  authentic only because a key the reader trusts unwrapped its DEK. A
+  reader that let the envelope choose the key would accept any envelope
+  wrapped under a key the attacker controls but the reader's provider can
+  also use (an attacker's KMS key the reader's role may decrypt with, or an
+  HPKE identity loaded for another purpose). Section 8.2 step 2 therefore
+  makes key selection the reader's decision.
 - **Metadata.** Provider identifier, key identifier and version, recipient
   count, chunk size, plaintext length (one-shot), record count, and optional
   creation time are visible.
@@ -332,4 +403,6 @@ their expected error code. A conforming reader, given a provider that returns
 vector with the listed code. The repository checks the vectors against the
 Python implementation and against an independent reader that is written only
 from this document (`tests/unit/test_envelope_vectors.py`). A second-language
-implementation is a release gate (RFC-0005, RFC-0010).
+implementation is a release gate (RFC-0005, RFC-0010); the JavaScript reader
+in `interop/javascript` (RFC-0023) opens every vector and agrees with the
+Python implementation on random and tampered envelopes.

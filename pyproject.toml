@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cryptography-suite"
 dynamic = ["version"]
-description = "Policy-driven envelope encryption SDK for Python: key-committing AEAD, provider-wrapped data keys, transactional streams (pre-release; not independently audited)."
+description = "Policy-driven envelope encryption for Python: cloud key services, post-quantum recipients, quorum recovery, and verified streaming (pre-release; not independently audited)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,13 +19,17 @@ keywords = [
     "envelope-encryption",
     "kms",
     "key-management",
+    "hpke",
+    "post-quantum",
+    "ml-kem",
+    "cose",
     "aead",
     "key-commitment",
     "streaming-encryption",
     "security",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -34,12 +38,13 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Security :: Cryptography",
     "Typing :: Typed",
 ]
 
 dependencies = [
-    "cryptography>=46.0.5",
+    "cryptography>=47.0.0",
 ]
 
 [project.optional-dependencies]
@@ -55,6 +60,9 @@ dev = [
     "ruff",
 ]
 docs = ["sphinx", "furo", "myst-parser", "sphinxcontrib-mermaid"]
+
+[project.scripts]
+cryptosuite = "cryptography_suite.cli.main:main"
 
 [project.urls]
 Homepage = "https://github.com/Psychevus/cryptography-suite"
@@ -102,15 +110,60 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["cryptography_suite"]
+source_pkgs = [
+    "cryptography_suite",
+    "cryptography_suite_aws_kms",
+    "cryptography_suite_gcp_kms",
+    "cryptography_suite_azure_keyvault",
+    "cryptography_suite_hashicorp_vault",
+    "cryptography_suite_opentelemetry",
+]
+relative_files = true
+parallel = true
+
+[tool.coverage.paths]
+# Map installed, Windows, and POSIX checkouts onto one tree so the Linux,
+# macOS, and Windows runs combine into a single report.
+source = [
+    "src/cryptography_suite",
+    "*/src/cryptography_suite",
+    "*\\src\\cryptography_suite",
+]
+# Provider distributions live under packages/ in this repository.
+aws_kms = [
+    "packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*/packages/cryptography-suite-aws-kms/src/cryptography_suite_aws_kms",
+    "*\\packages\\cryptography-suite-aws-kms\\src\\cryptography_suite_aws_kms",
+]
+gcp_kms = [
+    "packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*/packages/cryptography-suite-gcp-kms/src/cryptography_suite_gcp_kms",
+    "*\\packages\\cryptography-suite-gcp-kms\\src\\cryptography_suite_gcp_kms",
+]
+azure_keyvault = [
+    "packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*/packages/cryptography-suite-azure-keyvault/src/cryptography_suite_azure_keyvault",
+    "*\\packages\\cryptography-suite-azure-keyvault\\src\\cryptography_suite_azure_keyvault",
+]
+hashicorp_vault = [
+    "packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*/packages/cryptography-suite-hashicorp-vault/src/cryptography_suite_hashicorp_vault",
+    "*\\packages\\cryptography-suite-hashicorp-vault\\src\\cryptography_suite_hashicorp_vault",
+]
+opentelemetry = [
+    "packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*/packages/cryptography-suite-opentelemetry/src/cryptography_suite_opentelemetry",
+    "*\\packages\\cryptography-suite-opentelemetry\\src\\cryptography_suite_opentelemetry",
+]
 
 [tool.coverage.report]
 show_missing = true
-skip_covered = false
-# Each platform skips the other platform's filesystem branches, so a single
-# run cannot reach full coverage of _internal/filesystem.py.
-fail_under = 80
+skip_covered = true
+# 100% line and branch coverage is mandatory. It is enforced on the data
+# combined from the Linux, macOS, and Windows CI jobs, because each platform
+# executes only its own half of _internal/filesystem.py.
+fail_under = 100
 exclude_also = [
-    "if TYPE_CHECKING:",
-    "raise AssertionError\\(\"unreachable\"\\)",
+    # Protocol classes are typing declarations; their `...` bodies never run.
+    "^\\s*class \\w+\\(.*\\bProtocol\\b.*\\):",
 ]

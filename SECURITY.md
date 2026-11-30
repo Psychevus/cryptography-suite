@@ -33,14 +33,32 @@ smallest envelope bytes that trigger them.
 
 - The envelope format and suite 1 (`docs/v4/spec/envelope-format.md`):
   confidentiality, integrity, key and context commitment, record ordering,
-  truncation, and parser resource limits.
-- `Protector`, `Policy`, provider-call handling, typed-error redaction, and
-  audit-event content.
+  truncation, range reads, and parser resource limits.
+- `Protector`, `Policy`, the choice of trusted keys, provider-call handling,
+  typed-error redaction, and audit-event content.
+- The HPKE, quorum, and hierarchical providers in `cryptography_suite`, and
+  the AWS KMS, Google Cloud KMS, Azure Key Vault, HashiCorp Vault, and
+  OpenTelemetry distributions in `packages/`.
+- The signed audit chain, COSE-HPKE (`cryptography_suite.cose`), the
+  `cryptosuite` command, and the JavaScript implementation in
+  `interop/javascript`.
 - The transactional filesystem sink: traversal, links, identity, permissions,
   atomic publication, and durability claims.
 - The release pipeline: provenance, signing, and publication controls.
 
+Out of scope: vulnerabilities in pyca/cryptography, OpenSSL, the cloud SDKs,
+or the key services themselves (report them upstream), and the retired 3.x
+toolkit.
+
 ## Assurance status and known limits
+
+The adversaries, trust boundaries, and security claims, each with the tests
+that support it, are in
+[docs/v4/security/threat-model.md](docs/v4/security/threat-model.md). The
+internal audit and its findings are in
+[RFC-0031](docs/v4/rfcs/RFC-0031-security-audit.md), and the proposed scope
+of the external audit in
+[docs/v4/security/audit-scope.md](docs/v4/security/audit-scope.md).
 
 - No independent security audit has been completed. A fresh independent
   security scan and an external audit are release gates for 4.0.0.
@@ -53,4 +71,6 @@ smallest envelope bytes that trigger them.
   pyca/cryptography.
 - Providers are trusted to wrap and unwrap data keys correctly and to bind
   them to the protected header; a malicious provider is out of scope.
+- Envelopes and COSE-HPKE messages authenticate their recipients, not their
+  sender: anyone who can wrap to a recipient key can seal to it.
 - No FIPS validation, certification, or compliance claim is made.

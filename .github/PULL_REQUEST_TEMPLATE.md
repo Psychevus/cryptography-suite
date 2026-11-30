@@ -5,11 +5,13 @@
 ## Area
 
 - [ ] Envelope format or suite (needs spec amendment and new vectors)
-- [ ] Protector, policy, or provider contract
-- [ ] Streaming or filesystem sink
+- [ ] Protector, policy, trusted keys, or provider contract
+- [ ] A provider or provider distribution
+- [ ] Streaming, range reads, or filesystem sink
 - [ ] Errors, audit, or redaction
+- [ ] COSE-HPKE, command line, or JavaScript implementation
 - [ ] CI, release, or supply chain
-- [ ] Documentation only
+- [ ] Documentation only (code blocks run in `tests/contract/test_documentation.py`)
 
 ## Testing
 

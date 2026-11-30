@@ -85,8 +85,11 @@ def test_builtin_profiles() -> None:
     development = Policy.development()
     assert development.profile == "development"
     assert development.permits_provider("any.example")
-    with pytest.raises(NotImplementedError):
-        Policy.migration(deadline=datetime(2030, 1, 1, tzinfo=UTC))
+    migration = Policy.migration(
+        deadline=datetime(2030, 1, 1, tzinfo=UTC), legacy_formats=["csf-v2"]
+    )
+    assert migration.profile == "migration"
+    assert migration.legacy_formats == frozenset({"csf-v2"})
     with pytest.raises(TypeError):
         Policy.enterprise(approved_providers="kms.example")
 

@@ -62,3 +62,11 @@ def test_documents_do_not_make_unsupported_trust_claims() -> None:
                     continue
                 violations.append(f"{path.relative_to(REPO_ROOT)}:{number}: {phrase}")
     assert violations == []
+
+
+def test_checksummed_data_keeps_its_bytes_on_every_checkout() -> None:
+    """RFC-0031 F-8: Windows runners check out with core.autocrlf=true, which
+    would rewrite the line endings of checksummed vectors."""
+    rules = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert "tests/vectors/** -text" in rules
+    assert "conformance/** -text" in rules

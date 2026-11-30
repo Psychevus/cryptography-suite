@@ -1,0 +1,170 @@
+{
+ "schema": "cs-legacy-key-vectors/1",
+ "password": "correct horse battery staple",
+ "keystores": [
+  {
+   "provenance": "3.0.0: keystores/local.py LocalKeyStore",
+   "entries": {
+    "ed25519-protected": {
+     "key_id": "e55561b2d745651d",
+     "spki_sha256": "e55561b2d745651df805b0e783837166e1617bdbd24ed14d1f9e7600a30eaade"
+    },
+    "ecdsa-p384-unprotected": {
+     "key_id": "f9fa79a7ea3cd015",
+     "spki_sha256": "f9fa79a7ea3cd01534fbcea995d04ecc10e85793250d42e38a99e5bfd1770aa5"
+    },
+    "rsa-protected": {
+     "key_id": "1ff384f8abea0ab4",
+     "spki_sha256": "1ff384f8abea0ab4bc8003d93fc741fc8be199bc01135e510f0ccaf0970833a2"
+    },
+    "x25519-imported": {
+     "key_id": "ecies-recipient",
+     "spki_sha256": "19ca9c13ad172f9769106d9bf73ebce02a7d5aefcbbe11f357dc4720cd5557f1"
+    }
+   },
+   "files": {
+    "1ff384f8abea0ab4.json": "{\"name\": \"legacy unwrap\", \"type\": \"rsa\", \"created\": \"2026-11-30T04:35:35.168324+00:00\", \"fingerprint\": \"1ff384f8abea0ab4bc8003d93fc741fc8be199bc01135e510f0ccaf0970833a2\", \"password\": \"correct horse battery staple\"}",
+    "1ff384f8abea0ab4.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFNTBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQSWmnC7Z67U8yq8KF\nDClukgICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEELdmEKGboC0RU/WT\nNbQCjvYEggTQfAubBk2+pG89znLx4Q8tER/bF8Pi6hnpPIp9ljPT9lSqvxMtTk6t\nQ09+pBbaK++jdRzzJFVv52icnC6s5ipBC/nKkgIOfYH0r6JYczPnmgUEIJv9yygD\noVt5yK4xPfT8ikMilvauK9yoHIhjFFQViMdbssgmLKUX08mrXMvZ2XWmJAaiME2O\nTa2OEeHOy6CeiIRU77LIZwoRZDHVGs4hpXIFV75nY8kMg7FDKONkPxvB0UmM4JAd\n5CZ5to84DrhRf9soFnsHUw0aJZqsqReFK3QYVpv2xjnuZpOvyofZZSP7a5RP+exA\nLwsIhhu+aNgyxm/q/fxhEoOBkxos3HWNFbT5sYF5HytyzX6CL43CIlU7OOXvaoZ1\ncVN+CUR5bN+m9lUCJH4B+ieVzvSBySjCJ/V3JfS+vpJHX4AbzAc7ebsqv7VZ+JBM\nOZRvNchJnRMmv1N9fehDhxbTCfzow+U5S5u4Kh/YiBAZnH9iRBbXiiEd4yyIkerZ\nQbqwzeWuNh3MvHX3xIKPe2xgotYqSTVqiVFMAi8PHfMkdhnMxAW7Ih4a82YEWotq\n3+LSpuf6a/REY9CMWAoxBvg0g73xdwxMzZ6ACdLiwcvbqpNHh4Z7tej3frdLhXBE\n87Rjfh/ydcarSrpkHXkQup+MsJlASYMlhagmNvjL7oR5vwuEZ6HMf1iY87eUHKqb\np5m/11Fkw+W1I6G0GbfK8FDYPfHlVfdBHxz0VZNUG8I6/+GCS/600TXp6Cu05Wg2\nXEjhn9EgEhp9GZi5UiJGGxlSS3XBNjgjk/6a3TZO5U+bZR4Bit1nYXYjqjrX/r/a\nDivpMn2OBJPD8sLEM35eoqun1nRQXPMTGhNI4T/4MGUpfnx4hs7shHm6UaGxjNq+\nqxgs4vNAHyaY+sWgpWqCQJpaxJ0LKUS7PHs3DG0/bPRVLufJs+01DiamFyy1kevW\nWK4UgDhTuXsdfv4pYag+v7DZDUZW+4uw1XkYcLNwlMS7O+Z1/gYrcqJotiLbfTMd\n/5ZpN3AjokgkH2QskMrQ32Js0pIM2aBiHF6+RkIbBLlXvuHY41hEf0gjBgaIiN4k\nWElQZsXp0xnIEeTp5R12h0uHPx71XWXOP1+1XhCLrzdc6DRcvT+nMbE6bmqFMdG7\nuJWq0p/EklwscfMcEMhmllUpMscg6ny5ngXvZlDxFlQszaLqOwQUeSqwcayI06lw\nNdmMCEzVOjYrIk9lslVHW9TMYNfRpmExJPAQoo7hLoR6xaA2BGeDUgmCo31pyxLU\nhUYrxWTCwTNLsiXw0tYs/5hPt4uA2hXT1qrX3gnKzfL2klgKSZLnng1cSAQmshpD\nZFbUp8DDaWF/lk9l4sqsxM225aNcGTN80am2JLeiH1NrbgU+D20G8byyVGezGvGX\ntIvdX3PTsYMBKn4IbnQ7Y1Djr0Khi7OlAttfL57AaVHfoOr57aJmkaljSIauykUZ\nhLMynWpfjpP7DMXMu0MVZGLF0t0h0RNI8VQdX12J3rH9MgzmFihml15LGxZPGAKi\nxIKzW5AxKPLa4dNPQnuog7/TQAUJA89F/AxzPJ3ZwtLKCDBKs+aakkz9UYqOXX6g\nMdeR75707Cy+oy7PZCxZHVJn4zES/jkIMk3LK2i8NmJHzYqvCambmco=\n-----END ENCRYPTED PRIVATE KEY-----\n",
+    "e55561b2d745651d.json": "{\"name\": \"release signing\", \"type\": \"ed25519\", \"created\": \"2026-11-30T04:35:35.116235+00:00\", \"fingerprint\": \"e55561b2d745651df805b0e783837166e1617bdbd24ed14d1f9e7600a30eaade\", \"password\": \"correct horse battery staple\"}",
+    "e55561b2d745651d.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBBIPXcj/k515KsZAOT6\nRu4wAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQza92fXHzBVPyZ4Qk\njdJTzwRAu13UdCImjtkgaAaC2hg5AbvDZ+ra2vmaIsCcz30rlq044mKaWin1yVy6\nNC+Dl0S9YbjhK6NAouTzg7JFE3LYdQ==\n-----END ENCRYPTED PRIVATE KEY-----\n",
+    "ecies-recipient.json": "{\"type\": \"x25519\"}",
+    "ecies-recipient.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBAvh2RhqB07fHSYlNFX\nj9HeAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQrV4o6jWLidrNDVaz\nzZ399wRAvVo/5HP7uCniOVwGtraFKNKM5AkV8PoheCOp+a4ksD0Qe/iYrpgGvKRB\n8dbi/JIPbWe3/f6GGdywiq/+p1HTUQ==\n-----END ENCRYPTED PRIVATE KEY-----\n",
+    "f9fa79a7ea3cd015.json": "{\"name\": \"api tokens\", \"type\": \"ecdsa\", \"created\": \"2026-11-30T04:35:35.135263+00:00\", \"fingerprint\": \"f9fa79a7ea3cd01534fbcea995d04ecc10e85793250d42e38a99e5bfd1770aa5\"}",
+    "f9fa79a7ea3cd015.pem": "-----BEGIN PRIVATE KEY-----\nMIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDB7OtNQE5BxTnKdo6x9\nShb7GIKoO4XigjOUt3cE81jI20R1b3ZTm/bVAkoWVq07eL2hZANiAAQaR/ZFakVd\ndI+EJiyHzGK13kGCU/SR5HESv8ELoVNMI0+yrCgCB/uNH/doR76LMaQ1SHjReGtg\nYh2Tu+ndhowleVgVY4rJ92ZpDip5LPVRmFiFvUyeUEyx0WeNZhIkJzs=\n-----END PRIVATE KEY-----\n"
+   }
+  },
+  {
+   "provenance": "fb8b0f39c4c598adbd8ffb85667acf3f37174b77: keystores/local.py LocalKeyStore",
+   "entries": {
+    "ed25519-protected": {
+     "key_id": "fc05eea5293caa2d",
+     "spki_sha256": "fc05eea5293caa2d9180d672ed06e70ec475c89d978bfdb3ea4f04c66e260547"
+    },
+    "ecdsa-p384-unprotected": {
+     "key_id": "b23c9284bb5fd37b",
+     "spki_sha256": "b23c9284bb5fd37b7203d6087b649918131af4b7ed573826fe40601cf1ff3ac1"
+    },
+    "rsa-protected": {
+     "key_id": "6a4506de9246c264",
+     "spki_sha256": "6a4506de9246c264c761eb6bf6ccecd78fdf4d77fb83c923f3810681d72691f6"
+    },
+    "x25519-imported": {
+     "key_id": "ecies-recipient",
+     "spki_sha256": "4125e18c81c27656285f566a327504dabc17aa3c8951f8f98481b33e5304699e"
+    }
+   },
+   "files": {
+    "6a4506de9246c264.json": "{\"created\": \"2026-11-30T04:35:36.185046+00:00\", \"encrypted\": true, \"fingerprint\": \"6a4506de9246c264c761eb6bf6ccecd78fdf4d77fb83c923f3810681d72691f6\", \"name\": \"legacy unwrap\", \"type\": \"rsa\"}",
+    "6a4506de9246c264.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFNTBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQxgdU7Qq6OyZDaqjx\nabyHrgICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEFWLnKkKlZZ5upha\nevwFdUsEggTQ1I9Lq0AjOhk2ZByiHdY2j0Lb3Cs8QsyGqrKaBqeErJNsTPulSRmW\ngSV2GDqeWxh1oIC3pIF/Rboe389V6vwVf9XF/KX3vXfeYGIT3U+RdommBsyDR86I\nW+u+/RFv46QI0Jyun8EORjTTxKA32TdxpW45jBPt3qMfa/0EPuU8ooAzQzMBUsK8\nhS15PzUaNi5EoFYyTFqwNgBytin1lUsoTiS+KbqiB70Qlhb5xiP6lM4xXgq/A7EW\nUlFkzf4p4etiNupW7iSBix+73PUYDo5FQv6Zy0t+tfnLD3tL6P9Ny3MkhRFzYMWa\nB4EiquwjbtoHZ4Rh8PQFkxYyhRaeLvWS8ZTx0M9zD9I8gNX2SBzJN/3yNT85EgfE\n34R/s6WQjNrmZuO9IUvmSUy0n4r2meXF8wh3oNRnmkCFMzkR1uWF5M6T1xjGHgWC\ncIjNmzqR59fGAb7YmDKzmqFpIj8p0x2/mXXaJyoLudA1t/jQruJKuCz6DIfSlirL\ndbcbMkIF9T4934crszQALUinM7jIb0pl0MGpmWtDaIvn3i3zOhzzNkQAWGEaw2Mb\n8+xXAaC9v5K1F5C9qw7mPSy3dUcO5nqSOUdFj4VWKMKJAlR0299zdcIAQZ+lA+Ct\nAqMMSRqkqFXxSCh4udQKVCE3Wuz/sPM3Q+pFKVKTMJjqeeDK0xlhSS0YWwWB2GsL\ntW5FhfVBtHK0q3zJa8ndIPkbtYQFXTfxwevNh4/56qZ6YU8F59hX+0qa+4AQiPax\nnC4AJbpzieK47FZNwzaxs/pPBLJ73OxYsbCiMWZHfXWi+o3hFX9QcZyeHPD29fss\nDuG+Vj6/kCf17DMrSCwzpBHVII/WXJB5KuETOfh+8hObPk5UsyEajg9r0YA1vn1S\nY/6RYC/aQ4LXP5SH5lUGrRggYTSEAUr7i7fe/762sohNdYU2t92XfqbYZ2YsnhWD\nOpIhLOFl/CsfGZU5ltXcCLJDvWkBCYiCNivK3mDZktcQdEpH0DNXdoIXvdtcxZks\nmUqxocZFQk9krhsV81STtKWa7j5sy2j5uE92UPp3SBeBBgUlZoKkp/jKJVawCuNY\n9nHQt2XPDv6WtnYt41SY+zCpUAh0AQf+/dWs5/eV6oR6fVDwrEdxDUPzZGywuqrp\nMa8QQ8FsYRwa/9pehkhdI8UrRxKDNNZp0fpHgZAuRFAKbrNilsg5du93Yz8AkUv6\nDV0JwwYhAUk98aGG5NODoLq/2uYnCkMGl5R6gnSxwozxMGqzrdkdliDS53saFGtl\nc5AScMKmnQNAvOPg8Do/8rY2RTuWxYk6QH4qOqXyAPJnACEcjL646vRxlk6yR1Ol\nzGNEVfdPjYxTbkctCbSODdxY5LbwYcxVtnP9xRL5kszYVpiDJTA4WhEjHrEBHsq8\nMI9W4ciupJHGt6Hx7IypwuTEosgbvBfMqwqYAoZ3PDmf4q1FnAsLLFkEZP5IJaaJ\nVceyGjJiKm371Ht41WsN4a3Ks9qJg0n8bbKyQAuxIV6HxI7G9WYdRk0RwPu+Z8/w\n1zjLWszgnj3wDgbXx4bM79Tx7UV6Te+9aXirac3XGeqEHtbhxFrr4Qvy7tcJk1Lu\n6nYSoMFTmKKj/W7dw+vmiQWdiRUl1mCBNyOKGG7JWdiUrwNlEfhw7Mo=\n-----END ENCRYPTED PRIVATE KEY-----\n",
+    "b23c9284bb5fd37b.json": "{\"created\": \"2026-11-30T04:35:36.146096+00:00\", \"encrypted\": false, \"fingerprint\": \"b23c9284bb5fd37b7203d6087b649918131af4b7ed573826fe40601cf1ff3ac1\", \"name\": \"api tokens\", \"type\": \"ecdsa\"}",
+    "b23c9284bb5fd37b.pem": "-----BEGIN PRIVATE KEY-----\nMIG2AgEAMBAGByqGSM49AgEGBSuBBAAiBIGeMIGbAgEBBDBySPXXTpBOsOHQVrbq\nmJz0Rxm355HB15oeQRFIS6grXxe+wdNp6/DjZ18SmDin1s6hZANiAATpGe5hRuuu\no4zRk1gbMv2u+cnq7EV8M8rBwqTCGrIv2U8YMSBQ1PVobQ51mR0w9wPBqbMtB+s/\nQenSzTenVDmORUl6zN2w4/5gNK+cM17HE/I14iQn7pB/MZyCdIpuaB8=\n-----END PRIVATE KEY-----\n",
+    "ecies-recipient.json": "{\"created\": \"2026-11-30T04:35:36.254002+00:00\", \"encrypted\": true, \"fingerprint\": null, \"name\": \"ecies-recipient\", \"type\": \"x25519\"}",
+    "ecies-recipient.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBDwSiK4oVlhO3Knm+dZ\no4+PAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQptEbscLXo8OxSsZ4\nhiqYLgRAqCqRXA+2/V6OG9wGXeick6UXdhBlMNLYNEvqjs7HZNxR47wOJ9OfctUq\nb4PmjvtqBBbu+xySk4dunwVtpVwtmQ==\n-----END ENCRYPTED PRIVATE KEY-----\n",
+    "fc05eea5293caa2d.json": "{\"created\": \"2026-11-30T04:35:36.117577+00:00\", \"encrypted\": true, \"fingerprint\": \"fc05eea5293caa2d9180d672ed06e70ec475c89d978bfdb3ea4f04c66e260547\", \"name\": \"release signing\", \"type\": \"ed25519\"}",
+    "fc05eea5293caa2d.pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBBVN05tor0gkxuIB3bu\nxK/OAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQ/qeY65/iFdr8Qp6x\nA4KOrwRAGNROMQ1WTyF8JsVxAnnVO6R8Vp2jp8aN0vXsOwDuuldA+x3FtqIhTDK5\n6ymunHz8OoGwsloL++97TLiVMR1qYA==\n-----END ENCRYPTED PRIVATE KEY-----\n"
+   }
+  }
+ ],
+ "key_files": [
+  {
+   "name": "x25519-private-encrypted",
+   "writer": "serialize_private_key",
+   "private": true,
+   "encrypted": true,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBAEhAaNcWnc/vetYGuF\n9qIFAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQ2AVyJcZb/5iyvUbh\nHhuiEARAZhsOXGD0Hi+JWZsb7zah4XLtRgb/Oh+1OxXFV+nc6KTGbuWsPHTsgUWs\n/T3PJXwllF7lydRVgaUramelN8FZzQ==\n-----END ENCRYPTED PRIVATE KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_private_key"
+  },
+  {
+   "name": "p384-private-encrypted",
+   "writer": "serialize_private_key",
+   "private": true,
+   "encrypted": true,
+   "spki_sha256": "29c6a1f8dc012260c4242c20bf8f8534674920689be1105b57d43c55cf55d136",
+   "pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIBJDBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQaTjDmEfmz95kVthS\nIPBCRAICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEOZFgoinXUMhvAA3\nBDBAKgQEgcA1TtMcxOfnMS/GzdQ7b3AUGG/G48nKdgICFbuNwBySGnbyKqqlxGBw\nqPO+jbCq0RPVX4H9js2MlffkQSzPms0Fkw/LC82E6r3mWmzZ/NLXSXwYr6XtcMYO\nREFwxgjWDMty8E7jHK3+iOGmliN50fJS2YKmWFtF73Q7w4Oz4Rq/uinersu54Oxt\nGo6MwJjexIg+gm52aRUBiOXxyYB41yQCg5BQkk3mLfoJm4lTeqRceNv3JJxyL3HO\nmjn23xdaYG8=\n-----END ENCRYPTED PRIVATE KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_private_key"
+  },
+  {
+   "name": "ed25519-private-encrypted",
+   "writer": "serialize_private_key",
+   "private": true,
+   "encrypted": true,
+   "spki_sha256": "5ffcde554ae001c611ea3ea3ca4f7ff00116aec4db4877c2f1e267621e00518d",
+   "pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIGjMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBArU7mrr8pmsYa5IQFM\nvGLiAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQohxWq0ldfjSrjBNi\nGks52gRAIdya2DQSEaePgv7FQyL7Tn9IXMBkI52cGy2Ts52IhVNUkV5wci4HvtRX\niKoKMqY1bMenKmL3RqJ8bawtsCDfUw==\n-----END ENCRYPTED PRIVATE KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_private_key"
+  },
+  {
+   "name": "rsa-private-encrypted",
+   "writer": "serialize_private_key",
+   "private": true,
+   "encrypted": true,
+   "spki_sha256": "61f5f7ce9641b154b765db5b04d235d8b9c5e66284d3b909eee57b401e262730",
+   "pem": "-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFNTBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQQtp68WyiRucqk3WL\nx0wSVgICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEN8/aMBPHOoxIfkQ\naWyV1jsEggTQOZagOz7oTXHbe/VE5XhdebJwH/EJwn6JwcNSkFLl9q8HbzhHj2hu\nd5vzw0MXZPpW756IRbDa2Zb+d2lEZp8vh5al1/hxDYNsqGR7BDEmacnWJ5Wb6MqK\nCzBzcDwPlvwY7p+HmNgJE61zPKnNthn4IOj7N2D/kAE02hpTJynFp3UPCU/ifBpi\nwbRMsO3wUTYmC9rDS1sCRS1v1NU8KiTfDhuGDgzmm3179d33qQPqbT/rmhWSv71g\na1JaC14C1aWpZ5qO29xJlMOB+8/pwuHDNowcY0lhHy2GLfRsQscv2kUywXwgIBYm\nsxRNbqDYibMOU1JIPuvKThZlRrzGcaxVTaJoYImvkVoTIb6kJEzyRkoSG3yZi8k0\nhXXl8+3r+NEwIYtqoUyp8hu0IqKpsLG/BSIrazIgplPqk4SqzmXsumT/aJqn3eVj\nr3W8wTdu3HP0Ji+2Wt0bnawC7Yt6K7q0Ab3WjOKuw0WSF5DWX5jWjJgpAGox9Mc7\nuFaOL/G0mBSPcZSQ1nYr0ojMxq+eD3iBBC8IiAh/JBksq/u1ZQz0WIsRwvmjtX4m\negaXr2czOajn80oLEccxMkjmzvTcQHpelbfPH6i/fN7fc0dVY7GBeqB1XQmWyaGg\nJM5JXkTB9AlIPPcmZv/JqH1Kfe+8VmJ3xnNH32X9rkxCkNwekPfrEp+8vvJB5IOx\nR/Q02pF8XuAtUefP68Zlz5E4p2bdBcOlswIYuR2P99ONjr0JZdd5pQyFnXc0NTK9\n9Mnr7SoC/JSaEC5kIw7mFA204lYDrJDq3c4qfGA6dz6zIxH/nbiaXS8D09hJW+HJ\nITUpriAn/BcfboXVy7ky5BPx2PJ4E9hGxcIU8/mis9UHoWeN8NSfpy2dpabfKqla\n9d0zN/z0EOccpgpJZX+fSszwPOlZ6rI2dDVovVNDnz2C9zfqONy6Ss1vgRUTTe6b\nuc2bjwngC00Og8JoIGTN5/C6YyR3tKFhKBpu6fgp99UvfX1vYltkl22ny0Z4NJ12\nIQzZsNCC4rbqIqFbtX7FvGop3NWKraKvDjzDqAxcknkWRwUR7cD2yU4bFAEgTYT1\n0BBd8kWl9Ch5RZbL5kcH6Qg4mqEq5RZdfrJEMuLHrpDzphGTh+eQkTVnnvWZkYbf\nG2k93W9ebYK7xCfZIKhX/sZ30UWdLPjQ6zt7yjr9d849v4NaudBJqhRtSESbMAWR\nC2cifNZliqq7bYFK+9x8vAlEaJLw4x6gcSBwlQe/6V212b6Sx/5sFJyM4VXWUlcV\n8MPL5sEsSp4CvkrUaVJCvEpejcv+qV2AZXqfDzlSqU+W+JxXyMoJC6aJOHScvZps\nkKYHgYT9R21Z6rLHuJTkaK+6/7GavlcSd+VSjC67lJW/3dMwg5RZfTDYlQTKmi0J\nO1ykSIMEbXV2USa9FJsQ0a9HtgfZcPRENT1IrOR69CDS/jypd+IXbANlwyDf7Aag\n7j4U2BV1UYLuUZpXK6Lf5XaMppInqXEdkWMsYP6BCgyqwCCGN0m/xsDhiAfkrbvh\nLKn8cSOVFtkOLleG8Hj+DSf1L0abhpQfhLxYg0meJxkA5ptU4mDx9njjCkgVXFZW\nBTMwB6T8WUF23QGJAOtfYL23QcLA/AJON0HYhrwWh4ViB3ZrwWr4VNY=\n-----END ENCRYPTED PRIVATE KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_private_key"
+  },
+  {
+   "name": "x25519-public",
+   "writer": "serialize_public_key",
+   "private": false,
+   "encrypted": false,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VuAyEAz1r+jgVk1ccyK3GJl3I3YvpgCjpAKOHmYIKkCeoqNTc=\n-----END PUBLIC KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_public_key"
+  },
+  {
+   "name": "p384-public",
+   "writer": "serialize_public_key",
+   "private": false,
+   "encrypted": false,
+   "spki_sha256": "29c6a1f8dc012260c4242c20bf8f8534674920689be1105b57d43c55cf55d136",
+   "pem": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE1OCg0P8qgzfOI9DTXr1Rd4+0pJKC+4LO\nUGT7rn3tepbl3rcjPCC0CGH0wk7cKmhVUjOt47mdvC0nU7zZhQnpYdQ7hHTMNSow\nda68D28/nF+/w1BO8jNUZFXjbH1sreXe\n-----END PUBLIC KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: serialize_public_key"
+  },
+  {
+   "name": "x25519-private-unencrypted",
+   "writer": "utils.to_pem",
+   "private": true,
+   "encrypted": false,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "pem": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VuBCIEIDCnBKVQg3CBoeVRsgqRumr5wP+qH13PFbkTLWcVhCxo\n-----END PRIVATE KEY-----\n",
+   "encoding": "pem",
+   "provenance": "3.0.0: utils.to_pem"
+  },
+  {
+   "name": "x25519-private-encrypted-der",
+   "writer": "serialize_private_key",
+   "private": true,
+   "encrypted": true,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "encoding": "der",
+   "provenance": "constructed: the DER of 3.0.0's serialize_private_key output",
+   "der": "3081a3305f06092a864886f70d01050d3052303106092a864886f70d01050c302404100484068d7169dcfef7ad606b85f6a20502020800300c06082a864886f70d02090500301d060960864801650304012a0410d8057225c65bff98b2bd46e11e1ba2100440661b0e5c60f41e2f89599b1bef36a1e172ed4606ff3a1fb53b15c557e9dce8a4c66ee5ac3c74ec8145acfd3dcf257c25945ee5c9d45581a52b6a67a537c159cd"
+  },
+  {
+   "name": "x25519-public-der",
+   "writer": "serialize_public_key",
+   "private": false,
+   "encrypted": false,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "encoding": "der",
+   "provenance": "constructed: the DER of 3.0.0's serialize_public_key output",
+   "der": "302a300506032b656e032100cf5afe8e0564d5c7322b718997723762fa600a3a4028e1e66082a409ea2a3537"
+  },
+  {
+   "name": "x25519-private-unencrypted-der",
+   "writer": "utils.to_pem",
+   "private": true,
+   "encrypted": false,
+   "spki_sha256": "91215bce8ec0642492c235c0cb5983eb581ab154960d379236c8391c5c2412a8",
+   "encoding": "der",
+   "provenance": "constructed: the DER of 3.0.0's utils.to_pem output",
+   "der": "302e020100300506032b656e0422042030a704a550837081a1e551b20a91ba6af9c0ffaa1f5dcf15b9132d6715842c68"
+  }
+ ]
+}
