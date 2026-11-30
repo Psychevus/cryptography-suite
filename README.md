@@ -1,108 +1,169 @@
 # Cryptography Suite
 
-[![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Build Status](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
+[![Quality gate](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml/badge.svg)](https://github.com/Psychevus/cryptography-suite/actions/workflows/quality-gate.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/Psychevus/cryptography-suite/blob/main/LICENSE)
 
-Cryptography Suite is an incomplete v4 development skeleton. It provides no
-operational encryption or decryption and is not suitable for protecting
-production secrets.
+**Policy-driven envelope encryption for Python.** One small API seals data
+under a fresh key, wraps that key for every recipient you configure (a cloud
+key service, an offline escrow key, a quorum of custodians), binds the result
+to its context, and opens it only when every byte and every binding verifies.
 
-Phase 3 established the package boundary, immutable value models, public
-protocols, typed errors, and fail-closed orchestration signatures. Phase 4A
-adds a private transactional filesystem foundation for later streaming work.
-The package version remains `3.0.0` while that incompatible v4 architecture is
-developed on the main branch.
+> **Status: 4.0.0b1 is a beta pre-release.** It is not independently audited,
+> and the envelope format may change before the first release candidate. Do
+> not protect production data with it yet. Install it with
+> `pip install --pre cryptography-suite`; without `--pre`, pip selects 3.0.0,
+> the retired v3 educational toolkit, which is unrelated to this API.
 
-## Current status
+## Why
 
-- No operational cryptography is implemented.
-- No envelope codec or cryptographic suite is implemented.
-- No command-line interface or console entry point is shipped.
-- No concrete key-provider implementation is shipped.
-- No policy engine or policy evaluation is implemented.
-- No legacy parser, format autodetection, or migration implementation is
-  shipped.
-- A private filesystem transactional sink is implemented, but it performs no
-  encryption or authentication and is not a package-root API.
-- The project has not completed an independent security audit.
-- The independent Deep Security Scan remains **BLOCKED BY TOOLING FAILURE** and
-  is required before Phase 4 completion or a stable release.
+- **No cryptographic decisions for the caller.** No algorithms, key sizes,
+  nonces, or KDFs to choose: AES-256-GCM under a fresh 256-bit key per
+  envelope, with key commitment and a STREAM record construction.
+- **Your key service, your control.** AWS KMS, Google Cloud KMS, Azure Key
+  Vault and Managed HSM, and HashiCorp Vault Transit, through clients you
+  build. Keys never leave the service, and every wrap is bound to its
+  envelope.
+- **Recoverable by design.** Every envelope can carry several recipients: a
+  second region, an offline escrow key, or a k-of-n quorum of custodians.
+  Rotation rewraps in place and never drops one.
+- **Post-quantum ready.** Hybrid ML-KEM recipients and an ML-DSA-signed audit
+  trail, alongside classical keys, in the same format.
+- **Safe at any size.** Streams in bounded memory, publishes output only after
+  the last record verifies, and reads authenticated byte ranges of large
+  objects without reading the rest.
+- **Built to be checked.** A byte-level specification with test vectors, a
+  248-case conformance suite, an independent JavaScript implementation, 100%
+  line and branch coverage, fuzzing, mutation testing, and a published threat
+  model.
 
-The public `Protector` methods intentionally raise `NotImplementedError` before
-cryptographic, provider, filesystem, audit-sink, or network side effects.
+## Install
 
-## Stable Phase 3 surface
-
-The package root exposes only the approved v4 declarations:
-
-- typed error classes and `ErrorCode`;
-- `EncryptionContext`, `Envelope`, and `EnvelopeMetadata`;
-- `KeyProvider` and `KeyRef`;
-- `Policy` and the non-operational `Protector`.
-
-Supporting declarations live in named submodules:
-
-- `cryptography_suite.audit`;
-- `cryptography_suite.envelope`;
-- `cryptography_suite.legacy`;
-- `cryptography_suite.lifecycle`;
-- `cryptography_suite.providers`;
-- `cryptography_suite.streaming`.
-
-The legacy namespace contains declarations only. Importing the package root
-does not import the legacy or lifecycle namespaces.
-
-## Installation for development and review
-
-Python 3.10 or newer is required.
-
-```bash
-python -m pip install .
+```console
+git clone https://github.com/Psychevus/cryptography-suite.git
+python -m pip install ./cryptography-suite
 ```
 
-Installing the package does not provide encryption, decryption, a CLI, a
-provider implementation, or migration behavior.
+Python 3.11 or later. The core depends only on
+[pyca/cryptography](https://cryptography.io); each key-service integration
+is a separate distribution
+([installation](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/installation.md)).
 
-Repository-maintenance dependencies are available through the `dev` extra, and
-documentation dependencies through the `docs` extra:
+## Quick start
 
-```bash
-python -m pip install -e ".[dev]"
-python -m pip install -e ".[docs]"
+This runs as is, with a key held in the process:
+
+```python
+from cryptography_suite import EncryptionContext, Policy, Protector
+from cryptography_suite.providers.hpke import HpkeRecipientProvider, generate_private_key
+
+identity = generate_private_key()  # in production: a key-service key
+provider = HpkeRecipientProvider()
+key = provider.add_identity("invoices", identity)
+protector = Protector(provider=provider, policy=Policy(), primary_key=key)
+
+context = EncryptionContext({"tenant": "acme"}, purpose="invoice-archive")
+envelope = protector.seal(b"invoice 2026-0042: 1,200 EUR", context=context)
+assert protector.open(envelope, context=context) == b"invoice 2026-0042: 1,200 EUR"
 ```
 
-## Validation
+The context is authenticated but never stored: an envelope sealed for one
+tenant cannot be opened as another's. Any change to the envelope's bytes, or
+a different context, raises a typed error with a stable code.
 
-The required checks include:
+## A production shape
 
-```bash
-python -m pytest
-python -m mypy src/cryptography_suite
-python -m ruff check src/cryptography_suite tests
-python -m black --check src/cryptography_suite tests
-python -m build
+A key-service primary key, an offline escrow key, an enterprise policy, and a
+signed audit trail:
+
+<!-- not-run: needs an AWS account -->
+```python
+from cryptography_suite import KeyRef, Policy, Protector
+from cryptography_suite.providers.hpke import HpkeRecipientProvider, load_public_key_text
+from cryptography_suite_aws_kms import PROVIDER_ID as AWS, AwsKmsProvider
+
+escrow = HpkeRecipientProvider(provider_id="com.example.escrow")
+escrow.add_recipient("break-glass", load_public_key_text(escrow_public_key))
+
+protector = Protector(
+    providers=[AwsKmsProvider(kms_client), escrow],
+    policy=Policy.enterprise(approved_providers=[AWS, escrow.provider_id]),
+    primary_key=KeyRef(AWS, "alias/payments"),
+    additional_keys=[KeyRef(escrow.provider_id, "break-glass")],
+    audit_sink=audit_chain,
+)
 ```
 
-Artifact tests verify the exact wheel and source-distribution boundaries,
-absence of console entry points, exact root exports, fail-closed behavior, and
-installation from outside the repository checkout.
+Every envelope is wrapped for both keys. If the KMS key is disabled or the
+region is lost, the escrow key opens everything; when the KMS key rotates,
+`rewrap` moves envelopes to the new version and keeps the escrow recipient.
+Only keys you configure are trusted for opening, so an envelope made under
+someone else's key is never accepted as yours.
 
-## Historical v3 code
+## Features
 
-The historical v3 implementation and examples remain available only through
-Git history and historical tags. They are not included in the current wheel or
-source distribution and are not compatibility fallbacks for the v4 skeleton.
+| | |
+| --- | --- |
+| Key services | AWS KMS, Google Cloud KMS (including ML-KEM and X-Wing keys), Azure Key Vault and Managed HSM, HashiCorp Vault Transit; [your own](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/custom-providers.md) with a conformance kit |
+| Public-key recipients | HPKE (RFC 9180) with X25519, P-384, ML-KEM-768 + X25519, and ML-KEM-1024 + P-384; sealers hold only public keys |
+| Recovery | Escrow keys, [k-of-n quorum recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/quorum-recovery.md) in which no custodian's key moves, rewrap without re-encryption |
+| Scale | [Hierarchical keys](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/multi-tenant.md): one key-service call per tenant key per cache period instead of one per envelope |
+| Large data | [Streaming](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/streaming.md) up to 1 TiB, atomic file output, authenticated range reads |
+| Audit | Secret-free events, a [signed hash-chained trail](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/audit-and-observability.md) (Ed25519, or Ed25519 with ML-DSA-65), OpenTelemetry metrics |
+| Policy | Immutable [policies](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/policy.md) with content-derived identifiers that only narrow when combined; a FIPS profile |
+| Interoperability | [COSE-HPKE](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cose.md) messages and keys; a [JavaScript implementation](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/javascript.md) for browsers, Node.js, Deno, and edge runtimes |
+| Command line | [`cryptosuite`](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/cli.md) with atomic output, JSON status, and stable exit codes |
+| From v3 | [Verified migration](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/migrating-from-v3.md) of v3 encrypted files into v4 envelopes, without writing plaintext, and an inventory and policy-checked import of v3 keys |
 
-## Architecture and security documentation
+## Documentation
 
-- [Phase 2 RFCs](docs/v4/rfcs/)
-- [Architecture documents](docs/v4/architecture/)
-- [Phase 3 evidence](docs/v4/phase-3/)
-- [Phase 4A filesystem contract](docs/v4/phase-4a/filesystem-contract.md)
-- [Phase 4A platform capability matrix](docs/v4/phase-4a/platform-capability-matrix.md)
-- [Security policy](SECURITY.md)
-- [Contributing guide](CONTRIBUTING.md)
+- [Quick start](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/quickstart.md)
+  and [concepts](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/concepts.md)
+- [Key services](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md),
+  with the permissions each operation needs
+- [Rotation and recovery](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/rotation-and-recovery.md),
+  the [production checklist](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/production.md), and the
+  [incident runbooks](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/runbooks.md)
+- [Support and compatibility](https://github.com/Psychevus/cryptography-suite/blob/main/docs/reference/support.md) and the
+  [release readiness report](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/release-readiness.md)
+- [Errors](https://github.com/Psychevus/cryptography-suite/blob/main/docs/reference/errors.md),
+  the [envelope format](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/spec/envelope-format.md),
+  and [runnable examples](https://github.com/Psychevus/cryptography-suite/tree/main/examples)
 
-Phase 4A is the filesystem boundary only. Phase 4B, 4C, and 4D remain
-unimplemented, and the overall Phase 4 is incomplete.
+The full documentation, with the API reference, is built from
+[`docs/`](https://github.com/Psychevus/cryptography-suite/tree/main/docs).
+
+## Assurance
+
+What has been done, and what has not:
+
+- The format is specified byte by byte, with test vectors checked by an
+  independent reader, and a
+  [conformance suite](https://github.com/Psychevus/cryptography-suite/tree/main/conformance)
+  that the Python and JavaScript implementations both pass.
+- Every primitive is checked against Project Wycheproof, HPKE against the
+  CFRG vectors, and COSE-HPKE against the draft's examples.
+- CI enforces 100% line and branch coverage, combined across Linux, macOS,
+  and Windows; tests every single-bit change and truncation of envelopes
+  against every reader; and fuzzes every untrusted input weekly.
+- An internal audit, including mutation testing, found and addressed
+  twelve issues ([RFC-0031](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0031-security-audit.md)).
+  The [threat model](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/threat-model.md)
+  states each security claim with the tests that support it.
+- **No independent audit has been done yet.** It is a release gate for 4.0.0
+  ([proposed scope](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/audit-scope.md)).
+
+Report vulnerabilities privately, as described in
+[SECURITY.md](https://github.com/Psychevus/cryptography-suite/blob/main/SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/Psychevus/cryptography-suite/blob/main/CONTRIBUTING.md).
+The design is recorded in
+[RFCs](https://github.com/Psychevus/cryptography-suite/tree/main/docs/v4/rfcs),
+and changes are listed in the
+[changelog](https://github.com/Psychevus/cryptography-suite/blob/main/CHANGELOG.md).
+
+## License
+
+[MIT](https://github.com/Psychevus/cryptography-suite/blob/main/LICENSE).

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TypeAlias
 
+from ._internal import cbor
+
 ContextValue: TypeAlias = str | bytes
 
 _MAX_CONTEXT_INPUT_ENTRIES = 128
@@ -16,12 +18,20 @@ _MAX_CONTEXT_INPUT_STORAGE_BYTES = 1024 * 1024
 
 @dataclass(frozen=True, init=False, eq=False, repr=False)
 class EncryptionContext(Mapping[str, ContextValue]):
-    """A bounded, immutable context mapping.
+    """The application context an envelope is bound to, such as a tenant.
+
+    Sealing authenticates the context without storing it, and opening succeeds
+    only with an equal context. Keys and text values are NFC-normalized; values
+    are text or bytes. ``purpose`` and ``tenant_id`` are shorthands for the keys
+    of those names::
+
+        EncryptionContext({"tenant": "acme"}, purpose="invoices")
 
     Equality follows ``Mapping`` semantics, instances are hashable, and the
     repr never renders keys or values because context can be sensitive and
-    low entropy. Construction bounds retained input storage only; it is not a
-    canonical encoded-size guarantee and performs no commitment or encoding.
+    low entropy. Construction bounds retained input storage only (128 entries,
+    1 MiB); the policy's ``max_context_bytes`` bounds the encoded size when the
+    context is used.
     """
 
     _values: Mapping[str, ContextValue]
@@ -116,6 +126,11 @@ class EncryptionContext(Mapping[str, ContextValue]):
 
     def __repr__(self) -> str:
         return f"EncryptionContext(<{len(self._values)} entries redacted>)"
+
+
+def canonical_context_bytes(context: EncryptionContext) -> bytes:
+    """Deterministic CBOR map of the normalized context (never stored)."""
+    return cbor.encode(dict(context.items()))
 
 
 __all__ = ["ContextValue", "EncryptionContext"]

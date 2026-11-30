@@ -1,21 +1,11 @@
-# Explicit stable source-distribution boundary
+# Explicit source-distribution boundary: the runtime package and its
+# packaging metadata only. Tests, docs, tools, and CI stay in the repository.
 include LICENSE
 include README.md
 include pyproject.toml
-include setup.cfg
-include setup.py
 recursive-include src/cryptography_suite *.py py.typed
-prune cryptography_suite
-prune src/crypto_suite
-prune src/suite
-prune protocol
-prune examples
-prune fuzz
-prune notebooks
-prune generated_None
-prune keys
-exclude example_usage.py
-exclude demo_homomorphic.py
 prune docs
 prune tests
 prune tools
+prune .github
+global-exclude *.py[cod] __pycache__

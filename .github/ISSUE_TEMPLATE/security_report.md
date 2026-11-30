@@ -1,30 +1,28 @@
 ---
-name: Security report
-about: Report a potential vulnerability
+name: Security tracking (after private report)
+about: Track a vulnerability that was already reported privately
 labels: [type:security, status:needs-triage]
 ---
 
-> Please follow the guidance in [SECURITY.md](../../SECURITY.md) for responsible disclosure.
-> This template is for tracking after a private report.
+> Report vulnerabilities privately first, as described in
+> [SECURITY.md](../../SECURITY.md). Use this template only to track an issue
+> after coordinated disclosure, without exploit details.
 
-## Private reproduction
+## Advisory
 
-Provide a minimal reproduction or proof of concept privately using the contact methods in SECURITY.md.
+<!-- Link to the GitHub Security Advisory. -->
 
-## Impact estimation
+## Affected area
 
-| Impact area | Low | Medium | High |
-|-------------|-----|--------|------|
+- [ ] Envelope format or suite
+- [ ] Protector, policy, or provider handling
+- [ ] Filesystem sink
+- [ ] Release pipeline
+
+## Impact
+
+| Area | Low | Medium | High |
+| --- | --- | --- | --- |
 | Confidentiality | [ ] | [ ] | [ ] |
 | Integrity | [ ] | [ ] | [ ] |
 | Availability | [ ] | [ ] | [ ] |
-
-## Affected layer
-
-- [ ] recipes
-- [ ] core
-- [ ] experimental
-
-## Additional context
-
-Add any other context about the vulnerability here after private disclosure.

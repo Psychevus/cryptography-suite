@@ -1,222 +1,289 @@
 name: Release
 
+# Publishing requires a tag `v<PEP 440 version>` on a commit of `main` that
+# matches cryptography_suite.__version__, a CHANGELOG entry, a green
+# verification run, and approval of the protected `pypi` environment.
+#
+# Artifacts are built once, in a job that installs nothing but the hashed
+# build environment (requirements-build.txt), and their digests become that
+# job's output. Every later job checks the artifacts against those digests,
+# so code that runs afterwards (checks, SBOM generation) cannot change what is
+# attested and published (RFC-0035 SC-1). They are attested with GitHub build
+# provenance (SLSA), uploaded to PyPI through Trusted Publishing (with PEP 740
+# attestations), and attached to a GitHub release with the CycloneDX SBOM.
+#
+# Repository settings this relies on, outside this file, applied 2026-11-30:
+# a ruleset that lets only administrators create, move, or delete tags; a
+# ruleset that requires pull requests into `main` and blocks force pushes and
+# deletion; the `pypi` environment with a required reviewer, no administrator
+# bypass, and a `v*` deployment-tag rule (prevent self-review too once the
+# project has a second maintainer; with one, it would block every release);
+# immutable releases; and the PyPI trusted publisher bound to that
+# environment.
+#
+# Immutable releases lock assets once a release is published, so the
+# release is published only after its assets are uploaded. A prerelease is
+# left as a draft for a maintainer to publish (RFC-0035 follow-up).
+
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    tags: ["v*"]
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  validate-release:
-    name: Validate tag, changelog, and quality gate
+  verify:
+    name: Verify tag, changelog, and quality
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: |
-            requirements-dev.txt
-            requirements.txt
-            pyproject.toml
+          python-version: "3.13"
 
-      - name: Install dependencies
+      - name: Install
         run: |
-          python -m pip install --upgrade pip==24.2
-          pip install -r requirements-dev.txt
-          pip install -e .
+          python -m pip install -r requirements-dev.txt
+          python -m pip install -e .
 
-      - name: Enforce SemVer tag
+      - name: The tagged commit is on main
+        # A tag pushed on an unreviewed commit must not release (SC-3).
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Tag matches the package version and the changelog
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          [[ "${GITHUB_REF_NAME}" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
 
-      - name: Ensure changelog contains release entry
+          from packaging.version import Version
+
+          import cryptography_suite
+
+          tag = os.environ["TAG"]
+          if not tag.startswith("v"):
+              raise SystemExit("release tags must look like v<version>")
+          version = Version(tag[1:])
+          if version != Version(cryptography_suite.__version__):
+              raise SystemExit(f"tag {tag} does not match {cryptography_suite.__version__}")
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          # The version must end where the entry's version ends: 4.0.0 must
+          # not be satisfied by 4.0.0rc1 or 4.0.01 (Codex review of #199).
+          escaped = re.escape(str(version))
+          pattern = rf"^## \[(?:{escaped}\]|Unreleased\] - {escaped}(?=\s|$))"
+          if not re.search(pattern, changelog, flags=re.MULTILINE):
+              raise SystemExit(f"CHANGELOG.md has no entry for {version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\n")
+              output.write(f"prerelease={str(version.is_prerelease).lower()}\n")
+          PY
+
+      - name: Quality checks
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          rg "^## \[$VERSION\]" CHANGELOG.md
+          python -m ruff check src tests tools
+          python -m ruff format --check src tests tools
+          python -m mypy src/cryptography_suite tests tools
+          python -m bandit -q -r src/cryptography_suite
+          python -m pip_audit -r requirements.txt --strict
+          python tools/generate_envelope_vectors.py --check
+          python -m pytest
 
-      - name: Detect Python files changed since previous tag
-        id: changed-python
-        run: |
-          PREV_TAG=$(git tag --sort=-creatordate | grep -v "^${GITHUB_REF_NAME}$" | head -n1)
-          if [ -z "$PREV_TAG" ]; then
-            FILES=$(git ls-files '*.py' '*.pyi')
-          else
-            FILES=$(git diff --name-only "$PREV_TAG".."$GITHUB_SHA" -- '*.py' '*.pyi')
-          fi
-          {
-            echo "files<<EOF"
-            echo "$FILES"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-          if [ -n "$FILES" ]; then
-            echo "any_changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "any_changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Validate formatting (ruff, changed files)
-        if: steps.changed-python.outputs.any_changed == 'true'
-        run: |
-          echo "${{ steps.changed-python.outputs.files }}" | xargs -r ruff format --check
-
-      - name: Validate formatting (black, changed files)
-        if: steps.changed-python.outputs.any_changed == 'true'
-        run: |
-          echo "${{ steps.changed-python.outputs.files }}" | xargs -r black --check
-
-      - name: Run quality gate checks
-        run: |
-          if [ "${{ steps.changed-python.outputs.any_changed }}" = "true" ]; then
-            echo "${{ steps.changed-python.outputs.files }}" | xargs -r ruff check
-            echo "${{ steps.changed-python.outputs.files }}" | xargs -r mypy --follow-imports=skip --ignore-missing-imports --disable-error-code=no-any-return --disable-error-code=no-untyped-def --disable-error-code=misc --disable-error-code=type-arg
-          fi
-          bandit -q -r src/cryptography_suite -x tests,docs -s B101,B110,B301,B311,B403,B404,B413,B603,B701
-          pip-audit -r requirements.txt --strict
-          pytest --cov=cryptography_suite --cov-branch
-
-  build-and-publish:
-    name: Build and publish release artifacts
-    needs: validate-release
+  build:
+    name: Build distributions
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      digests: ${{ steps.digests.outputs.digests }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: requirements-release.txt
+          python-version: "3.13"
 
-      - name: Install locked build dependencies
+      - name: Install the hashed build environment
+        run: >-
+          python -m pip install --require-hashes --only-binary :all:
+          -r requirements-build.txt
+
+      - name: Build reproducibly
+        run: python tools/reproducible_build.py --no-isolation
+
+      - name: Record digests
+        id: digests
+        run: echo "digests=$(sha256sum dist/*.whl dist/*.tar.gz | base64 -w0)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  check:
+    name: Check distributions and generate the SBOM
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Install release tooling
+        run: python -m pip install -r requirements-release.txt
+
+      - name: Check distributions
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          python -m pip install --upgrade pip==24.2
-          pip install -r requirements-release.txt
-
-      - name: Build reproducible artifacts
-        run: python tools/reproducible_build.py
-
-      - name: Generate changelog notes
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          awk "/^## \[$VERSION\]/ {flag=1; next} /^## \[/ {flag=0} flag" CHANGELOG.md > notes.txt
-          test -s notes.txt
+          python -m twine check --strict dist/*.whl dist/*.tar.gz
+          python tools/release_lint.py --expect-version "$VERSION"
 
       - name: Generate SBOM
         run: python tools/generate_sbom.py
 
-      - name: Install cosign
-        uses: sigstore/cosign-installer@v3.7.0
-
-      - name: Sign release artifacts with Sigstore keyless
-        env:
-          COSIGN_YES: "true"
-        run: |
-          set -euo pipefail
-          for artifact in dist/*.whl dist/*.tar.gz; do
-            cosign sign-blob \
-              --output-signature "${artifact}.sig" \
-              --output-certificate "${artifact}.cert" \
-              "$artifact"
-          done
-
-      - name: Generate SLSA-style provenance attestations
-        env:
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
-        run: |
-          set -euo pipefail
-          : > dist/provenance.intoto.jsonl
-          for artifact in dist/*.whl dist/*.tar.gz; do
-            digest=$(sha256sum "$artifact" | awk '{print $1}')
-            predicate_file=$(mktemp)
-            cat > "$predicate_file" <<EOF
-          {
-            "_type": "https://slsa.dev/provenance/v1",
-            "subject": [
-              {
-                "name": "$(basename "$artifact")",
-                "digest": {"sha256": "$digest"}
-              }
-            ],
-            "predicateType": "https://slsa.dev/provenance/v1",
-            "predicate": {
-              "buildDefinition": {
-                "buildType": "https://github.com/Attestations/GitHubActionsWorkflow@v1",
-                "externalParameters": {
-                  "workflow": "$GITHUB_WORKFLOW_REF"
-                },
-                "internalParameters": {
-                  "runId": "$GITHUB_RUN_ID",
-                  "runAttempt": "$GITHUB_RUN_ATTEMPT"
-                },
-                "resolvedDependencies": [
-                  {
-                    "uri": "git+https://github.com/${{ github.repository }}@${GITHUB_SHA}",
-                    "digest": {"sha1": "$GITHUB_SHA"}
-                  }
-                ]
-              },
-              "runDetails": {
-                "builder": {
-                  "id": "https://github.com/${{ github.repository }}/.github/workflows/release.yml"
-                },
-                "metadata": {
-                  "invocationId": "https://github.com/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
-                }
-              }
-            }
-          }
-          EOF
-            cosign attest-blob \
-              --type slsaprovenance \
-              --predicate "$predicate_file" \
-              --output-attestation "${artifact}.intoto.jsonl" \
-              "$artifact"
-            cat "${artifact}.intoto.jsonl" >> dist/provenance.intoto.jsonl
-            rm -f "$predicate_file"
-          done
-
-      - name: Sign provenance bundle
-        env:
-          COSIGN_YES: "true"
-        run: |
-          cosign sign-blob \
-            --output-signature dist/provenance.intoto.jsonl.sig \
-            --output-certificate dist/provenance.intoto.jsonl.cert \
-            dist/provenance.intoto.jsonl
-
-      - name: Sign SBOM
-        env:
-          COSIGN_YES: "true"
-        run: |
-          cosign sign-blob \
-            --output-signature dist/sbom.json.sig \
-            --output-certificate dist/sbom.json.cert \
-            dist/sbom.json
-
-      - name: Lint release artifacts
-        run: python tools/release_lint.py
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-
-      - name: Create GitHub release with artifacts
-        uses: softprops/action-gh-release@v2
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          body_path: notes.txt
-          files: |
-            dist/*
+          name: release-sbom
+          path: dist/sbom.cdx.json
+          if-no-files-found: error
+
+  attest:
+    name: Attest build provenance
+    needs: [build, check]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Attest wheel, sdist, and SBOM
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/sbom.cdx.json
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/cryptography-suite/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Keep only Python distributions
+        run: find dist -type f ! -name '*.whl' ! -name '*.tar.gz' -delete
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Publish with Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    name: GitHub release
+    needs: [verify, build, publish-pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist/
+
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: dist/
+
+      - name: Verify digests
+        env:
+          DIGESTS: ${{ needs.build.outputs.digests }}
+        run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Create release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
+          # A published prerelease would be created before its assets
+          # upload, which immutable releases refuse; keep it a draft.
+          draft: ${{ needs.verify.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: dist/*

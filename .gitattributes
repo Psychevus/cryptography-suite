@@ -1,0 +1,5 @@
+# Data that is checksummed or compared byte for byte must reach every
+# checkout unchanged. Windows runners default to core.autocrlf=true, which
+# would rewrite its line endings and break those checks (RFC-0031).
+tests/vectors/** -text
+conformance/** -text

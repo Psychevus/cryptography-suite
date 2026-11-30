@@ -1,60 +1,76 @@
 # Security Policy
 
-## Scope
+## Supported versions
 
-`cryptography-suite` is an educational/research cryptography suite under active
-hardening. It is not independently audited and is not recommended for protecting
-production secrets yet.
+| Version | Status | Security fixes |
+| --- | --- | --- |
+| `4.0.0.devN` (main branch) | Pre-release, not independently audited | Fixed on `main`; no backports |
+| 3.x (PyPI 3.0.0) | Retired educational toolkit | None. Known weaknesses are documented in [docs/v4/baseline/security-findings.md](docs/v4/baseline/security-findings.md); do not use 3.x to protect real data |
 
-Security fixes are accepted for the maintained package surface. Experimental
-modules, optional demos, generated examples, visualization helpers, and fuzzing
-harnesses are not covered by production-style support commitments. Importing
-experimental modules requires the documented opt-in guard.
+The v4 support windows, LTS line, and release gates are defined in
+[RFC-0010](docs/v4/rfcs/RFC-0010-release-support-and-assurance.md) and take
+effect at 4.0.0.
 
-## Responsible disclosure
+## Reporting a vulnerability
 
-Please report suspected vulnerabilities privately to **psychevus@gmail.com** with subject line `SECURITY: cryptography-suite`.
+Report suspected vulnerabilities privately through
+[GitHub Security Advisories](https://github.com/Psychevus/cryptography-suite/security/advisories/new)
+or by email to **psychevus@gmail.com** with the subject
+`SECURITY: cryptography-suite`. Do not open public issues for exploitable
+problems before coordinated disclosure.
 
-- Preferred contact: [psychevus@gmail.com](mailto:psychevus@gmail.com)
-- Public tracker (non-sensitive reports only): [GitHub Security Advisories](https://github.com/Psychevus/cryptography-suite/security/advisories)
+Please include the affected commit or version, a minimal reproduction, and
+the impact you observed. Envelope-format issues are most useful with the
+smallest envelope bytes that trigger them.
 
-Please do **not** open public GitHub issues for exploitable vulnerabilities before coordinated disclosure.
+| Step | Target |
+| --- | --- |
+| Acknowledgement | 5 business days |
+| Status updates | At least every 14 days |
+| Coordinated disclosure | Within 90 days when feasible |
 
-### Disclosure process targets
+## What is in scope
 
-- Initial acknowledgment: within 5 business days
-- Status update cadence: at least every 14 days while triaging/fixing
-- Coordinated disclosure target: within 90 days when feasible
+- The envelope format and suite 1 (`docs/v4/spec/envelope-format.md`):
+  confidentiality, integrity, key and context commitment, record ordering,
+  truncation, range reads, and parser resource limits.
+- `Protector`, `Policy`, the choice of trusted keys, provider-call handling,
+  typed-error redaction, and audit-event content.
+- The HPKE, quorum, and hierarchical providers in `cryptography_suite`, and
+  the AWS KMS, Google Cloud KMS, Azure Key Vault, HashiCorp Vault, and
+  OpenTelemetry distributions in `packages/`.
+- The signed audit chain, COSE-HPKE (`cryptography_suite.cose`), the
+  `cryptosuite` command, and the JavaScript implementation in
+  `interop/javascript`.
+- The transactional filesystem sink: traversal, links, identity, permissions,
+  atomic publication, and durability claims.
+- The release pipeline: provenance, signing, and publication controls.
 
-## Risk acceptance & limitations
+Out of scope: vulnerabilities in pyca/cryptography, OpenSSL, the cloud SDKs,
+or the key services themselves (report them upstream), and the retired 3.x
+toolkit.
 
-- No side-channel claims are made unless a specific module has been
-  reviewed and documented for that property.
-- There is no constant-time guarantee across the package; timing behavior may
-  vary by backend, dependency, Python runtime, and platform.
-- Deployments must provide cryptographically secure randomness and adequate entropy.
-- Private keys should be encrypted with a strong password or kept in an HSM/KMS. Normal PEM helpers do not export plaintext private keys; `to_unencrypted_private_pem_unsafe` and LocalKeyStore plaintext import/write flags are for controlled testing or one-time migration only.
-- `LocalKeyStore` is a development/testing backend unless you add production controls around filesystem permissions, backup handling, monitoring, and secret lifecycle management. Set `CRYPTOSUITE_STRICT_KEYS=error` in production-sensitive environments.
-- CLI, verbose, debug, dry-run, and structured logging paths must not print
-  passwords, derived keys, raw/private keys, shared secrets, plaintext, nonces,
-  or ciphertext internals. Report any suspected secret disclosure as a security
-  issue.
-- Prefer prompt, stdin, or file-descriptor password input. Environment variable
-  and password-file inputs are supported for automation but require additional
-  process and filesystem controls.
-- Homomorphic encryption helpers are experimental-only under
-  `cryptography_suite.experimental.fhe`. They require explicit
-  `CRYPTOSUITE_ALLOW_EXPERIMENTAL=1` opt-in and do not use pickle for context
-  deserialization.
-- PQC helpers, including ML-KEM/Kyber compatibility wrappers and Dilithium, are
-  experimental. ML-KEM encryption returns a sealed envelope and the package does
-  not expose caller-visible KEM shared secrets through the current envelope APIs.
-- The Signal demo, FHE helpers, ZK helpers, BLS helpers, visualization widgets,
-  code generators, and fuzzing demos require independent review before any
-  high-assurance use.
+## Assurance status and known limits
 
-## Version support
+The adversaries, trust boundaries, and security claims, each with the tests
+that support it, are in
+[docs/v4/security/threat-model.md](docs/v4/security/threat-model.md). The
+internal audit and its findings are in
+[RFC-0031](docs/v4/rfcs/RFC-0031-security-audit.md), and the proposed scope
+of the external audit in
+[docs/v4/security/audit-scope.md](docs/v4/security/audit-scope.md).
 
-Only latest minor releases in the most recent major line receive security fixes.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for patch requirements and [API stability](docs/api-stability.md) for support levels.
+- No independent security audit has been completed. A fresh independent
+  security scan and an external audit are release gates for 4.0.0.
+- The envelope format is proposed, not frozen; incompatible changes are
+  possible before RC1.
+- Python cannot guarantee that secret material is erased from memory. The
+  SDK overwrites the buffers it owns (best effort only).
+- Constant-time behavior is claimed only for the commitment and MAC
+  comparisons named in the specification and for primitives provided by
+  pyca/cryptography.
+- Providers are trusted to wrap and unwrap data keys correctly and to bind
+  them to the protected header; a malicious provider is out of scope.
+- Envelopes and COSE-HPKE messages authenticate their recipients, not their
+  sender: anyone who can wrap to a recipient key can seal to it.
+- No FIPS validation, certification, or compliance claim is made.

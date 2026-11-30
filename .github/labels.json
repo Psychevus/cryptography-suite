@@ -1,7 +1,9 @@
 [
-  {"name": "layer:recipes", "color": "bfd4f2", "description": "Changes touching suite.recipes"},
-  {"name": "layer:core", "color": "c2e0c6", "description": "Changes touching suite.core"},
-  {"name": "layer:experimental", "color": "e0c6c6", "description": "Changes touching suite.experimental"},
+  {"name": "area:format", "color": "5319e7", "description": "Envelope format, suites, or vectors"},
+  {"name": "area:core", "color": "c2e0c6", "description": "Protector, policy, context, errors"},
+  {"name": "area:providers", "color": "1d76db", "description": "Provider contract or provider packages"},
+  {"name": "area:streaming", "color": "bfd4f2", "description": "Transactional sinks and the filesystem sink"},
+  {"name": "area:supply-chain", "color": "e99695", "description": "CI, release, provenance"},
   {"name": "type:bug", "color": "d73a4a", "description": "Bug reports"},
   {"name": "type:feat", "color": "0e8a16", "description": "Feature requests"},
   {"name": "type:docs", "color": "0075ca", "description": "Documentation"},

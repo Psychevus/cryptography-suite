@@ -1,15 +1,25 @@
-# Pinned developer and CI quality-gate tooling.
-black==24.10.0
-ruff==0.6.9
-mypy==1.11.2
-bandit==1.7.10
-pip-audit==2.7.3
-pytest==8.3.3
-pytest-cov==5.0.0
-coverage==7.6.1
-types-PyYAML==6.0.12.20240917
-pre-commit==3.8.0
-build==1.2.2.post1
-twine==5.1.1
-freezegun==1.5.1
-hypothesis==6.112.1
+# Pinned developer and CI tooling. Dependabot proposes upgrades weekly.
+bandit==1.9.4
+build==1.6.1
+coverage==7.17.5
+hypothesis==6.170.24
+mypy==2.4.1
+pip-audit==2.10.1
+pre-commit==4.7.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+twine==7.0.0
+# Drives the AWS KMS provider through the real boto3 client (botocore's
+# serialization, signing, retry handler, and error parsing).
+boto3==1.44.14
+# Exercises the Azure provider through the real SDK's local cryptography.
+azure-keyvault-keys==4.12.0
+# Checks Cloud KMS requests against the real SDK message types. It needs
+# grpcio wheels, which are not yet confirmed for Python 3.15; the test skips
+# where the SDK is absent.
+google-cloud-kms==3.19.0; python_version < "3.15"
+# Drives the Vault provider through the real hvac client over HTTP.
+hvac==2.4.0
+# Verifies the OpenTelemetry sink against the real SDK.
+opentelemetry-sdk==1.45.2
