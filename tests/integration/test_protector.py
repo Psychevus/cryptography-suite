@@ -98,7 +98,7 @@ def test_every_envelope_is_fresh_and_hides_plaintext_and_context() -> None:
     second = protector.seal(SECRET, context=CONTEXT).data
     assert first != second
     for envelope in (first, second):
-        assert b"4111" not in envelope
+        assert b"4111-1111-1111-1111" not in envelope
         assert b"acme-corp" not in envelope
         assert b"invoice-archive" not in envelope
 
@@ -477,7 +477,15 @@ def test_audit_events_are_complete_and_secret_free() -> None:
     assert events[1].key_identifier_hash is not None
     assert events[1].envelope_identifier_hash is not None
     rendered = repr(events)
-    for secret in ("4111", "acme-corp", "invoice-archive", "orders"):
+    # Whole values only: a four-digit fragment such as "4111" can occur by
+    # chance in the random hexadecimal identifiers the events carry.
+    for secret in (
+        "4111-1111-1111-1111",
+        "078-05-1120",
+        "acme-corp",
+        "invoice-archive",
+        "orders",
+    ):
         assert secret not in rendered
 
 
