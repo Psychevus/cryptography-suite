@@ -12,7 +12,7 @@ common with this API.
 
 - Python 3.11 or later. CI tests 3.11 through 3.15 on Linux, and the oldest
   and newest of them on macOS and Windows.
-- [pyca/cryptography](https://cryptography.io) 47.0.0 or later, installed
+- [pyca/cryptography](https://cryptography.io) 50.0.0 or later, installed
   automatically. Post-quantum recipients need a build whose OpenSSL provides
   ML-KEM, and the post-quantum audit chain one that provides ML-DSA; the
   official 50.0.2 wheels provide both.

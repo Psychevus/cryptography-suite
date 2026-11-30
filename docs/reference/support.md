@@ -58,7 +58,7 @@ covers browsers and edge runtimes.
 
 | Dependency | Version |
 | --- | --- |
-| pyca/cryptography | 47.0.0 or later; CI also tests against 47.0.0 itself |
+| pyca/cryptography | 50.0.0 or later; CI also tests against 50.0.0 itself |
 | ML-KEM and ML-DSA | A pyca/cryptography build whose OpenSSL provides them (the official 50.0.2 wheels do) |
 
 `cryptosuite doctor` reports, without any network call, the versions in use,

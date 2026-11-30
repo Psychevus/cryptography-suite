@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   assurance level as `community-reviewed`; the independent audit remains
   the separate `audited` level.
 
+### Security
+- The minimum pyca/cryptography version is 50.0.0. Earlier releases have
+  known vulnerabilities: wheels before 48.0.1 bundle a vulnerable OpenSSL
+  (GHSA-537c-gmf6-5ccf), and three issues in features this library does not
+  use are fixed in 49.0.0 and 50.0.0 (PYSEC-2026-3552 to 3554). A floor that
+  admits them let a resolver pick one.
+
 ### Documentation
 - A review guide (`docs/v4/security/review-guide.md`) for reviewing the
   code, rebuilding a release, and trying a provider.
