@@ -193,4 +193,7 @@ assert sink.published is not None
 ```
 
 `commit` must make the whole output visible at once, or not at all;
-`abort` must be safe to call more than once.
+`abort` must be safe to call more than once. If `write` or `commit` raises a
+`CryptographySuiteError`, it reaches you unchanged; any other exception
+becomes an `OperationalError` with code `IO_FAILED`, without its message,
+so log the details inside your sink if you need them.

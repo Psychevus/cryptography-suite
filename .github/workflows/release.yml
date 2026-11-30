@@ -86,7 +86,10 @@ jobs:
           if version != Version(cryptography_suite.__version__):
               raise SystemExit(f"tag {tag} does not match {cryptography_suite.__version__}")
           changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
-          pattern = rf"^## \[(Unreleased\] - )?{re.escape(str(version))}\]?"
+          # The version must end where the entry's version ends: 4.0.0 must
+          # not be satisfied by 4.0.0rc1 or 4.0.01 (Codex review of #199).
+          escaped = re.escape(str(version))
+          pattern = rf"^## \[(?:{escaped}\]|Unreleased\] - {escaped}(?=\s|$))"
           if not re.search(pattern, changelog, flags=re.MULTILINE):
               raise SystemExit(f"CHANGELOG.md has no entry for {version}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

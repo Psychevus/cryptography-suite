@@ -45,7 +45,6 @@ Severity is the reviewer's, confirmed by the maintainers.
 | --- | --- | --- | --- |
 | PROV-1 | A hierarchical provider unwrapped any branch-key record with whatever root key the record named, so a co-tenant could plant a branch key wrapped under its own key and read everything a tenant sealed afterwards. | A record is used only if the configured root key wrapped it: provider, key (directly or through the alias the root resolves), and version when pinned. | `test_hierarchical_keys.py::test_branch_keys_must_come_from_the_configured_root_key`, `::test_a_root_key_named_by_alias_or_pinned_version` |
 | PROV-2 | Custodians released their share to whatever coordinator key a request named, so anyone who could alter or originate requests recovered the data key. | `release_share(..., coordinator=fingerprint)`: the custodian verifies the ceremony fingerprint received out of band; the request token is bound to the coordinator key. Schemas `cs-quorum-share-request/2` and `cs-quorum-share-response/2`. | `test_quorum_ceremony.py::test_custodians_release_only_to_the_coordinator_they_were_told` |
-| PROV-8 | Found after this review, by the automated Codex review of pull request #204. On a cache miss, a hierarchical provider copied the branch key for its caller only after releasing the cache lock; a concurrent eviction or `clear_cache()` could overwrite the cached buffer with zeros first, and the wrap then used 32 zero bytes, a publicly known key. | The caller's copy is taken before the buffer enters the cache. | `test_hierarchical_keys.py::test_a_branch_key_is_copied_before_the_cache_shares_it` |
 
 ### Medium
 
@@ -93,6 +92,23 @@ Every finding fixed in code has a regression test whose docstring names its
 identifier; SC-2 and SC-4 are checked by the reproducibility and
 documentation workflows.
 
+### Found after the review
+
+The automated Codex review of the pull requests that carry this work (#197
+to #204) reported seven findings after this review closed. Two had already
+been fixed: the success event is recorded before publication (CORE-2), and
+the record walk of `inspect` and `rewrap` enforces the plaintext limit. The
+other five are fixed here, each with a test that fails on the code the
+review saw (`tests/integration/test_codex_review.py` unless named).
+
+| ID | Finding | Fix | Regression test |
+| --- | --- | --- | --- |
+| PROV-8 | Codex, #204 (P1). On a cache miss, a hierarchical provider copied the branch key for its caller only after releasing the cache lock; a concurrent eviction or `clear_cache()` could overwrite the cached buffer with zeros first, and the wrap then used 32 zero bytes, a publicly known key. | The caller's copy is taken before the buffer enters the cache. | `test_hierarchical_keys.py::test_a_branch_key_is_copied_before_the_cache_shares_it` |
+| SYS-7 | Codex, #197 (P1). Two sinks overwriting one file could both pass the identity check before either replaced it; both reported success and the second silently replaced the first's output. | Within a process, the check and the replacement of one file are serialized, so the second finds the file changed and fails. Across processes no portable rename replaces only a file of a given identity; this is a residual risk below. | `test_concurrent_overwrites_of_one_file_cannot_both_succeed` |
+| SYS-8 | Codex, #197 (P2). On POSIX a root spelled with a trailing `/` or `/.` made its last component an intermediate one, so a linked root was followed despite `O_NOFOLLOW`. | Trailing separators are dropped; `.` and `..` components are refused. | `test_a_linked_root_is_refused_however_it_is_spelled`, `test_trailing_separators_are_dropped_and_dot_components_refused` |
+| CORE-6 | Codex, #198 (P2). An exception raised by a caller's own sink reached the caller unchanged: outside `CryptographySuiteError`, and with whatever the sink put in its message. | SDK errors pass unchanged; anything else becomes a redacted `OperationalError(IO_FAILED)`. | `test_a_sinks_own_failure_is_typed_and_redacted` |
+| SC-5 | Codex, #199 (P2). The release workflow accepted a changelog entry for `4.0.0rc1` or `4.0.01` as one for `4.0.0`. | The version must end where the entry's version ends. | `test_release_changelog_check_needs_the_exact_version` |
+
 ## Residual risks
 
 - **Record-count work (CORE-3).** An envelope author chooses the chunk size,
@@ -117,6 +133,11 @@ documentation workflows.
   hash; it cannot change what is published.
 - **Windows ancestors (SYS-1).** Components above the configured output
   root are the caller's choice and are not pinned.
+
+- **Overwrites across processes (SYS-7).** Two processes that overwrite the
+  same file at the same moment can both succeed, the later one replacing
+  the earlier's output; within one process the second fails. Give each
+  writer its own destination, or coordinate writers that share one.
 
 ## Changes to other documents
 

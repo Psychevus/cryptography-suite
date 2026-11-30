@@ -267,6 +267,12 @@ SDK. It is not source- or ciphertext-compatible with 3.x; see
   RFC-0035 PROV-8).
 - The command line refuses JSON nested more than 32 levels deep, counted
   before parsing, on every Python version.
+- From the automated review of #197 to #199: two sinks overwriting one file
+  in a process can no longer both succeed (SYS-7); a linked output root is
+  refused however it is spelled, with `.` and `..` components refused
+  (SYS-8); an exception raised by a caller's own sink surfaces as a
+  redacted `OperationalError(IO_FAILED)` (CORE-6); the release workflow
+  requires a changelog entry for exactly the version it publishes (SC-5).
 - Record framing rules are enforced by one shared generator for open,
   inspect, rewrap, and streams, replacing three copies.
 - Typed errors redact detail values and bound detail field names; context,

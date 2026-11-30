@@ -438,10 +438,27 @@ def inspect_envelope(
     )
 
 
+def _sink_call(call: Callable[[], None]) -> None:
+    """Run one method of a caller's sink, typing what it raises.
+
+    SDK errors pass unchanged. Anything else becomes a redacted
+    ``OperationalError(IO_FAILED)``, so a caller catching
+    ``CryptographySuiteError`` sees the failure and nothing the sink put in
+    its message, such as a path, reaches a log through the SDK (Codex review
+    of #198).
+    """
+    try:
+        call()
+    except CryptographySuiteError:
+        raise
+    except Exception:
+        raise OperationalError(ErrorCode.IO_FAILED) from None
+
+
 def _write_all(destination: TransactionalSink, data: bytes) -> None:
     limit = destination.max_write_size
     for offset in range(0, len(data), limit):
-        destination.write(data[offset : offset + limit])
+        _sink_call(partial(destination.write, data[offset : offset + limit]))
 
 
 def _abort_quietly(destination: TransactionalSink) -> None:
@@ -1157,7 +1174,7 @@ class Protector:
         """
         self._emit(operation, "succeeded")
         operation.recorded = True
-        sink.commit()
+        _sink_call(sink.commit)
 
     def _emit(
         self,

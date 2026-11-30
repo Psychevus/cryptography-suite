@@ -163,5 +163,7 @@ RFC-0031 lists them with their mitigations. In short:
 - RFC-0035 adds: opening costs time linear in an envelope's record count,
   bounded by the policy's plaintext limits; Cloud KMS does not enforce a
   version pin for symmetric keys; a party that can both wrap under a
-  hierarchical root key and write to its store can plant a branch key; and
-  the release relies on repository settings an owner must apply.
+  hierarchical root key and write to its store can plant a branch key;
+  two processes that overwrite the same file at the same moment can both
+  succeed (SYS-7; within one process the second fails); and the release
+  relies on repository settings an owner must apply.
