@@ -43,7 +43,8 @@ From the first release candidate:
   critical fixes to migration readers for 48 months.
 
 Before the first release candidate, an envelope written by one pre-release is
-not guaranteed to open in the next.
+not guaranteed to open in the next. From `4.0.0rc1` on, the format is frozen
+for 4.0.
 
 ## Python and platforms
 

@@ -1,8 +1,9 @@
 # Envelope Format v4.0 (normative)
 
-- **Status:** Proposed normative specification, implemented in
+- **Status:** Normative specification, implemented in
   `cryptography_suite.envelope`. Pending independent cryptographic review;
-  the format is **not frozen** until RC1 (RFC-0010).
+  the format is **frozen** for 4.0 as of `4.0.0rc1` (RFC-0010, RFC-0036), and
+  any change to it restarts the public review.
 - **Resolves:** the RFC-0005 "Unresolved questions" and decision-register
   item D-002 (magic bytes, integer labels, suite construction and identifier,
   recipient-manifest construction, context-binding construction, CDDL).

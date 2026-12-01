@@ -1,9 +1,10 @@
 # Production checklist
 
 ```{warning}
-Version 4 is a pre-release: it is not independently audited, and the
-envelope format may change before the first release candidate. This
-checklist describes how the SDK is meant to be deployed once it is released.
+Version 4 is a release candidate: it is not independently audited, and it
+is under public review before 4.0.0. The envelope format is frozen for 4.0.
+This checklist describes how the SDK is meant to be deployed once it is
+released.
 ```
 
 ## Keys

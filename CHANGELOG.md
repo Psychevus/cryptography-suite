@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Changed
+- `SECURITY.md`, the production checklist, the support reference, and the
+  envelope specification's status line now say what the README says since
+  4.0.0rc1: the format is frozen for 4.0, and 4.0.0 follows RFC-0036's
+  `community-reviewed` path. They still said the format was not frozen until
+  RC1.
+
 ## [4.0.0rc1] - 2026-12-01
 
 The first release candidate. The envelope format, the public API, the
