@@ -55,6 +55,16 @@ so the goal is to end with post-quantum recipients only:
 3. Remove classical recipients, keeping them in `decryption_keys` until the
    rewrap is complete.
 
+Rewrapping changes who can unwrap the data key, not the data key itself. A
+copy of an envelope taken before the rewrap still carries the classical
+recipient, and whoever breaks that recipient's key exchange later recovers the
+same data key, which also opens the rewrapped envelope. Rewrap is enough for
+envelopes that have only ever been in your own storage. For data that may
+already have been copied, such as backups held by a third party or files
+shared with partners, re-encrypt instead: open the envelope and seal the
+plaintext again, which creates a new data key (see the
+[runbooks](runbooks.md)).
+
 <!-- requires: post-quantum -->
 ```python
 classical = provider.add_identity("archive-classic", generate_private_key(HpkeKem.X25519))

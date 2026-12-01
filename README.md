@@ -15,6 +15,13 @@ to its context, and opens it only when every byte and every binding verifies.
 > `pip install --pre cryptography-suite`; without `--pre`, pip selects 3.0.0,
 > the retired v3 educational toolkit, which is unrelated to this API.
 
+To see the format before installing anything, the
+[Envelope Lab](https://psychevus.com/lab/envelope) seals and tampers with
+envelopes in your browser using the JavaScript implementation in
+`interop/javascript`, and the
+[project page](https://psychevus.com/work/cryptography-suite) lists what has
+and has not been checked.
+
 ## Why
 
 - **No cryptographic decisions for the caller.** No algorithms, key sizes,
