@@ -86,6 +86,7 @@ titled `Trial: <key service>`.
 ## What happens to findings
 
 Every finding is fixed with a regression test, or recorded as a residual
-risk with an owner, a rationale, an expiry, and a compensating control.
+risk with an owner, a rationale, an expiry, and a compensating control in
+the [risk register](risk-register.md).
 `4.0.0` waits until no Critical or High finding is unresolved.
 `docs/v4/release-readiness.md` tracks every gate.

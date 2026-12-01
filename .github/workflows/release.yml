@@ -197,9 +197,10 @@ jobs:
 
       - name: Check the release set
         # release_lint requires the SBOM, so it runs after it is generated.
+        # --publishing also refuses accepted risks past their review date.
         env:
           VERSION: ${{ needs.verify.outputs.version }}
-        run: python tools/release_lint.py --expect-version "$VERSION"
+        run: python tools/release_lint.py --expect-version "$VERSION" --publishing
 
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
