@@ -393,7 +393,10 @@ def test_a_passed_deadline_is_not_sent() -> None:
     assert backend.calls == []
     undated = ProviderRequest(deadline=None, cancel=None, operation_id="op_free")
     provider.describe_key(KeyRef(PROVIDER_ID, SYMMETRIC), request=undated)
-    assert backend.calls[-1][2] == 60.0
+    # The provider passes 60 seconds. google-api-core's deadline wrapper then
+    # subtracts the time since it wrapped the call, once that exceeds 1 ms
+    # (it did on a busy Windows runner: 59.9989), so allow under a second.
+    assert 59.0 < backend.calls[-1][2] <= 60.0
 
 
 @pytest.mark.parametrize(
