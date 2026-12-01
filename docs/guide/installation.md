@@ -25,7 +25,8 @@ common with this API.
 python -m pip install --pre "cryptography-suite==4.0.0rc1"
 ```
 
-Pin the exact version: a beta may change its API and its format.
+Pin the exact version: a later release candidate may still fix what the
+review finds.
 
 ## From source
 
