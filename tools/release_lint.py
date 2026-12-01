@@ -5,6 +5,9 @@ Every distribution released together (the core and each provider under
 ``packages/``) must have exactly one pure-Python wheel and one sdist, all for
 the version in ``--expect-version`` (normally the tag without its ``v``),
 together with the CycloneDX SBOM. Nothing else may be uploaded to PyPI.
+
+No accepted risk in ``docs/v4/security/risk-register.md`` may have passed
+its review date (RFC-0036 gate 3): review it, then release.
 """
 
 from __future__ import annotations
@@ -12,10 +15,38 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
+REGISTER = ROOT / "docs" / "v4" / "security" / "risk-register.md"
+
+
+def accepted_risks(text: str) -> list[list[str]]:
+    """The cells of each row of the register's table of accepted risks."""
+    rows = []
+    accepted = False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            accepted = line == "## Accepted"
+        elif accepted and line.startswith("| RR-"):
+            rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows
+
+
+def expired_risks(text: str, today: date) -> list[str]:
+    """Accepted risks past their review date, or without a readable one."""
+    problems = []
+    for cells in accepted_risks(text):
+        try:
+            expires = date.fromisoformat(cells[-1])
+        except ValueError:
+            problems.append(f"{cells[0]}: no review date ({cells[-1]!r})")
+            continue
+        if expires < today:
+            problems.append(f"{cells[0]}: accepted until {expires}; review it")
+    return problems
 
 
 def main() -> int:
@@ -44,6 +75,9 @@ def main() -> int:
         document = json.loads(sbom.read_text(encoding="utf-8"))
         if document.get("bomFormat") != "CycloneDX":
             errors.append("dist/sbom.cdx.json is not a CycloneDX document")
+
+    today = datetime.now(UTC).date()
+    errors.extend(expired_risks(REGISTER.read_text(encoding="utf-8"), today))
 
     for error in errors:
         print(error, file=sys.stderr)

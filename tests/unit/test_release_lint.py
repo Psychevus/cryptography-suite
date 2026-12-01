@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import runpy
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +31,32 @@ def _release(dist: Path, names: list[str], version: str = "4.0.0b2") -> None:
     (dist / "sbom.cdx.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
 
 
-def _lint(dist: Path, monkeypatch: pytest.MonkeyPatch) -> int:
+def _register(path: Path, *expires: str) -> Path:
+    lines = [
+        "# Risk Register",
+        "",
+        "## Accepted",
+        "",
+        "| ID | Expires |",
+        "| --- | --- |",
+    ]
+    lines += [
+        f"| RR-{number} | Risk. | Source. | Why. | Control. | Owner | {expiry} |"
+        for number, expiry in enumerate(expires, start=1)
+    ]
+    lines += ["", "## Closed", "", "| RR-9 | Fixed. | 2000-01-01 |", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def _lint(
+    dist: Path, monkeypatch: pytest.MonkeyPatch, register: Path | None = None
+) -> int:
     # run_path returns a copy of the module globals; patch the real ones.
     monkeypatch.setitem(TOOL["main"].__globals__, "DIST", dist)
+    if register is None:
+        register = _register(dist.parent / "register.md", "9999-12-31")
+    monkeypatch.setitem(TOOL["main"].__globals__, "REGISTER", register)
     monkeypatch.setattr(sys, "argv", ["release_lint", "--expect-version", "4.0.0b2"])
     result: int = TOOL["main"]()
     return result
@@ -70,3 +94,35 @@ def test_a_missing_or_foreign_sbom_fails(
     assert _lint(tmp_path / "dist", monkeypatch) == 1
     sbom.unlink()
     assert _lint(tmp_path / "dist", monkeypatch) == 1
+
+
+def test_an_expired_accepted_risk_blocks_the_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release(tmp_path / "dist", NAMES)
+    register = _register(tmp_path / "register.md", "9999-12-31", "2000-01-01")
+    assert _lint(tmp_path / "dist", monkeypatch, register) == 1
+    assert "RR-2: accepted until 2000-01-01" in capsys.readouterr().err
+
+
+def test_an_accepted_risk_without_a_review_date_blocks_the_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _release(tmp_path / "dist", NAMES)
+    register = _register(tmp_path / "register.md", "after 4.0.0")
+    assert _lint(tmp_path / "dist", monkeypatch, register) == 1
+    assert "RR-1: no review date" in capsys.readouterr().err
+
+
+def test_a_risk_is_accepted_through_its_review_date(tmp_path: Path) -> None:
+    text = _register(tmp_path / "register.md", "2027-06-30").read_text("utf-8")
+    assert TOOL["expired_risks"](text, date(2027, 6, 30)) == []
+    assert TOOL["expired_risks"](text, date(2027, 7, 1)) == [
+        "RR-1: accepted until 2027-06-30; review it"
+    ]
+
+
+def test_closed_risks_have_no_review_date(tmp_path: Path) -> None:
+    text = _register(tmp_path / "register.md").read_text("utf-8")
+    assert TOOL["accepted_risks"](text) == []
+    assert TOOL["expired_risks"](text, date(2100, 1, 1)) == []

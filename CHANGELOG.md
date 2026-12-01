@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   every pull request that touches the code and nightly on `main`; the
   strict CBOR decoder is also checked to accept only what it would encode
   byte for byte.
+- A risk register (`docs/v4/security/risk-register.md`, RFC-0036 gate 3)
+  lists the eleven residual risks of RFC-0031 and RFC-0035, each with an
+  owner, a rationale, a compensating control, and a review date. A test
+  fails if a review's residual risk is missing from it, and the release
+  workflow refuses to publish while an accepted risk is past its review
+  date.
 
 ### Fixed
 - A PKCS #8 private key whose raw X25519, Ed25519, X448, or Ed448 key has

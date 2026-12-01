@@ -5,7 +5,7 @@
   review (RFC-0035). It is the maintainers' model, not an independent
   assessment.
 - **Owner:** Security owner.
-- **Last updated:** 2026-11-30
+- **Last updated:** 2026-12-01
 - **Related:** the format and its security considerations
   ([envelope-format.md](../spec/envelope-format.md) section 11), the internal
   audit ([RFC-0031](../rfcs/RFC-0031-security-audit.md)), and the audit scope
@@ -152,7 +152,9 @@ users will read it.
 
 ## 6. Residual risks
 
-RFC-0031 lists them with their mitigations. In short:
+RFC-0031 and RFC-0035 list them with their mitigations, and the
+[risk register](risk-register.md) gives each an owner and a review date. In
+short:
 
 - Alias re-pointing is honoured for up to five minutes of cached
   resolution.
