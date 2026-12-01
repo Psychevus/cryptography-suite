@@ -1,0 +1,59 @@
+name: Independent rebuild
+description: Rebuild a release from its tag and publish the digests (RFC-0036 gate 5).
+title: "Rebuild: v"
+labels: [rebuild]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for rebuilding. Releases are reproducible byte for byte, so your digests should equal the published ones. The steps are in the [review guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/review-guide.md#2-rebuild-a-release).
+
+        Complete the title with the version, for example `Rebuild: v4.0.0rc1`.
+  - type: input
+    id: version
+    attributes:
+      label: Tag rebuilt
+      placeholder: v4.0.0rc1
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform and Python version
+      placeholder: Ubuntu 24.04, Python 3.12.3
+    validations:
+      required: true
+  - type: textarea
+    id: digests
+    attributes:
+      label: Digests of your build
+      description: The output of `sha256sum dist/*` (or `Get-FileHash dist\*` on Windows).
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: comparison
+    attributes:
+      label: Comparison with the published files
+      description: Compare with the files on PyPI or the GitHub release.
+      options:
+        - Every file matches
+        - Some files differ (listed below)
+        - I did not compare
+    validations:
+      required: true
+  - type: dropdown
+    id: stake
+    attributes:
+      label: Your relationship to the project
+      description: A rebuild counts toward the independent-rebuild gate if it is done by someone other than the maintainer.
+      options:
+        - I am not a maintainer
+        - I am a maintainer
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: Differences, problems with the steps, and how you would like to be credited.

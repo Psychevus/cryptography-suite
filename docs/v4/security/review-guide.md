@@ -43,8 +43,9 @@ week on the whole core.
      [a security advisory](https://github.com/Psychevus/cryptography-suite/security/advisories/new),
      as `SECURITY.md` describes.
    - Everything else: a public issue with the label `review`.
-5. **Publish your review,** even if you found nothing. Open an issue titled
-   `Review: <area>` with:
+5. **Publish your review,** even if you found nothing, with the
+   [External review form](https://github.com/Psychevus/cryptography-suite/issues/new?template=external-review.yml):
+   an issue titled `Review: <area>` with:
    - the commit you reviewed;
    - the scope (files, or questions from the audit scope);
    - your method and the time you spent;
@@ -72,16 +73,19 @@ sha256sum dist/*
 
 (On Windows, use `build-env\Scripts\python` and `Get-FileHash dist\*`.)
 Compare the digests with the files on PyPI or the GitHub release, and
-post them in an issue titled `Rebuild: v<version>`, with your platform and
-Python version.
+post them with the
+[Independent rebuild form](https://github.com/Psychevus/cryptography-suite/issues/new?template=rebuild.yml),
+an issue titled `Rebuild: v<version>`, with your platform and Python
+version.
 
 ## 3. Try it
 
 Seal and open data through a real key service (AWS KMS, Google Cloud KMS,
 Azure Key Vault, or Vault Transit) with a release candidate, on synthetic
 data only. The [key-services guide](../../guide/key-services.md) has the
-setup. Report what worked, what did not, and what was unclear, in an issue
-titled `Trial: <key service>`.
+setup. Report what worked, what did not, and what was unclear with the
+[Trial form](https://github.com/Psychevus/cryptography-suite/issues/new?template=trial.yml),
+an issue titled `Trial: <key service>`.
 
 ## What happens to findings
 
