@@ -79,6 +79,7 @@ independent audit remains open as the separate `audited` level.
 1. Freeze the format and the public surface at RC1, publish the call for
    review, and start the review period.
 2. Find an external reviewer, a rebuilder, and a trial user during the
-   review period; exercise the runbooks.
+   review period; rehearse the runbooks with a real key service, which the
+   trial can include (the drills already run on every change).
 3. Keep applying for audit funding; the `audited` level follows whenever an
    audit is funded.
