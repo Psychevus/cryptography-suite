@@ -1,0 +1,1026 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="Release Readiness" href="../release-readiness.html"><link rel="prev" title="Runbook Exercises" href="../security/runbook-exercises.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>RFC-0031: Security Audit of the v4 Product Branch - Cryptography Suite 4.0.0rc1</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">Cryptography Suite 4.0.0rc1</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">Cryptography Suite 4.0.0rc1</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/key-services.html">Key services</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/rotation-and-recovery.html">Rotation and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/streaming.html">Streaming and range reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/post-quantum.html">Post-quantum protection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/quorum-recovery.html">Quorum recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/multi-tenant.html">Multi-tenant data and key-service cost</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-and-observability.html">Audit and observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/policy.html">Policies</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/cose.html">COSE-HPKE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/cli.html">Command line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/javascript.html">JavaScript and other languages</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/custom-providers.html">Custom providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/production.html">Production checklist</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/runbooks.html">Incident runbooks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/migrating-from-v3.html">Migrating from version 3</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../api/modules.html">API reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../api/public_api_table.html">Public API Inventory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/support.html">Support and compatibility</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/envelope-format.html">Envelope Format v4.0 (normative)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../benchmarks.html">Benchmarks</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Security</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../security/threat-model.html">Threat Model and Security Claims</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/audit-scope.html">External Audit Scope</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/review-guide.html">Review Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/risk-register.html">Risk Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/runbook-exercises.html">Runbook Exercises</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../release-readiness.html">Release Readiness</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Design RFCs</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="RFC-0001-product-charter.html">RFC-0001: v4 Product Charter</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0002-stable-core-boundary.html">RFC-0002: Stable Core Boundary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0003-package-and-source-layout.html">RFC-0003: Canonical Package and Source Layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0004-public-python-api.html">RFC-0004: Stable Public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0005-envelope-requirements.html">RFC-0005: Envelope and Portable Password Profile Requirements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0006-provider-and-key-lifecycle.html">RFC-0006: Provider Contract and Key Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0007-policy-model.html">RFC-0007: Immutable Security Policy Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0008-legacy-and-migration-policy.html">RFC-0008: Legacy Compatibility and Migration Policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0009-cli-contract.html">RFC-0009: Stable Command-Line Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0010-release-support-and-assurance.html">RFC-0010: Release, Support, and Assurance Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0011-keyrings-and-escrow.html">RFC-0011: Keyrings, Additional Recipients, and Escrow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0012-hpke-recipients.html">RFC-0012: HPKE Public-Key Recipients in the Core Package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0013-authenticated-range-reads.html">RFC-0013: Authenticated Range Reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0014-tamper-evident-audit.html">RFC-0014: Tamper-Evident Audit Trail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0015-cli-implementation.html">RFC-0015: <code class="docutils literal notranslate"><span class="pre">cryptosuite</span></code> CLI Implementation Decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0016-provider-distributions.html">RFC-0016: Cloud Provider Distributions and the Conformance Kit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0017-post-quantum-hybrid-recipients.html">RFC-0017: Post-Quantum Hybrid HPKE Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0018-typing-and-toolchain-currency.html">RFC-0018: Typing and Toolchain Currency</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0019-azure-key-vault-provider.html">RFC-0019: Azure Key Vault and Managed HSM Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0020-post-quantum-audit-chain.html">RFC-0020: Post-Quantum Hybrid Audit Chain</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0021-quorum-recipients.html">RFC-0021: Quorum (k-of-n) Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0022-cloud-kms-post-quantum-kem.html">RFC-0022: Post-Quantum Key Encapsulation in Google Cloud KMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0023-javascript-reader.html">RFC-0023: Independent JavaScript Reader</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0024-hashicorp-vault-provider.html">RFC-0024: HashiCorp Vault Transit Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0025-distributed-quorum-recovery.html">RFC-0025: Distributed Quorum Recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0026-hierarchical-keys.html">RFC-0026: Hierarchical Keys and Bounded Branch-Key Caching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0027-fips-mode.html">RFC-0027: FIPS Mode</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0028-opentelemetry.html">RFC-0028: OpenTelemetry Metrics and Span Events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0029-conformance-suite.html">RFC-0029: Envelope Conformance Suite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0030-cose-hpke.html">RFC-0030: COSE-HPKE Interoperability</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0032-explicit-rewrap-target.html">RFC-0032: Naming the Recipient a Rewrap Replaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0033-legacy-migration.html">RFC-0033: Legacy Migration Adapters and Transaction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0034-key-material-migration.html">RFC-0034: Key Material Migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0035-blind-review.html">RFC-0035: Blind Adversarial Review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0036-community-review-release-path.html">RFC-0036: A Stable Release Without a Funded Audit</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architecture</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/decision-register.html">Phase 2 Decision Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/dependency-rules.html">v4 Dependency Rules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/module-boundaries.html">v4 Module Boundaries</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/state-machines.html">v4 State Machines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/target-architecture.html">v4 Target Architecture</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Phase evidence</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../phase-2-summary.html">Phase 2 Product and Architecture Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/api-snapshot.html">Phase 3 public API snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/deletion-and-disposition-report.html">Phase 3 deletion and disposition report</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/import-boundary-evidence.html">Phase 3 import-boundary evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/phase-3-summary.html">Phase 3 canonical package migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/pre-migration-snapshot.html">Phase 3 pre-migration snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/failure-injection-evidence.html">Phase 4A failure-injection evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/filesystem-contract.html">Phase 4A transactional filesystem contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/phase-4a-summary.html">Phase 4A implementation summary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/platform-capability-matrix.html">Phase 4A platform capability matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/architecture-current.html">Current architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/cli-contract-inventory.html">Current CLI contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/documentation-claim-audit.html">Documentation claim audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/import-and-plugin-surface.html">Import, registry, and plugin surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/open-decisions.html">Open decisions after Phase 1</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/package-content.html">Current package content</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/phase-1-summary.html">Phase 1 exhaustive repository baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/public-api-inventory.html">Current public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/security-findings.html">Manual security findings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/serialized-format-inventory.html">Serialized formats</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/source-identity.html">Phase 1 source identity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/test-and-build-baseline.html">Test and build baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/threat-model-current.html">Current threat model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/trust-boundaries.html">Current trust boundaries</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../_sources/v4/rfcs/RFC-0031-security-audit.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="rfc-0031-security-audit-of-the-v4-product-branch">
+<h1>RFC-0031: Security Audit of the v4 Product Branch<a class="headerlink" href="#rfc-0031-security-audit-of-the-v4-product-branch" title="Link to this heading">¶</a></h1>
+<ul class="simple">
+<li><p><strong>Status:</strong> Proposed; amends the open rule of RFC-0011.</p></li>
+<li><p><strong>Owner:</strong> Security owner.</p></li>
+<li><p><strong>Last updated:</strong> 2026-11-30</p></li>
+</ul>
+<section id="scope-and-method">
+<h2>Scope and method<a class="headerlink" href="#scope-and-method" title="Link to this heading">¶</a></h2>
+<p>The audit covered every runtime module of <code class="docutils literal notranslate"><span class="pre">src/cryptography_suite</span></code>, the five
+provider distributions, the JavaScript reader and sealer, the CLI, the CI
+workflows, and the dependencies, at commit <code class="docutils literal notranslate"><span class="pre">18211e6</span></code>. It used five methods:</p>
+<ul class="simple">
+<li><p><strong>Adversarial review.</strong> Every parser of attacker-controlled input, every
+key-selection decision, and every trust boundary, read line by line.</p></li>
+<li><p><strong>Dependency audit.</strong> <code class="docutils literal notranslate"><span class="pre">pip-audit</span></code> over the installed dependency set. It
+found no known vulnerabilities.</p></li>
+<li><p><strong>Supply-chain review.</strong></p>
+<ul>
+<li><p>Every workflow action is pinned to a full commit SHA.</p></li>
+<li><p>Permissions are declared per job, with write scopes and OIDC only for
+the release and documentation jobs.</p></li>
+<li><p>No workflow uses <code class="docutils literal notranslate"><span class="pre">pull_request_target</span></code> or interpolates event text into
+scripts.</p></li>
+</ul>
+</li>
+<li><p><strong>Secret scan.</strong> The tree and the full history held no credentials, only
+PEM markers and dummy test inputs.</p></li>
+<li><p><strong>Mutation testing.</strong> An AST harness (it lives outside the repository)
+deletes each guard that raises, moves each bound comparison by one, and
+replaces each <code class="docutils literal notranslate"><span class="pre">compare_digest</span></code> with <code class="docutils literal notranslate"><span class="pre">True</span></code> in the security-critical
+modules. It counts the mutants the module’s tests fail to detect.</p></li>
+</ul>
+</section>
+<section id="findings">
+<h2>Findings<a class="headerlink" href="#findings" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>ID</p></th>
+<th class="head"><p>Severity</p></th>
+<th class="head"><p>Finding</p></th>
+<th class="head"><p>Fix</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>F-1</p></td>
+<td><p>High</p></td>
+<td><p>Opening tried any recipient of a configured provider, with the key the envelope named.</p></td>
+<td><p>Trusted keys only, below.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-2</p></td>
+<td><p>High</p></td>
+<td><p>AWS KMS decrypted with the recipient’s <code class="docutils literal notranslate"><span class="pre">version</span></code>, not its <code class="docutils literal notranslate"><span class="pre">key_id</span></code>. Google Cloud KMS decapsulated with a <code class="docutils literal notranslate"><span class="pre">version</span></code> it never checked against <code class="docutils literal notranslate"><span class="pre">key_id</span></code>.</p></td>
+<td><p>Key chosen by <code class="docutils literal notranslate"><span class="pre">key_id</span></code>; a mismatched version is refused.</p></td>
+</tr>
+<tr class="row-even"><td><p>F-3</p></td>
+<td><p>Medium</p></td>
+<td><p>Vault Transit key names reached request paths unescaped.</p></td>
+<td><p>Vault’s own name grammar enforced.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-4</p></td>
+<td><p>Medium</p></td>
+<td><p>One dishonest custodian could block a distributed recovery, unidentified.</p></td>
+<td><p>Robust reconstruction and blame.</p></td>
+</tr>
+<tr class="row-even"><td><p>F-5</p></td>
+<td><p>Low</p></td>
+<td><p>One envelope could repeat a recipient to multiply key-service calls.</p></td>
+<td><p>Each key version asked once.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-6</p></td>
+<td><p>Low</p></td>
+<td><p>The CLI printed unauthenticated envelope text raw.</p></td>
+<td><p>Non-printing characters escaped.</p></td>
+</tr>
+<tr class="row-even"><td><p>F-7</p></td>
+<td><p>Info</p></td>
+<td><p>The JavaScript reader leaves key trust to the <code class="docutils literal notranslate"><span class="pre">unwrap</span></code> callback.</p></td>
+<td><p>Documented, with an example.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-9</p></td>
+<td><p>Medium</p></td>
+<td><p>Google Cloud KMS calls used the client library’s default retry (60 seconds per call) and, for <code class="docutils literal notranslate"><span class="pre">decapsulate</span></code>, no timeout at all. They outlived <code class="docutils literal notranslate"><span class="pre">provider_timeout_ms</span></code> and multiplied the policy’s retries.</p></td>
+<td><p>No library retry; each call gets the time left.</p></td>
+</tr>
+<tr class="row-even"><td><p>F-10</p></td>
+<td><p>Medium</p></td>
+<td><p>Azure Key Vault calls used the SDK’s default retry policy (ten retries, backoff up to two minutes each, a seven-day overall timeout) unless the caller had configured otherwise.</p></td>
+<td><p>No SDK retry; per-call timeouts from the deadline.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-11</p></td>
+<td><p>High (availability)</p></td>
+<td><p>With the real Azure SDK on Python 3.11 and later, <code class="docutils literal notranslate"><span class="pre">describe_key</span></code> found no wrap capability, so sealing to Azure always failed.</p></td>
+<td><p>Enum members are read by value.</p></td>
+</tr>
+<tr class="row-even"><td><p>F-8</p></td>
+<td><p>Medium</p></td>
+<td><p>Checksummed vectors were checked out with CRLF on Windows (<code class="docutils literal notranslate"><span class="pre">core.autocrlf</span></code>), breaking their checksum. This was a regression from the COSE-HPKE commit.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">.gitattributes</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-12</p></td>
+<td><p>Medium</p></td>
+<td><p>The AWS package advised <code class="docutils literal notranslate"><span class="pre">retries={&quot;max_attempts&quot;:</span> <span class="pre">1}</span></code>, which botocore reads as one retry: two attempts per call, so throttling doubled the policy’s attempts (botocore’s default made it three). Missing credentials were reported as an unavailable service.</p></td>
+<td><p>A client that would retry is refused; credential failures are <code class="docutils literal notranslate"><span class="pre">PROVIDER_AUTH_FAILED</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<section id="f-1-an-envelope-under-the-attacker-s-key-opened-as-authentic">
+<span id="f-1-an-envelope-under-the-attackers-key-opened-as-authentic"></span><h3>F-1: an envelope under the attacker’s key opened as authentic<a class="headerlink" href="#f-1-an-envelope-under-the-attacker-s-key-opened-as-authentic" title="Link to this heading">¶</a></h3>
+<p>Envelope encryption without signatures is authentic because only a holder
+of a wrapping key can make a recipient that opens. That holds only if the
+reader decides which wrapping keys count.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Protector</span></code> sent every recipient of a configured provider to that provider,
+and the cloud providers asked their service for the key the recipient named.
+A key service decrypts with any key the caller’s credentials can use. This
+includes a key in another account whose key policy grants the reader
+decrypt, which its owner can grant alone, and another tenant’s key in a
+shared service or branch store.</p>
+<p>So whoever controls such a key could seal any plaintext, under any context
+they know, and the reader would return it as verified. The KMS calls would
+also land in the attacker’s audit log. The same holds for hierarchical
+branch keys and HPKE identities held by one provider for several tenants.
+This is the problem AWS Encryption SDK’s strict mode addresses.</p>
+<p><strong>Decision.</strong> <code class="docutils literal notranslate"><span class="pre">open</span></code>, <code class="docutils literal notranslate"><span class="pre">open_stream</span></code>, <code class="docutils literal notranslate"><span class="pre">open_range</span></code>, <code class="docutils literal notranslate"><span class="pre">rewrap</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">rewrap_stream</span></code> unwrap only recipients that name a <em>trusted key</em>. The
+trusted keys are the recipient keys (<code class="docutils literal notranslate"><span class="pre">primary_key</span></code>, <code class="docutils literal notranslate"><span class="pre">additional_keys</span></code>) and
+the new <code class="docutils literal notranslate"><span class="pre">decryption_keys</span></code>, at most 256, distinct, each of a configured
+provider.</p>
+<p>A recipient matches a trusted key when the provider is the same, its
+<code class="docutils literal notranslate"><span class="pre">key_id</span></code> equals the trusted key’s <code class="docutils literal notranslate"><span class="pre">key_id</span></code> or that key’s canonical
+identifier, and a version, if pinned, is equal. The canonical identifier is
+the one <code class="docutils literal notranslate"><span class="pre">describe_key</span></code> returns, such as the ARN an AWS alias names. It is
+resolved only when some recipient matches nothing literally, and is cached
+for five minutes. A resolution failure is reported only if no other trusted
+recipient opens. A recipient naming any other key is never sent to a
+provider, and opening fails with <code class="docutils literal notranslate"><span class="pre">KEY_NOT_FOUND</span></code> when none is trusted.</p>
+<p>The CLI trusts every key its configuration names. The conformance reader
+trusts every key its corpus publishes, and all 248 outcomes are unchanged.</p>
+</section>
+<section id="f-2-the-key-used-must-be-the-key-the-key-id-names">
+<span id="f-2-the-key-used-must-be-the-key-the-key_id-names"></span><h3>F-2: the key used must be the key the <code class="docutils literal notranslate"><span class="pre">key_id</span></code> names<a class="headerlink" href="#f-2-the-key-used-must-be-the-key-the-key-id-names" title="Link to this heading">¶</a></h3>
+<p>Trust is checked on <code class="docutils literal notranslate"><span class="pre">key_id</span></code>, so a provider must use the key that <code class="docutils literal notranslate"><span class="pre">key_id</span></code>
+names:</p>
+<ul class="simple">
+<li><p><strong>AWS.</strong> The AWS provider passed <code class="docutils literal notranslate"><span class="pre">version</span></code> (an ARN) as <code class="docutils literal notranslate"><span class="pre">KeyId</span></code>. A recipient
+with the trusted ARN as <code class="docutils literal notranslate"><span class="pre">key_id</span></code> and the attacker’s ARN as <code class="docutils literal notranslate"><span class="pre">version</span></code>
+defeated F-1’s check. Both fields are the key ARN by construction, so a
+recipient whose fields differ is refused before KMS is called, and
+<code class="docutils literal notranslate"><span class="pre">Decrypt</span></code> uses <code class="docutils literal notranslate"><span class="pre">key_id</span></code>.</p></li>
+<li><p><strong>Google Cloud.</strong> The provider’s KEM path decapsulated with <code class="docutils literal notranslate"><span class="pre">version</span></code>. The
+version must now be a numeric version of <code class="docutils literal notranslate"><span class="pre">key_id</span></code>
+(<code class="docutils literal notranslate"><span class="pre">&lt;key&gt;/cryptoKeyVersions/&lt;n&gt;</span></code>); the same rule applies in <code class="docutils literal notranslate"><span class="pre">describe_key</span></code>.</p></li>
+<li><p><strong>Azure and Vault.</strong> Azure selects by <code class="docutils literal notranslate"><span class="pre">key_id</span></code> within the configured
+vault, and Vault by name within the mount. The HPKE, quorum, and
+hierarchical providers hold only registered keys.</p></li>
+</ul>
+</section>
+<section id="f-3-vault-key-names-in-request-paths">
+<h3>F-3: Vault key names in request paths<a class="headerlink" href="#f-3-vault-key-names-in-request-paths" title="Link to this heading">¶</a></h3>
+<p>hvac formats <code class="docutils literal notranslate"><span class="pre">/v1/{mount}/decrypt/{name}</span></code> with <code class="docutils literal notranslate"><span class="pre">urllib.parse.quote</span></code>. That
+call leaves <code class="docutils literal notranslate"><span class="pre">/</span></code> and <code class="docutils literal notranslate"><span class="pre">..</span></code> intact, and urllib3 then removes the dot segments.
+A name such as <code class="docutils literal notranslate"><span class="pre">../../other-mount/decrypt/k</span></code> therefore reached another mount
+or API with the reader’s token. F-1 already keeps such names away from the
+provider. As defence in depth, the provider now refuses any name outside
+Vault’s grammar for Transit names (<code class="docutils literal notranslate"><span class="pre">\w(?:[\w.&#64;-]*\w)?</span></code>, ASCII) with
+<code class="docutils literal notranslate"><span class="pre">KEY_NOT_FOUND</span></code>, without calling hvac, in <code class="docutils literal notranslate"><span class="pre">describe_key</span></code>, wrap, unwrap, and
+for <code class="docutils literal notranslate"><span class="pre">health_key</span></code>. The Azure SDK rejects such names itself, which was tested.</p>
+</section>
+<section id="f-4-a-dishonest-custodian-blocked-recovery">
+<h3>F-4: a dishonest custodian blocked recovery<a class="headerlink" href="#f-4-a-dishonest-custodian-blocked-recovery" title="Link to this heading">¶</a></h3>
+<p>A custodian decrypts their own share and re-encrypts it to the ceremony. A
+dishonest one can therefore return anything. The integrity tag caught a
+wrong reconstruction, but recovery always combined the first releases it
+held. One bad release blocked recovery for good, whatever other releases
+arrived, and nobody learned whose it was.</p>
+<p>Shares decrypted by local identities are authenticated by their HPKE
+binding. So recovery now:</p>
+<ol class="arabic simple">
+<li><p>combines the local shares with each combination of released shares (at
+most C(16, 8) = 12,870), skipping any release of the wrong length, until
+the tag verifies;</p></li>
+<li><p>evaluates the recovered polynomial at every other released share’s point;</p></li>
+<li><p>discards each release that does not lie on that polynomial and lists its
+request (with the custodian’s key fingerprint) in
+<code class="docutils literal notranslate"><span class="pre">RecoveryCeremony.rejected</span></code>.</p></li>
+</ol>
+<p>With <code class="docutils literal notranslate"><span class="pre">threshold</span></code> honest releases among those received, recovery succeeds.</p>
+</section>
+<section id="f-9-google-cloud-kms-calls-outlived-the-policy-deadline">
+<h3>F-9: Google Cloud KMS calls outlived the policy deadline<a class="headerlink" href="#f-9-google-cloud-kms-calls-outlived-the-policy-deadline" title="Link to this heading">¶</a></h3>
+<p>Testing the provider through the real <code class="docutils literal notranslate"><span class="pre">google-cloud-kms</span></code> client exposed
+default call settings that the in-memory fakes could not show. <code class="docutils literal notranslate"><span class="pre">encrypt</span></code>,
+<code class="docutils literal notranslate"><span class="pre">decrypt</span></code>, and the <code class="docutils literal notranslate"><span class="pre">get_*</span></code> calls retry by default for up to 60 seconds, with
+a 60-second timeout; <code class="docutils literal notranslate"><span class="pre">decapsulate</span></code> has no default timeout at all. Because
+the provider called the client without arguments, three things followed:</p>
+<ul class="simple">
+<li><p>Its calls ignored the operation’s deadline.</p></li>
+<li><p>The library’s retries multiplied the policy’s bounded attempts, so
+<code class="docutils literal notranslate"><span class="pre">provider_max_attempts=5</span></code> could mean five minutes.</p></li>
+<li><p>A stuck <code class="docutils literal notranslate"><span class="pre">Decapsulate</span></code> could hang an open indefinitely.</p></li>
+</ul>
+<p><strong>Decision.</strong> Every call passes <code class="docutils literal notranslate"><span class="pre">retry=None</span></code> and a <code class="docutils literal notranslate"><span class="pre">timeout</span></code> of the seconds
+left before the <code class="docutils literal notranslate"><span class="pre">ProviderRequest</span></code> deadline (60 without one). A request whose
+deadline has passed is not sent; it fails with a retryable
+<code class="docutils literal notranslate"><span class="pre">PROVIDER_TIMEOUT</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_gcp_kms_client.py</span></code> drives the provider through
+the real client, whose method table carries the library’s real defaults, over
+an in-process transport. Requests are the official proto types, and
+responses are real protos with real enums and wrappers. Seven of its tests
+fail on the previous code and pass now.</p>
+<p>Azure’s SDK takes retry and timeout options per call, which F-10 below uses.
+boto3 and hvac take them only on the client; see the residual risks.</p>
+</section>
+<section id="f-10-and-f-11-the-azure-provider-against-the-real-sdk">
+<h3>F-10 and F-11: the Azure provider against the real SDK<a class="headerlink" href="#f-10-and-f-11-the-azure-provider-against-the-real-sdk" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_azure_keyvault_client.py</span></code> drives the provider
+through the real <code class="docutils literal notranslate"><span class="pre">KeyClient</span></code> and <code class="docutils literal notranslate"><span class="pre">CryptographyClient</span></code>. Calls go through
+azure-core’s real pipeline (Key Vault challenge authentication,
+<code class="docutils literal notranslate"><span class="pre">RetryPolicy</span></code>, <code class="docutils literal notranslate"><span class="pre">RequestsTransport</span></code>) down to a <code class="docutils literal notranslate"><span class="pre">requests</span></code> adapter, which
+answers the Key Vault REST API in process with real RSA-OAEP-256.</p>
+<ul class="simple">
+<li><p><strong>F-11.</strong> The provider read key operations and key types with <code class="docutils literal notranslate"><span class="pre">str()</span></code>. The
+SDK’s <code class="docutils literal notranslate"><span class="pre">KeyOperation</span></code> and <code class="docutils literal notranslate"><span class="pre">KeyType</span></code> are <code class="docutils literal notranslate"><span class="pre">str</span></code> enums, and from Python 3.11
+<code class="docutils literal notranslate"><span class="pre">str(KeyOperation.wrap_key)</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;KeyOperation.wrap_key&quot;</span></code>, not
+<code class="docutils literal notranslate"><span class="pre">&quot;wrapKey&quot;</span></code>. With the real SDK, every Azure key therefore described
+without wrap capability, and sealing to Azure failed on every supported
+Python version. The fakes returned plain strings and never showed it.
+Enum members are now read by <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p></li>
+<li><p><strong>F-10.</strong> Unless the caller had configured otherwise, the SDK’s default
+<code class="docutils literal notranslate"><span class="pre">RetryPolicy</span></code> (ten retries, backoff of up to two minutes, a seven-day
+overall timeout) stacked on the policy’s retries. The provider now passes
+<code class="docutils literal notranslate"><span class="pre">retry_total=0</span></code> and connection and read timeouts of the time left on every
+call, and a passed deadline is not sent.</p></li>
+</ul>
+<p>On the previous code, all ten of the file’s tests fail. With only F-11’s fix
+applied, the four that cover F-10 still fail: hidden retries swallowed 503
+and 504, and an expired deadline was sent.</p>
+</section>
+<section id="f-12-the-aws-provider-against-the-real-sdk">
+<h3>F-12: the AWS provider against the real SDK<a class="headerlink" href="#f-12-the-aws-provider-against-the-real-sdk" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_aws_kms_client.py</span></code> drives the provider
+through a real boto3 KMS client. botocore validates each request against the
+KMS service model, serializes it, signs it with SigV4, runs its retry
+handler, and parses every response and error document; an in-process KMS
+answers at the <code class="docutils literal notranslate"><span class="pre">before-send</span></code> hook.</p>
+<ul class="simple">
+<li><p><strong>Stacked retries.</strong> botocore’s <code class="docutils literal notranslate"><span class="pre">max_attempts</span></code> counts retries, not
+attempts, and normalizes <code class="docutils literal notranslate"><span class="pre">{&quot;max_attempts&quot;:</span> <span class="pre">1}</span></code> to two total attempts. With
+the configuration the package recommended, a throttled seal under the
+default policy sent six requests instead of three; with botocore’s
+defaults, nine. The provider now reads the client’s effective retry
+configuration and refuses any client that makes more than one attempt per
+call, naming <code class="docutils literal notranslate"><span class="pre">{&quot;total_max_attempts&quot;:</span> <span class="pre">1}</span></code>. Clients that are not botocore
+clients, such as test doubles, are not checked.</p></li>
+<li><p><strong>Credentials.</strong> botocore raises <code class="docutils literal notranslate"><span class="pre">NoCredentialsError</span></code> and its relatives
+before any request is sent. They were reported as <code class="docutils literal notranslate"><span class="pre">PROVIDER_UNAVAILABLE</span></code>
+and are now <code class="docutils literal notranslate"><span class="pre">PROVIDER_AUTH_FAILED</span></code>, not retryable.</p></li>
+</ul>
+<p>On the previous code, five of the file’s tests fail: the four client
+configurations that retry are accepted, and missing credentials are
+reported as unavailable. The other tests confirm, through the real client,
+F-1 (a key the reader’s credentials can use but does not trust receives no
+<code class="docutils literal notranslate"><span class="pre">Decrypt</span></code>), F-2 (<code class="docutils literal notranslate"><span class="pre">Decrypt</span></code> is pinned to the recorded key ARN), the binding,
+the error mapping of every KMS error document, escrow fallback for a
+disabled key, grant tokens, and the health check.</p>
+</section>
+<section id="f-5-to-f-8">
+<h3>F-5 to F-8<a class="headerlink" href="#f-5-to-f-8" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><strong>F-5.</strong> An envelope may carry 32 recipients that all name one trusted
+key. Each key version (provider, key, version) is now tried at most once.</p></li>
+<li><p><strong>F-6.</strong> <code class="docutils literal notranslate"><span class="pre">inspect</span></code> text output printed the envelope’s <code class="docutils literal notranslate"><span class="pre">policy_id</span></code> raw. The
+format rejects C0 controls, but C1 controls such as CSI (U+009B) and
+bidirectional overrides such as U+202E could reach the terminal. They are
+now escaped.</p></li>
+<li><p><strong>F-7.</strong> The JavaScript README now shows <code class="docutils literal notranslate"><span class="pre">unwrap</span></code> skipping untrusted
+<code class="docutils literal notranslate"><span class="pre">keyId</span></code>s and explains why.</p></li>
+<li><p><strong>F-8.</strong> <code class="docutils literal notranslate"><span class="pre">tests/vectors/**</span></code> and <code class="docutils literal notranslate"><span class="pre">conformance/**</span></code> are <code class="docutils literal notranslate"><span class="pre">-text</span></code>, so no
+checkout rewrites their bytes. A contract test pins the rule.</p></li>
+</ul>
+</section>
+</section>
+<section id="components-reviewed-without-findings">
+<h2>Components reviewed without findings<a class="headerlink" href="#components-reviewed-without-findings" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>Suite 1.</strong> An HKDF-SHA-512 schedule, a 256-bit key commitment, STREAM
+nonces, and AAD with the final flag.</p></li>
+<li><p><strong>The envelope parser.</strong> Every length is checked before it is read, and
+the protected preamble is bound.</p></li>
+<li><p><strong>Range-read truncation.</strong> A record boundary moved by truncation fails
+authentication as a final record.</p></li>
+<li><p><strong>The audit chain.</strong></p>
+<ul>
+<li><p>Records must be canonical JSON without duplicate keys.</p></li>
+<li><p>Each signature has one valid base64url spelling.</p></li>
+<li><p>The verifying key’s type fixes the schema, and checkpoints detect
+truncation.</p></li>
+</ul>
+</li>
+<li><p><strong>The canonical context encoding.</strong></p></li>
+<li><p><strong>Retry classification and deadlines.</strong></p></li>
+<li><p><strong>The filesystem sink.</strong></p>
+<ul>
+<li><p>Operations are relative to a directory descriptor, with <code class="docutils literal notranslate"><span class="pre">O_NOFOLLOW</span></code> on
+each component.</p></li>
+<li><p>Temporaries are created with <code class="docutils literal notranslate"><span class="pre">O_EXCL</span></code> and mode 0600 from the start.</p></li>
+<li><p>Commits use no-replace links, and Windows reparse points are rejected.</p></li>
+</ul>
+</li>
+<li><p><strong>The CLI’s secret handling.</strong> Secrets come only from a descriptor or
+stdin, never from argv or the environment.</p></li>
+<li><p><strong>The JavaScript reader.</strong> Its comparisons are constant-time.</p></li>
+<li><p><strong>COSE-HPKE.</strong> Covered by RFC-0030’s vectors, differential tests, and
+mutation run.</p></li>
+</ul>
+</section>
+<section id="mutation-testing">
+<h2>Mutation testing<a class="headerlink" href="#mutation-testing" title="Link to this heading">¶</a></h2>
+<p>The harness made 425 mutants in twelve modules. The first run, on
+<code class="docutils literal notranslate"><span class="pre">18211e6</span></code>, was stopped after 95 so the rest could run on the fixed code;
+killed mutants of unchanged files were carried over, and survivors were
+run again once the gaps were closed.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Module</p></th>
+<th class="head text-right"><p>Mutants</p></th>
+<th class="head text-right"><p>Detected</p></th>
+<th class="head text-right"><p>Equivalent</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">envelope/codec.py</span></code></p></td>
+<td class="text-right"><p>78</p></td>
+<td class="text-right"><p>74</p></td>
+<td class="text-right"><p>4</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">envelope/suites.py</span></code></p></td>
+<td class="text-right"><p>10</p></td>
+<td class="text-right"><p>10</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">_internal/cbor.py</span></code></p></td>
+<td class="text-right"><p>34</p></td>
+<td class="text-right"><p>31</p></td>
+<td class="text-right"><p>3</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">protector.py</span></code></p></td>
+<td class="text-right"><p>86</p></td>
+<td class="text-right"><p>78</p></td>
+<td class="text-right"><p>8</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">context.py</span></code></p></td>
+<td class="text-right"><p>7</p></td>
+<td class="text-right"><p>6</p></td>
+<td class="text-right"><p>1</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cose/__init__.py</span></code></p></td>
+<td class="text-right"><p>57</p></td>
+<td class="text-right"><p>54</p></td>
+<td class="text-right"><p>3</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cose/_hpke.py</span></code></p></td>
+<td class="text-right"><p>8</p></td>
+<td class="text-right"><p>6</p></td>
+<td class="text-right"><p>2</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cose/_cbor.py</span></code></p></td>
+<td class="text-right"><p>18</p></td>
+<td class="text-right"><p>16</p></td>
+<td class="text-right"><p>2</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">providers/hpke.py</span></code></p></td>
+<td class="text-right"><p>22</p></td>
+<td class="text-right"><p>12</p></td>
+<td class="text-right"><p>10</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">providers/quorum.py</span></code></p></td>
+<td class="text-right"><p>54</p></td>
+<td class="text-right"><p>45</p></td>
+<td class="text-right"><p>9</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">providers/hierarchical.py</span></code></p></td>
+<td class="text-right"><p>32</p></td>
+<td class="text-right"><p>30</p></td>
+<td class="text-right"><p>2</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">audit/chain.py</span></code></p></td>
+<td class="text-right"><p>19</p></td>
+<td class="text-right"><p>15</p></td>
+<td class="text-right"><p>4</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Total</strong></p></td>
+<td class="text-right"><p><strong>425</strong></p></td>
+<td class="text-right"><p><strong>377 (88.7%)</strong></p></td>
+<td class="text-right"><p><strong>48</strong></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Every survivor was read against the code, and each one closed a test gap
+or is equivalent.</p>
+<ul>
+<li><p><strong>Test gaps, now closed (70 mutants).</strong> The new tests are in
+<code class="docutils literal notranslate"><span class="pre">tests/unit/test_codec_boundaries.py</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tests/integration/test_policy_limits_exact.py</span></code>, and additions to the
+COSE, context, hierarchical, quorum, and trusted-key tests.</p>
+<ul class="simple">
+<li><p>Every parser and policy limit at its exact value and one past it.</p></li>
+<li><p>Canonical CBOR widths at each boundary.</p></li>
+<li><p>A header without label 7, and an envelope with no records.</p></li>
+<li><p>A range read at exactly the end of a truncated envelope, which must not
+pass as “no more data”.</p></li>
+<li><p>An exact alias-cache expiry.</p></li>
+<li><p>COSE: <code class="docutils literal notranslate"><span class="pre">kty</span></code> true with an OKP curve, <code class="docutils literal notranslate"><span class="pre">alg</span></code> 35.0, an EC2 key with <code class="docutils literal notranslate"><span class="pre">x</span></code> and
+<code class="docutils literal notranslate"><span class="pre">d</span></code> but no <code class="docutils literal notranslate"><span class="pre">y</span></code>, and integers passed as data.</p></li>
+<li><p>An empty context key.</p></li>
+<li><p>Released shares of 1 and 8,192 bytes, and padded ceremony messages.</p></li>
+<li><p>Hierarchical construction bounds and an exactly full cache.</p></li>
+</ul>
+</li>
+<li><p><strong>Equivalent (48).</strong> Each check is redundant: deleting it or moving its
+bound changes no outcome, because the same input is refused next, with the
+same error type and code.</p>
+<ul class="simple">
+<li><p><strong>Strict CBOR decoder.</strong> Its container-length and <code class="docutils literal notranslate"><span class="pre">_take</span></code> guards are
+backed by the end-of-input check. The COSE decoder’s are backed the
+same way.</p></li>
+<li><p><strong>Envelope parser.</strong> <code class="docutils literal notranslate"><span class="pre">header_length</span> <span class="pre">==</span> <span class="pre">0</span></code> is backed by the empty-CBOR
+failure, and the map-type checks by the label checks that follow.</p></li>
+<li><p><strong>Argument checks.</strong> In <code class="docutils literal notranslate"><span class="pre">Protector</span></code>, <code class="docutils literal notranslate"><span class="pre">bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">len</span></code> raise
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code> themselves.</p></li>
+<li><p><strong>Key encodings.</strong> HPKE validates them in pyca/cryptography.</p></li>
+<li><p><strong>Quorum bodies.</strong> The integrity tag covers the whole wrapped quorum
+body, so its header and length checks never decide alone.</p></li>
+<li><p><strong>Audit chain.</strong> ML-DSA rejects an empty signature, and canonical
+re-encoding rejects duplicate keys.</p></li>
+<li><p><strong>Text and PEM size bounds.</strong> In the HPKE provider, their exact
+values cannot be valid input.</p></li>
+<li><p><strong>Comparisons whose equal case cannot occur.</strong></p></li>
+</ul>
+<p>These checks are kept on purpose: they fail early, bound work before
+allocation, and give the specific error.</p>
+</li>
+</ul>
+<section id="provider-distributions">
+<h3>Provider distributions<a class="headerlink" href="#provider-distributions" title="Link to this heading">¶</a></h3>
+<p>A second run applied the same operators to the five provider distributions,
+with each package’s tests, including the real-SDK tests.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head text-right"><p>Mutants</p></th>
+<th class="head text-right"><p>Detected</p></th>
+<th class="head text-right"><p>Equivalent</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cryptography-suite-aws-kms</span></code></p></td>
+<td class="text-right"><p>14</p></td>
+<td class="text-right"><p>14</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cryptography-suite-gcp-kms</span></code></p></td>
+<td class="text-right"><p>20</p></td>
+<td class="text-right"><p>19</p></td>
+<td class="text-right"><p>1</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cryptography-suite-azure-keyvault</span></code></p></td>
+<td class="text-right"><p>16</p></td>
+<td class="text-right"><p>16</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cryptography-suite-hashicorp-vault</span></code></p></td>
+<td class="text-right"><p>18</p></td>
+<td class="text-right"><p>18</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cryptography-suite-opentelemetry</span></code></p></td>
+<td class="text-right"><p>7</p></td>
+<td class="text-right"><p>7</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Total</strong></p></td>
+<td class="text-right"><p><strong>75</strong></p></td>
+<td class="text-right"><p><strong>74</strong></p></td>
+<td class="text-right"><p><strong>1</strong></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The first pass left nine survivors. Eight were test gaps, all at an exact
+boundary, now closed in <code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_provider_boundaries.py</span></code>:</p>
+<ul class="simple">
+<li><p>a deadline reached exactly, refused before the SDK is called (Google
+Cloud, Azure);</p></li>
+<li><p>a KEM ciphertext no longer than its encapsulation, refused without a
+<code class="docutils literal notranslate"><span class="pre">Decapsulate</span></code> call (Google Cloud);</p></li>
+<li><p>an Azure key version that expires, or becomes valid, at the current
+instant;</p></li>
+<li><p>both bounds of the OpenTelemetry sink’s queue.</p></li>
+</ul>
+<p>The equivalent mutant extends the HKDF-Expand loop of the Google Cloud KEM
+key schedule by one block, which the truncation that follows discards.</p>
+</section>
+</section>
+<section id="test-and-validation-requirements">
+<h2>Test and validation requirements<a class="headerlink" href="#test-and-validation-requirements" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Test file</p></th>
+<th class="head"><p>Covers</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/integration/test_trusted_keys.py</span></code></p></td>
+<td><p>F-1 and F-5 on every opening path: an envelope under an untrusted key never reaches the provider; untrusted recipients are skipped; version pinning; alias resolution, caching, expiry, and re-pointing; resolution failures; descriptions for another provider; argument validation; one attempt per key version.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_aws_kms.py</span></code></p></td>
+<td><p>F-1 and F-2 for AWS.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_gcp_kms_post_quantum.py</span></code></p></td>
+<td><p>F-2 for Google Cloud.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_hashicorp_vault.py</span></code></p></td>
+<td><p>F-3.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/integration/test_quorum_ceremony.py</span></code></p></td>
+<td><p>F-4.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/cli/test_cli.py</span></code></p></td>
+<td><p>F-6.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/contract/test_trust_claims.py</span></code></p></td>
+<td><p>F-8.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_gcp_kms_client.py</span></code></p></td>
+<td><p>F-9, and the Google Cloud provider through the real client.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_azure_keyvault_client.py</span></code></p></td>
+<td><p>F-10, F-11, and the Azure provider through the real SDK pipeline.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_aws_kms_client.py</span></code></p></td>
+<td><p>F-12, and the AWS provider through the real boto3 client.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tests/unit/test_codec_boundaries.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/integration/test_policy_limits_exact.py</span></code></p></td>
+<td><p>Mutation-testing gaps.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tests/provider_packages/test_provider_boundaries.py</span></code></p></td>
+<td><p>Mutation-testing gaps in the provider distributions.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Each finding’s regression test fails on <code class="docutils literal notranslate"><span class="pre">18211e6</span></code> and passes after the
+fix; this was verified by running the tests against that commit. The suite
+stays at 100% line and branch coverage. The COSE decoders survived about
+1.7 million fuzzed calls (288,000 inputs, six decoders each), and the
+envelope reading paths 165,000 (27,500 corrupted envelopes, six paths
+each), with no exception outside the typed errors.</p>
+</section>
+<section id="residual-risks-and-recommendations">
+<h2>Residual risks and recommendations<a class="headerlink" href="#residual-risks-and-recommendations" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>Alias re-pointing.</strong> After an alias is re-pointed, envelopes under its
+old key open through the alias only until the five-minute cache expires.
+List retired keys in <code class="docutils literal notranslate"><span class="pre">decryption_keys</span></code> before re-pointing.</p></li>
+<li><p><strong>No sender authentication.</strong> Base-mode HPKE recipients, including
+COSE-HPKE and escrow, authenticate the recipient, not the sender: anyone
+holding the public key can seal to it. When the origin matters, sign the
+envelope or keep the HPKE recipient as escrow next to a KMS primary.</p></li>
+<li><p><strong>Per-client timeouts (AWS, Vault).</strong> boto3 and hvac take timeouts only
+when the client is built, so the policy’s deadline is checked between
+attempts but cannot cut a call in flight short. botocore defaults to 60
+seconds to connect and 60 to read, and hvac to 30. Both packages’ READMEs
+build the client with timeouts well inside the default and enterprise
+deadline of 30 seconds; the AWS provider also enforces a single attempt
+(F-12).</p></li>
+<li><p><strong>No independent audit yet.</strong> An external audit of the format, the suite,
+and these providers remains the release gate for 4.0.0.</p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../release-readiness.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Release Readiness</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../security/runbook-exercises.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Runbook Exercises</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2024-2026, Mojtaba Zaferanloo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">RFC-0031: Security Audit of the v4 Product Branch</a><ul>
+<li><a class="reference internal" href="#scope-and-method">Scope and method</a></li>
+<li><a class="reference internal" href="#findings">Findings</a><ul>
+<li><a class="reference internal" href="#f-1-an-envelope-under-the-attacker-s-key-opened-as-authentic">F-1: an envelope under the attacker’s key opened as authentic</a></li>
+<li><a class="reference internal" href="#f-2-the-key-used-must-be-the-key-the-key-id-names">F-2: the key used must be the key the <code class="docutils literal notranslate"><span class="pre">key_id</span></code> names</a></li>
+<li><a class="reference internal" href="#f-3-vault-key-names-in-request-paths">F-3: Vault key names in request paths</a></li>
+<li><a class="reference internal" href="#f-4-a-dishonest-custodian-blocked-recovery">F-4: a dishonest custodian blocked recovery</a></li>
+<li><a class="reference internal" href="#f-9-google-cloud-kms-calls-outlived-the-policy-deadline">F-9: Google Cloud KMS calls outlived the policy deadline</a></li>
+<li><a class="reference internal" href="#f-10-and-f-11-the-azure-provider-against-the-real-sdk">F-10 and F-11: the Azure provider against the real SDK</a></li>
+<li><a class="reference internal" href="#f-12-the-aws-provider-against-the-real-sdk">F-12: the AWS provider against the real SDK</a></li>
+<li><a class="reference internal" href="#f-5-to-f-8">F-5 to F-8</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#components-reviewed-without-findings">Components reviewed without findings</a></li>
+<li><a class="reference internal" href="#mutation-testing">Mutation testing</a><ul>
+<li><a class="reference internal" href="#provider-distributions">Provider distributions</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#test-and-validation-requirements">Test and validation requirements</a></li>
+<li><a class="reference internal" href="#residual-risks-and-recommendations">Residual risks and recommendations</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=234ec39e"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>
