@@ -50,10 +50,10 @@ so the goal is to end with post-quantum recipients only:
 
 1. Seal new data to the hybrid key, for example as an additional recipient
    next to the current primary key.
-2. Rewrap existing envelopes to it. `rewrap` replaces a recipient without
-   touching the ciphertext.
+2. Rewrap existing envelopes to it, or re-encrypt them (below). `rewrap`
+   replaces a recipient without touching the ciphertext.
 3. Remove classical recipients, keeping them in `decryption_keys` until the
-   rewrap is complete.
+   rewrap or re-encryption is complete.
 
 <!-- requires: post-quantum -->
 ```python
@@ -70,6 +70,27 @@ pq = Protector(
 upgraded = pq.rewrap(legacy_envelope, destination_key=key)
 assert [r.key_id for r in pq.inspect(upgraded).recipients] == ["archive"]
 ```
+
+**Rewrap changes who can unwrap, not the data key.** `rewrap` wraps the
+same data key (DEK) for the hybrid recipient. Envelopes stored after the
+rewrap are protected by it, but a copy of an envelope captured before the
+rewrap is still protected only by the old classical recipient: whoever later
+breaks that recipient recovers the data key, which opens that copy and the
+rewrapped envelope alike, because both hold the same ciphertext. Where such a
+copy may exist, because the envelope was sent or stored where it could have
+been recorded, re-encrypt instead of rewrapping: open and seal again, which
+creates a new data key.
+
+<!-- requires: post-quantum -->
+```python
+reencrypted = pq.seal(pq.open(legacy_envelope, context=context), context=context)
+assert [r.key_id for r in pq.inspect(reencrypted).recipients] == ["archive"]
+assert pq.open(reencrypted, context=context) == b"sealed before the migration"
+```
+
+Re-encryption needs the context and decrypts the content, so it runs where
+the application runs; `rewrap` needs neither. The same distinction applies
+to a compromised key ([Incident runbooks](runbooks.md)).
 
 ## Keys in a key service
 
