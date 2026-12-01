@@ -12,10 +12,15 @@ style is in [STYLEGUIDE.md](STYLEGUIDE.md).
 ```bash
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
-python -m pip install -r requirements-dev.txt
-python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
+python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+python -m pip install --no-deps --no-build-isolation -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 pre-commit install
 ```
+
+`requirements-dev.txt` holds every package the checks need, the package's
+runtime dependency, and its build backend, pinned by hash for Linux, macOS,
+and Windows on CPython 3.11 to 3.15; the packages themselves then install
+without dependencies (see [Dependencies](#dependencies)).
 
 Python 3.11 or newer is required. The JavaScript implementation needs
 Node.js 20 or newer (`cd interop/javascript && npm test`).
@@ -103,6 +108,31 @@ on any warning.
 - Pull requests that touch cryptography, key handling, or parsing include a
   **Threat considerations** section: what an attacker controls, what could
   go wrong, and how the change prevents it.
+
+## Dependencies
+
+Every `pip install` in CI is pinned (RFC-0036 gate 7): it installs a hashed
+lock with `--require-hashes`, a wheel, or a package from this repository
+with `--no-deps`. `tests/unit/test_dependency_locks.py` fails on any other
+form. The locks:
+
+| File | Installs | Written by |
+|---|---|---|
+| `requirements-dev.txt` | checks, tests, runtime dependency, build backend | `tools/update_locks.py` |
+| `requirements-release.txt` | the release checks (twine, the SBOM) | `tools/update_locks.py` |
+| `.github/requirements-oldest.txt` | the oldest supported `cryptography` | `tools/update_locks.py` |
+| `requirements-build.txt` | the release build | by hand |
+| `requirements-docs.txt` | the documentation build | `tools/update_docs_lock.py` |
+| `fuzz/requirements.txt` | the fuzzers' runtime dependencies | by hand |
+
+Dependabot raises versions in the locks and their hashes. When an upgrade
+needs a package the lock does not have, `--require-hashes` fails; rerun
+`python tools/update_locks.py`, which keeps the versions already locked and
+adds what is missing. To add a tool, add it to the roots in
+`tools/update_locks.py`; to move one version, run it with
+`--upgrade-package <name>`. Raising the `cryptography` floor in
+`pyproject.toml` needs a rerun too, and the oldest-dependencies job's
+version check in `quality-gate.yml`.
 
 ## Releases
 

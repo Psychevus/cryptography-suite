@@ -48,8 +48,8 @@ jobs:
 
       - name: Install
         run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
+          python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+          python -m pip install --no-deps --no-build-isolation -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 
       - name: Report filesystem capabilities
         run: >-
@@ -102,7 +102,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install coverage
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
 
       - name: Download coverage data
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

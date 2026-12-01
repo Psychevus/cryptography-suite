@@ -68,8 +68,8 @@ jobs:
         # The same environment as the quality gate: the test suite and the
         # type check cover the provider distributions too.
         run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip install -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
+          python -m pip install --require-hashes --only-binary :all: -r requirements-dev.txt
+          python -m pip install --no-deps --no-build-isolation -e . -e packages/cryptography-suite-aws-kms -e packages/cryptography-suite-gcp-kms -e packages/cryptography-suite-azure-keyvault -e packages/cryptography-suite-hashicorp-vault -e packages/cryptography-suite-opentelemetry
 
       - name: The tagged commit is on main
         # A tag pushed on an unreviewed commit must not release (SC-3).
@@ -186,7 +186,7 @@ jobs:
         run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
 
       - name: Install release tooling
-        run: python -m pip install -r requirements-release.txt
+        run: python -m pip install --require-hashes --only-binary :all: -r requirements-release.txt
 
       - name: Check distributions
         run: python -m twine check --strict dist/*.whl dist/*.tar.gz
