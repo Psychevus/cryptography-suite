@@ -19,9 +19,11 @@ fuzzers unless its exact bytes were recorded here first:
     the directories Dependabot updates, which would otherwise raise it.
 
 Versions already in a lock are kept, so Dependabot's upgrades survive a
-rerun; the build backend follows ``requirements-build.txt``. Anything new
-resolves to the newest version that has a wheel for the environment. Hashes
-are PyPI's published SHA-256 digests of every file of the chosen version.
+rerun. A package ``requirements-build.txt`` pins gets exactly that version
+in every lock, with ``--upgrade`` too: that file is maintained by hand, and
+two locks installed in one job must agree. Anything new resolves to the
+newest final release that has a wheel for the environment. Hashes are
+PyPI's published SHA-256 digests of every file of the chosen version.
 
     python tools/update_locks.py                  # rewrite every lock
     python tools/update_locks.py --upgrade        # re-resolve to the newest
@@ -58,7 +60,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PYPI = "https://pypi.org"
 PYTHONS = ("3.11", "3.12", "3.13", "3.14", "3.15")
 PLATFORMS = ("linux", "darwin", "win32")
-# Pins the build backend to the release build's versions.
+# Maintained by hand; every lock uses its versions of the packages it pins.
 BUILD_LOCK = ROOT / "requirements-build.txt"
 
 DEV_ROOTS = (
@@ -273,9 +275,16 @@ def resolve(
     roots: Iterable[Requirement],
     environment: Environment,
     preferred: dict[str, Version],
+    required: dict[str, Version] | None = None,
 ) -> dict[str, tuple[Version, set[str]]]:
-    """The closure of ``roots`` in ``environment``: name -> (version, parents)."""
-    learned: dict[str, SpecifierSet] = {}
+    """The closure of ``roots`` in ``environment``: name -> (version, parents).
+
+    A package in ``required`` gets exactly that version, or the resolution
+    fails; a package in ``preferred`` keeps its version where it fits.
+    """
+    learned = {
+        name: SpecifierSet(f"=={version}") for name, version in (required or {}).items()
+    }
     roots = list(roots)
     for _ in range(50):
         chosen: dict[str, Version] = {}
@@ -401,7 +410,6 @@ def locks() -> list[Lock]:
     every = tuple(
         Environment(platform, python) for platform in PLATFORMS for python in PYTHONS
     )
-    build = _pins(BUILD_LOCK)
     return [
         Lock(
             ROOT / "requirements-dev.txt",
@@ -418,7 +426,6 @@ def locks() -> list[Lock]:
             ),
             DEV_ROOTS,
             every,
-            {name: build[name] for name in ("setuptools", "wheel")},
         ),
         Lock(
             ROOT / "requirements-release.txt",
@@ -501,16 +508,17 @@ def main(argv: list[str] | None = None) -> int:
     upgrade = {canonicalize_name(name) for name in arguments.upgrade_package}
     written: dict[str, Version] = {}
     for lock in locks():
-        # Keep this lock's versions, then agree with the build lock and with
-        # the locks written before it, so that installing two of them in one
-        # job changes nothing the first installed.
+        # Keep this lock's versions, and agree with the locks written before
+        # it, so that installing two of them in one job changes nothing the
+        # first installed. requirements-build.txt is maintained by hand and
+        # wins over both, with --upgrade too.
         preferred: dict[str, Version] = {}
         if not arguments.upgrade:
             preferred.update(written)
-            preferred.update(_pins(BUILD_LOCK))
             preferred.update(_pins(lock.path))
         for name in upgrade:
             preferred.pop(name, None)
+        required = _pins(BUILD_LOCK)
         roots = []
         for text in lock.roots:
             requirement = Requirement(text)
@@ -522,7 +530,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             roots.append(requirement)
         resolved = {
-            environment: resolve(roots, environment, preferred)
+            environment: resolve(roots, environment, preferred, required)
             for environment in lock.environments
         }
         lock.path.write_text(render(lock, resolved), encoding="utf-8", newline="\n")

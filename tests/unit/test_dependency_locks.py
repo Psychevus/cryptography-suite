@@ -16,7 +16,10 @@ from typing import Any
 
 import pytest
 from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.tags import Tag
 from packaging.utils import canonicalize_name
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL: dict[str, Any] = runpy.run_path(str(ROOT / "tools" / "update_locks.py"))
@@ -171,3 +174,61 @@ def test_markers_select_exactly_the_environments_that_need_a_package() -> None:
         selector = Requirement(f"demo; {marker(found, every)}").marker
         assert selector is not None
         assert {item for item in every if selector.evaluate(item.markers)} == found
+
+
+def _index(monkeypatch: pytest.MonkeyPatch, packages: dict[str, Any]) -> None:
+    """Serve ``packages`` ({name: {version: [requirement, ...]}}) as PyPI."""
+    release, wheel = TOOL["Release"], frozenset({Tag("py3", "none", "any")})
+    files = {
+        name: tuple(
+            release(
+                f"{name}-{v}-py3-none-any.whl",
+                Version(v),
+                "0" * 64,
+                SpecifierSet(),
+                wheel,
+            )
+            for v in versions
+        )
+        for name, versions in packages.items()
+    }
+    names = TOOL["resolve"].__globals__  # runpy returns a copy; patch the real one
+    monkeypatch.setitem(names, "releases", lambda name: files[name])
+    monkeypatch.setitem(
+        names,
+        "requires",
+        lambda name, version: tuple(map(Requirement, packages[name][str(version)])),
+    )
+
+
+def test_the_build_lock_wins_over_the_lock_s_own_pins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A shared dependency moved in requirements-build.txt must move in every
+    # lock on the next run, even when the lock still holds the old version.
+    _index(
+        monkeypatch,
+        {
+            "tool": {"1.0": ["packaging>=1"]},
+            "packaging": {"1.0": [], "2.0": [], "3.0": []},
+        },
+    )
+    linux = TOOL["Environment"]("linux", "3.13")
+    resolved = TOOL["resolve"](
+        [Requirement("tool")],
+        linux,
+        {"packaging": Version("1.0")},
+        {"packaging": Version("2.0")},
+    )
+    assert resolved["packaging"][0] == Version("2.0")
+    # Without a build pin, the lock's own version is kept, not the newest.
+    kept = TOOL["resolve"]([Requirement("tool")], linux, {"packaging": Version("1.0")})
+    assert kept["packaging"][0] == Version("1.0")
+    # A build pin nothing else allows is an error, not a silent other version.
+    with pytest.raises(SystemExit, match="packaging"):
+        TOOL["resolve"](
+            [Requirement("tool"), Requirement("packaging<2")],
+            linux,
+            {},
+            {"packaging": Version("2.0")},
+        )
