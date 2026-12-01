@@ -10,9 +10,10 @@ is accepted, the control that limits it, and the date by which it is
 reviewed again. A review either accepts it again with a new date, or fixes
 it and moves it to the closed list below.
 
-The release workflow refuses to publish while any entry has expired
-(`tools/release_lint.py`), and `tests/contract/test_risk_register.py`
-checks that every residual risk of RFC-0031 and RFC-0035 is listed. Until a
+The release workflow refuses to publish while any accepted risk has expired
+(`tools/release_lint.py --publishing`), and
+`tests/contract/test_risk_register.py` checks that every residual risk of
+RFC-0031 and RFC-0035 is listed, as accepted or as closed. Until a
 second maintainer joins, the maintainer (Psychevus) holds both roles named
 as owners.
 
@@ -34,4 +35,6 @@ as owners.
 
 ## Closed
 
-None yet. A risk that is fixed moves here with the change that fixed it.
+None yet. A risk that is fixed moves here and keeps its ID, as a row with
+five columns: ID, risk, source, the change that fixed it, and the date it
+closed.

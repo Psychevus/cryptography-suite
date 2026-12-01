@@ -6,8 +6,11 @@ Every distribution released together (the core and each provider under
 the version in ``--expect-version`` (normally the tag without its ``v``),
 together with the CycloneDX SBOM. Nothing else may be uploaded to PyPI.
 
-No accepted risk in ``docs/v4/security/risk-register.md`` may have passed
-its review date (RFC-0036 gate 3): review it, then release.
+With ``--publishing``, which only the release workflow passes, no accepted
+risk in ``docs/v4/security/risk-register.md`` may have passed its review
+date (RFC-0036 gate 3): review it, then release. The rehearsal on every pull
+request leaves it out, so an expired entry blocks a publication and not
+unrelated work.
 """
 
 from __future__ import annotations
@@ -23,14 +26,14 @@ DIST = ROOT / "dist"
 REGISTER = ROOT / "docs" / "v4" / "security" / "risk-register.md"
 
 
-def accepted_risks(text: str) -> list[list[str]]:
-    """The cells of each row of the register's table of accepted risks."""
+def register_rows(text: str, section: str) -> list[list[str]]:
+    """The cells of each risk in one section of the register."""
     rows = []
-    accepted = False
+    current = None
     for line in text.splitlines():
         if line.startswith("## "):
-            accepted = line == "## Accepted"
-        elif accepted and line.startswith("| RR-"):
+            current = line.removeprefix("## ")
+        elif current == section and line.startswith("| RR-"):
             rows.append([cell.strip() for cell in line.strip("|").split("|")])
     return rows
 
@@ -38,7 +41,7 @@ def accepted_risks(text: str) -> list[list[str]]:
 def expired_risks(text: str, today: date) -> list[str]:
     """Accepted risks past their review date, or without a readable one."""
     problems = []
-    for cells in accepted_risks(text):
+    for cells in register_rows(text, "Accepted"):
         try:
             expires = date.fromisoformat(cells[-1])
         except ValueError:
@@ -52,7 +55,13 @@ def expired_risks(text: str, today: date) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expect-version", required=True)
-    version = parser.parse_args().expect_version
+    parser.add_argument(
+        "--publishing",
+        action="store_true",
+        help="also refuse accepted risks past their review date",
+    )
+    arguments = parser.parse_args()
+    version = arguments.expect_version
     errors: list[str] = []
 
     names = ["cryptography_suite"] + [
@@ -76,8 +85,9 @@ def main() -> int:
         if document.get("bomFormat") != "CycloneDX":
             errors.append("dist/sbom.cdx.json is not a CycloneDX document")
 
-    today = datetime.now(UTC).date()
-    errors.extend(expired_risks(REGISTER.read_text(encoding="utf-8"), today))
+    if arguments.publishing:
+        today = datetime.now(UTC).date()
+        errors.extend(expired_risks(REGISTER.read_text(encoding="utf-8"), today))
 
     for error in errors:
         print(error, file=sys.stderr)
