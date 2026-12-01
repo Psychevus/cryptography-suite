@@ -11,11 +11,15 @@ to its context, and opens it only when every byte and every binding verifies.
 
 Project page: [psychevus.com/work/cryptography-suite](https://psychevus.com/work/cryptography-suite) · in-browser lab: [psychevus.com/lab/envelope](https://psychevus.com/lab/envelope)
 
-> **Status: 4.0.0b2 is a beta pre-release.** It is not independently audited,
-> and the envelope format may change before the first release candidate. Do
-> not protect production data with it yet. Install it with
-> `pip install --pre cryptography-suite`; without `--pre`, pip selects 3.0.0,
-> the retired v3 educational toolkit, which is unrelated to this API.
+> **Status: 4.0.0rc1 is a release candidate, a pre-release.** The envelope
+> format, the public API, the command line, and the JSON documents are frozen
+> for 4.0; a change to any of them restarts the public review.
+> It is not independently audited, and it is under public review for at
+> least 60 days before 4.0.0
+> ([review guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/review-guide.md)).
+> Evaluate it, but do not protect production data with it yet. Install it
+> with `pip install --pre cryptography-suite`; without `--pre`, pip selects
+> 3.0.0, the retired v3 educational toolkit, which is unrelated to this API.
 
 ## Why
 

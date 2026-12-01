@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [4.0.0rc1] - 2026-12-01
+
+The first release candidate. The envelope format, the public API, the
+command line, and the JSON documents are frozen for 4.0
+(`tests/contract/snapshots/public-surface.txt`), and the public review of
+RFC-0036 starts: at least 60 days before 4.0.0, with the
+[review guide](docs/v4/security/review-guide.md). A change to any frozen
+part restarts it. The core and the five provider distributions move to
+4.0.0rc1 together, each provider pinning the core exactly.
+
 ### Added
 - Coverage-guided fuzzing with ClusterFuzzLite and atheris (RFC-0036
   gate 4): harnesses in `fuzz/` for the envelope readers, both CBOR

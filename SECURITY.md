@@ -4,7 +4,8 @@
 
 | Version | Status | Security fixes |
 | --- | --- | --- |
-| `4.0.0b2` and later pre-releases | Beta, not independently audited | Fixed on `main` and in the next pre-release; no backports |
+| `4.0.0rc1` and later release candidates | Release candidate under public review, not independently audited | Fixed on `main` and in the next release candidate; no backports |
+| `4.0.0b1` and `4.0.0b2` | Superseded betas | None; upgrade to the latest release candidate |
 | 3.x (PyPI 3.0.0) | Retired educational toolkit | None. Known weaknesses are documented in [docs/v4/baseline/security-findings.md](docs/v4/baseline/security-findings.md); do not use 3.x to protect real data |
 
 The v4 support windows, LTS line, and release gates are defined in

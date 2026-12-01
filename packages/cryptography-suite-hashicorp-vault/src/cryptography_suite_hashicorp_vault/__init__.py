@@ -52,7 +52,7 @@ from cryptography_suite.providers import (
     WrappedKey,
 )
 
-__version__ = "4.0.0b2"
+__version__ = "4.0.0rc1"
 
 PROVIDER_ID: Final = "com.hashicorp.vault.transit"
 WRAPPING_ALGORITHM: Final = "vault-transit-aead-bound"

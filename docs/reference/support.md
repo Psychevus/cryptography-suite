@@ -2,22 +2,25 @@
 
 This page states what is supported today and what each release stage
 promises. The binding contract is
-[RFC-0010](../v4/rfcs/RFC-0010-release-support-and-assurance.md); the
+[RFC-0010](../v4/rfcs/RFC-0010-release-support-and-assurance.md), as
+amended by
+[RFC-0036](../v4/rfcs/RFC-0036-community-review-release-path.md); the
 current evidence for each of its gates is in the
 [release readiness report](../v4/release-readiness.md).
 
 ## Release stage
 
-`4.0.0b2` is the second beta pre-release. Releases advance through
+`4.0.0rc1` is the first release candidate. Releases advance through
 alphas, betas, and release candidates, and each stage has entry criteria:
 
 | Stage | What it promises |
 | --- | --- |
 | `4.0.0aN` | The API, the CLI, and the format may change. |
 | `4.0.0bN` | Provider and policy contracts are functional; changes are announced in the changelog. |
-| `4.0.0rc1` | The public API, the CLI, the JSON schemas, and the envelope format are frozen. |
-| `4.0.0rc2`, `rc3` | An independent audit is complete, and its remediation validated. |
-| `4.0.0` | Every stable gate of RFC-0010 is evidenced and approved. |
+| `4.0.0rc1` | The public API, the CLI, the JSON schemas, and the envelope format are frozen, and a public review of at least 60 days starts. A change to any of them restarts it. |
+| `4.0.0rc2` | Every Critical and High finding reported so far is fixed with a regression test. |
+| `4.0.0rc3` | The review period has ended, and at least one external review and one external trial are published. |
+| `4.0.0` | Every stable gate of RFC-0036 is evidenced; the assurance level is `community-reviewed`. |
 
 ## Compatibility promises
 
