@@ -8,6 +8,7 @@ pinned: ``--require-hashes``, wheels, or local packages with ``--no-deps``.
 
 from __future__ import annotations
 
+import importlib
 import re
 import runpy
 import tomllib
@@ -101,15 +102,35 @@ def test_the_oldest_lock_is_the_declared_floor() -> None:
     assert f"cryptography.__version__ == '{minimum}'" in workflow
 
 
-def _pip_installs() -> list[tuple[str, str]]:
+def _commands() -> list[tuple[str, str]]:
+    """Every shell line CI runs: the workflows' steps and the fuzzers' build.
+
+    The workflows are parsed as YAML, as GitHub parses them, so a folded
+    command counts as one line and a workflow GitHub would reject (a plain
+    scalar holding ``: ``, such as ``--only-binary :all: -r``) fails here.
+    """
+    yaml: Any = importlib.import_module("yaml")
     found = []
-    sources = [*(ROOT / ".github" / "workflows").glob("*.yml")]
-    sources.append(ROOT / ".clusterfuzzlite" / "build.sh")
-    for source in sources:
-        for line in source.read_text(encoding="utf-8").splitlines():
-            if "pip install" in line and not line.lstrip().startswith("#"):
-                found.append((source.name, line.strip()))
-    return found
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job in workflow["jobs"].values():
+            for step in job.get("steps", []):
+                found += [
+                    (path.name, line) for line in step.get("run", "").splitlines()
+                ]
+    build = ROOT / ".clusterfuzzlite" / "build.sh"
+    found += [
+        (build.name, line) for line in build.read_text(encoding="utf-8").splitlines()
+    ]
+    return [
+        (name, line.strip())
+        for name, line in found
+        if not line.lstrip().startswith("#")
+    ]
+
+
+def _pip_installs() -> list[tuple[str, str]]:
+    return [(name, line) for name, line in _commands() if "pip install" in line]
 
 
 def test_ci_installs_only_pinned_packages() -> None:

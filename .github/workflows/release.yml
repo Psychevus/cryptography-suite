@@ -186,7 +186,8 @@ jobs:
         run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
 
       - name: Install release tooling
-        run: python -m pip install --require-hashes --only-binary :all: -r requirements-release.txt
+        run: >-
+          python -m pip install --require-hashes --only-binary :all: -r requirements-release.txt
 
       - name: Check distributions
         run: python -m twine check --strict dist/*.whl dist/*.tar.gz
