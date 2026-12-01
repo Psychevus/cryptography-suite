@@ -63,7 +63,7 @@ independent audit remains open as the separate `audited` level.
 | 8l. Protected release environments and tags | Met | The workflow requires a tagged commit of `main` and verifies artifact digests before attesting and publishing. Applied 2026-11-30: each PyPI trusted publisher is bound to its own protected environment (`pypi` for the core, `pypi-<provider>` for each provider distribution), each with a required reviewer, no administrator bypass, and `v*` tags only; only administrators can create, move, or delete tags; `main` accepts changes only through pull requests and refuses force pushes and deletion; releases are immutable. |
 | 8m. No labs, demo, or fake provider in artifacts | Met | `tests/artifact/test_artifact_contract.py` |
 | 8n. Documentation matches evidence | Met | `tests/contract/test_trust_claims.py`; documentation code runs in `tests/contract/test_documentation.py`. |
-| 8o. Incident runbooks exercised before RC3 | Partial | [Runbooks](../guide/runbooks.md) are written; none has been exercised. |
+| 8o. Incident runbooks exercised before RC3 | Partial | Every [runbook](../guide/runbooks.md) is exercised as an executable drill on every change (`tests/integration/test_runbooks.py`, [exercise record](security/runbook-exercises.md)); the first exercise corrected four steps. Open: a rehearsal with a real key service, its logs, and people, which the external trial can include. |
 | 9. Assurance level stated in README, SECURITY, installation guide, PyPI description, release notes | Partial | Every one of them says the code is not independently audited; the term `community-reviewed` is introduced at 4.0.0. |
 
 ## Open beyond 4.0.0

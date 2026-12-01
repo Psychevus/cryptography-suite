@@ -21,7 +21,8 @@ which is checked between attempts but cannot interrupt a call (RFC-0031).
   context ``{"cryptography-suite:binding": base64url(SHA-256(binding))}``,
   where ``binding`` is the envelope's protected header. KMS authenticates
   that context, and it appears in CloudTrail, which links every key use to
-  an envelope without revealing it.
+  an envelope without revealing it: ``envelope_binding_context`` computes
+  it from a stored envelope.
 * ``Decrypt`` is pinned to the recorded key ARN. The key identifier and the
   version of a wrap are both that ARN; a recipient whose two fields differ
   is refused before KMS is called, so the key used is always the one the
@@ -35,11 +36,12 @@ import base64
 import hashlib
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import Any, Final, SupportsBytes
 
 from cryptography_suite.errors import (
     AuthenticationError,
     CryptographySuiteError,
+    EnvelopeError,
     ErrorCode,
     PolicyError,
     ProviderError,
@@ -64,6 +66,10 @@ PROVIDER_ID: Final = "com.amazonaws.kms"
 WRAPPING_ALGORITHM: Final = "aws-kms-symmetric-default"
 BINDING_CONTEXT_KEY: Final = "cryptography-suite:binding"
 _ALGORITHM: Final = "SYMMETRIC_DEFAULT"
+# The envelope preamble (specification section 2).
+_MAGIC: Final = b"\x89CSE"
+_MAJOR_VERSION: Final = 4
+_PREAMBLE_LENGTH: Final = 16
 
 _STATES: Final = {
     "Enabled": ProviderKeyState.ENABLED,
@@ -177,6 +183,38 @@ def binding_context(binding: bytes) -> dict[str, str]:
     """The KMS encryption context that binds a wrap to one envelope header."""
     digest = hashlib.sha256(binding).digest()
     return {BINDING_CONTEXT_KEY: base64.urlsafe_b64encode(digest).rstrip(b"=").decode()}
+
+
+def envelope_binding_context(
+    envelope: SupportsBytes | bytes | bytearray | memoryview,
+) -> dict[str, str]:
+    """The encryption context of every KMS call made for ``envelope``.
+
+    ``envelope`` is an ``Envelope`` or its bytes.
+
+    CloudTrail records it with each ``Encrypt`` and ``Decrypt`` call. During
+    an incident, compute it over stored envelopes and compare it with the
+    calls in question to find the envelopes each call opened. It is the same
+    for every recipient and survives rewrap. Only the bytes up to the end of
+    the protected header are read, so the head of a large streamed envelope
+    is enough. Nothing is authenticated.
+
+    Raises:
+        EnvelopeError: ``FORMAT_INVALID`` when the bytes do not start with an
+            envelope preamble and its whole protected header, or
+            ``FORMAT_UNSUPPORTED`` for another major version.
+    """
+    data = bytes(envelope)
+    if len(data) < _PREAMBLE_LENGTH or data[:4] != _MAGIC:
+        raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+    if data[4] != _MAJOR_VERSION:
+        raise EnvelopeError(ErrorCode.FORMAT_UNSUPPORTED)
+    header_end = _PREAMBLE_LENGTH + int.from_bytes(data[8:12], "big")
+    if header_end == _PREAMBLE_LENGTH or len(data) < header_end:
+        raise EnvelopeError(ErrorCode.FORMAT_INVALID)
+    # The protected bytes (specification section 1): the first 12 preamble
+    # bytes, which never change, then the protected header.
+    return binding_context(data[:12] + data[_PREAMBLE_LENGTH:header_end])
 
 
 class AwsKmsProvider:
@@ -334,4 +372,5 @@ __all__ = [
     "WRAPPING_ALGORITHM",
     "AwsKmsProvider",
     "binding_context",
+    "envelope_binding_context",
 ]

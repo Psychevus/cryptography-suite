@@ -3,7 +3,10 @@
 These runbooks cover the incidents an envelope-encryption deployment must be
 ready for. Each starts with the signal, then gives containment, recovery, and
 what to verify. Rehearse them before you need them: RFC-0010 requires them
-exercised before a release candidate is promoted.
+exercised before a release candidate is promoted. The project exercises
+their steps on every change, with in-memory key services standing in for
+real ones (`tests/integration/test_runbooks.py`); rehearse them with your
+own key services, logs, and people as well.
 
 Two facts shape every runbook:
 
@@ -31,10 +34,12 @@ policy changed without review.
    and the rewrap job.
 2. Find what was exposed. With AWS KMS, every call carries the encryption
    context `cryptography-suite:binding`, a digest of one envelope's header,
-   and CloudTrail records it: compute the same digest
-   (`binding_context`) over your stored envelopes to find the ones each
-   suspicious call opened. The other services log the key version and the
-   caller.
+   and CloudTrail records it: compute the same context with
+   `envelope_binding_context` from `cryptography_suite_aws_kms` over your
+   stored envelopes to find the ones each suspicious call opened. It reads
+   only an envelope's first bytes, up to the end of its header, and does
+   not change when an envelope is rewrapped. The other services log the key
+   version and the caller.
 
 **Recover.**
 
@@ -109,7 +114,11 @@ compromise above.
   recipient key, so that no envelope is written without its escrow. If the
   outage outlasts what the application can queue, switch writers to a
   prepared configuration whose primary key is in the healthy region, and
-  switch back with a rewrap once the service recovers.
+  switch them back once the service recovers. Envelopes written in the
+  meantime lack the failed region's recipient: re-encrypt them with the
+  usual configuration to restore every recipient. A rewrap to the usual
+  primary key also lets readers that hold only that key open them, but it
+  replaces the healthy region's recipient rather than adding one.
 - **Throttling** is the service working as designed: raise the quota, or
   put [hierarchical keys](multi-tenant.md) in front of the service so that
   it sees one call per branch key per cache period.
@@ -129,7 +138,10 @@ level.
    key opens them correctly.
 3. Check storage and transport first: truncated uploads, a proxy that
    rewrites bodies, a text-mode file transfer, or a mix-up of envelopes and
-   their records.
+   their records. Such damage often fails before authentication, as
+   `FORMAT_INVALID` (the framing no longer adds up, as after truncation) or
+   `TRAILING_DATA` (bytes appended), so a rise of those codes at the same
+   time points the same way.
 4. `inspect` the failing envelopes. It reads them without keys and is safe
    on hostile input; recipients that name keys you do not use point to
    envelopes that are not yours.
@@ -153,7 +165,8 @@ level.
 1. Preserve the trail and the storage's own access logs before anything
    else writes to them.
 2. Verify the trail up to the last published checkpoint that still
-   matches; everything before it is intact.
+   matches: pass the lines up to that checkpoint's `sequence`, with the
+   checkpoint as `expected_end`. Everything up to it is intact.
 3. Investigate who could write to the trail's storage. If the trail
    verifies record by record but no longer ends at a published checkpoint,
    or a published checkpoint names records that verify with different

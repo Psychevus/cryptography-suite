@@ -435,6 +435,7 @@ module cryptography_suite_aws_kms
   constant PROVIDER_ID: str = 'com.amazonaws.kms'
   constant WRAPPING_ALGORITHM: str = 'aws-kms-symmetric-default'
   function binding_context(binding: bytes) -> dict[str, str]
+  function envelope_binding_context(envelope: SupportsBytes | bytes | bytearray | memoryview) -> dict[str, str]
 
 module cryptography_suite_azure_keyvault
   class AzureKeyVaultProvider(key_client: Any, *, provider_id: str = 'com.azure.keyvault') -> None

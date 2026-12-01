@@ -78,6 +78,7 @@ architecture documents, listed in the sidebar.
    v4/security/audit-scope
    v4/security/review-guide
    v4/security/risk-register
+   v4/security/runbook-exercises
    v4/rfcs/RFC-0031-security-audit
    v4/release-readiness
 
