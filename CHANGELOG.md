@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   new coverage-guided fuzzer on its first run.
 
 ### Changed
+- The post-quantum guide states that `rewrap` keeps the data key: a copy of
+  an envelope captured before the rewrap stays protected only by its old
+  classical recipient, so where earlier exposure is plausible the guide
+  re-encrypts instead, with a runnable example.
 - The runbooks, as their first exercise found: switching back after a
   key-service outage re-encrypts the envelopes written meanwhile, because
   a rewrap replaces a recipient and cannot restore the failed region's;
