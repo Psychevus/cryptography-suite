@@ -56,6 +56,9 @@ import boto3 itself.
   `{"cryptography-suite:binding": base64url(SHA-256(protected header))}`.
   KMS authenticates it, so a wrapped key cannot be moved to another envelope,
   and CloudTrail links every key use to an envelope without revealing it.
+  `envelope_binding_context(envelope)` computes the same context from a
+  stored envelope, which finds the envelopes a suspicious call opened (see
+  the [incident runbooks](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/runbooks.md)).
 - **Exact keys.** `Decrypt` is pinned to the key ARN the envelope records,
   and a recipient whose key and version disagree is refused before KMS is
   called, so the key used is always the one the reader trusts.

@@ -39,6 +39,7 @@ from cryptography_suite_aws_kms import (  # noqa: E402
     PROVIDER_ID,
     AwsKmsProvider,
     binding_context,
+    envelope_binding_context,
 )
 
 from cryptography_suite import (  # noqa: E402
@@ -283,6 +284,27 @@ def test_seal_and_open_through_the_real_client(kms: _Kms) -> None:
         assert headers["Authorization"].startswith("AWS4-HMAC-SHA256 ")
         assert headers["X-Amz-Target"].startswith("TrentService.")
     assert protector.inspect(envelope).recipients[0].key_id == arn
+    assert envelope_binding_context(envelope) == binding
+
+
+def test_cloudtrail_contexts_find_the_envelopes_a_call_opened(kms: _Kms) -> None:
+    # Runbook "A key-service key may be compromised", containment step 2.
+    protector = _protector(kms)
+    stored = [protector.seal(f"record {n}".encode(), context=CONTEXT) for n in range(4)]
+    kms.requests.clear()
+    protector.open(stored[2], context=CONTEXT)  # the suspicious call
+    suspicious = [body["EncryptionContext"] for body in kms.sent("Decrypt")]
+    exposed = [
+        n for n, e in enumerate(stored) if envelope_binding_context(e) in suspicious
+    ]
+    assert exposed == [2]
+
+    # The context survives rewrap, so envelopes already moved to a new key
+    # are still found.
+    new_key = kms.add_key("0987dcba-21ba-43dc-65fe-ba0987654321", alias="payments-2027")
+    moved = protector.rewrap(stored[2], destination_key=KeyRef(PROVIDER_ID, new_key))
+    assert protector.inspect(moved).recipients[0].key_id == new_key
+    assert envelope_binding_context(moved) == envelope_binding_context(stored[2])
 
 
 def test_the_conformance_kit_passes_through_the_real_client(kms: _Kms) -> None:

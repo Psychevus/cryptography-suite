@@ -21,6 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   fails if a review's residual risk is missing from it, and the release
   workflow refuses to publish while an accepted risk is past its review
   date.
+- `cryptography_suite_aws_kms.envelope_binding_context(envelope)` returns the
+  encryption context that CloudTrail records for every KMS call made for an
+  envelope, computed from the envelope or its first bytes. During an
+  incident it finds the envelopes a suspicious call opened, as the first
+  runbook describes; before, that needed the envelope's protected bytes,
+  which no public function returned.
+- The incident runbooks run as executable drills on every change
+  (`tests/integration/test_runbooks.py`; record in
+  `docs/v4/security/runbook-exercises.md`).
 
 ### Fixed
 - A PKCS #8 private key whose raw X25519, Ed25519, X448, or Ed448 key has
@@ -32,6 +41,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   new coverage-guided fuzzer on its first run.
 
 ### Changed
+- The runbooks, as their first exercise found: switching back after a
+  key-service outage re-encrypts the envelopes written meanwhile, because
+  a rewrap replaces a recipient and cannot restore the failed region's;
+  storage damage shows as `FORMAT_INVALID` or `TRAILING_DATA`; and
+  verifying an audit trail up to its last matching checkpoint is spelled
+  out.
 - RFC-0036 amends RFC-0010's path to 4.0.0: a public review period of at
   least 60 days, at least one external review, an external trial, an
   independent rebuild, and continuous fuzzing replace the funded audit,

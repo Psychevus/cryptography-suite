@@ -22,12 +22,15 @@ from cryptography_suite_aws_kms import (
     WRAPPING_ALGORITHM,
     AwsKmsProvider,
     binding_context,
+    envelope_binding_context,
 )
 from fake_provider import BorrowedSecret
 
 from cryptography_suite import (
     AuthenticationError,
     EncryptionContext,
+    Envelope,
+    EnvelopeError,
     ErrorCode,
     KeyRef,
     Policy,
@@ -461,3 +464,28 @@ def test_a_recipient_naming_the_trusted_key_with_another_key_as_version(
     with pytest.raises(AuthenticationError):
         reader.open(forged, context=CONTEXT)
     assert all(name != "decrypt" for name, _ in kms.calls)
+
+
+def test_the_binding_context_of_a_stored_envelope() -> None:
+    header = b"\xa1\x01\x02"
+    preamble = b"\x89CSE\x04\x00\x01\x00" + (3).to_bytes(4, "big") + bytes(4)
+    data = preamble + header + b"recipients and records"
+    expected = binding_context(preamble[:12] + header)
+    for form in (Envelope(data), data, bytearray(data), memoryview(data)):
+        assert envelope_binding_context(form) == expected
+    # The recipient section and the records do not count: the head is enough.
+    assert envelope_binding_context(data[: len(preamble) + len(header)]) == expected
+    malformed = [
+        b"",
+        data[:15],
+        b"\x89CSF" + data[4:],
+        data[:8] + bytes(4) + data[12:],
+        data[: len(preamble) + 2],
+    ]
+    for bad in malformed:
+        with pytest.raises(EnvelopeError) as error:
+            envelope_binding_context(bad)
+        assert error.value.code is ErrorCode.FORMAT_INVALID
+    with pytest.raises(EnvelopeError) as error:
+        envelope_binding_context(data[:4] + b"\x05" + data[5:])
+    assert error.value.code is ErrorCode.FORMAT_UNSUPPORTED
