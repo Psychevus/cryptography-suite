@@ -1,0 +1,57 @@
+name: External review
+description: Publish a review of cryptography-suite, even one that found nothing (RFC-0036 gate 2).
+title: "Review: "
+labels: [review]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reviewing. The [review guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/review-guide.md) says where to start.
+
+        **Anything exploitable goes to a [private security advisory](https://github.com/Psychevus/cryptography-suite/security/advisories/new), not here.** Describe it here only as "reported privately".
+
+        Name the area you reviewed in the title, for example `Review: envelope codec`.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit reviewed
+      description: The full commit hash or the release tag.
+      placeholder: v4.0.0rc1
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: The files, modules, or questions from the audit scope that you covered.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Method and time spent
+      description: How you reviewed, with which tools, and for how long.
+    validations:
+      required: true
+  - type: textarea
+    id: findings
+    attributes:
+      label: Findings
+      description: Each finding with its location and severity, or "none".
+    validations:
+      required: true
+  - type: dropdown
+    id: stake
+    attributes:
+      label: Your relationship to the project
+      description: A review counts toward the external-review gate if its author is not a maintainer and has no stake in the project.
+      options:
+        - I am not a maintainer and have no stake in the project
+        - I have a stake in the project (described below)
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: Your stake, if any, and how you would like to be credited in the release notes (by name, by handle, or not at all).

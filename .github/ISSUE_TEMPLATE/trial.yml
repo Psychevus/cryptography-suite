@@ -1,0 +1,56 @@
+name: Trial with a key service
+description: Report a trial of a release candidate with a real key service (RFC-0036 gate 6).
+title: "Trial: "
+labels: [trial]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying it. Use synthetic data only. The [key-services guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/guide/key-services.md) has the setup for each service.
+
+        Complete the title with the key service, for example `Trial: AWS KMS`. **Do not paste credentials, key material, or account identifiers you want to keep private.**
+  - type: input
+    id: version
+    attributes:
+      label: Version tried
+      placeholder: 4.0.0rc1
+    validations:
+      required: true
+  - type: dropdown
+    id: service
+    attributes:
+      label: Key service
+      options:
+        - AWS KMS
+        - Google Cloud KMS
+        - Azure Key Vault or Managed HSM
+        - HashiCorp Vault Transit
+        - Other (described below)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: For example sealing and opening, streaming, a rewrap to a new key, an escrow recipient, or the command line.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What worked, what did not, and what was unclear
+    validations:
+      required: true
+  - type: checkboxes
+    id: conditions
+    attributes:
+      label: Conditions
+      options:
+        - label: I used synthetic data only.
+          required: true
+        - label: I am not a maintainer of cryptography-suite.
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: Platform, Python version, and how you would like to be credited.
