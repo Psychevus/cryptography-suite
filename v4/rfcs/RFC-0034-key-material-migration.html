@@ -1,0 +1,596 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../genindex.html"><link rel="search" title="Search" href="../../search.html"><link rel="next" title="RFC-0035: Blind Adversarial Review" href="RFC-0035-blind-review.html"><link rel="prev" title="RFC-0033: Legacy Migration Adapters and Transaction" href="RFC-0033-legacy-migration.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>RFC-0034: Key Material Migration - Cryptography Suite 4.0.0rc1</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../index.html"><div class="brand">Cryptography Suite 4.0.0rc1</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../index.html">
+  
+  <span class="sidebar-brand-text">Cryptography Suite 4.0.0rc1</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/key-services.html">Key services</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/rotation-and-recovery.html">Rotation and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/streaming.html">Streaming and range reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/post-quantum.html">Post-quantum protection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/quorum-recovery.html">Quorum recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/multi-tenant.html">Multi-tenant data and key-service cost</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/audit-and-observability.html">Audit and observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/policy.html">Policies</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/cose.html">COSE-HPKE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/cli.html">Command line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/javascript.html">JavaScript and other languages</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/custom-providers.html">Custom providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/production.html">Production checklist</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/runbooks.html">Incident runbooks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/migrating-from-v3.html">Migrating from version 3</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../api/modules.html">API reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../api/public_api_table.html">Public API Inventory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/support.html">Support and compatibility</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../spec/envelope-format.html">Envelope Format v4.0 (normative)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../benchmarks.html">Benchmarks</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Security</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../security/threat-model.html">Threat Model and Security Claims</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/audit-scope.html">External Audit Scope</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/review-guide.html">Review Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/service-trial.html">Synthetic key-service trial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/risk-register.html">Risk Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../security/runbook-exercises.html">Runbook Exercises</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0031-security-audit.html">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../release-readiness.html">Release Readiness</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Migration research</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../research/adoption.html">Alternatives, adoption and a first paid pilot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/assessment.html">Engineering assessment and release decision</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/inventory.html">Inspect one archive generation at a time</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/migration.html">Verify a change of data key</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/platform.html">Architecture for a verified migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/quantum.html">Quantum threat model for archived envelopes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/standards.html">Standards and migration decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../research/verification.html">Verification record</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Design RFCs</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="RFC-0001-product-charter.html">RFC-0001: v4 Product Charter</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0002-stable-core-boundary.html">RFC-0002: Stable Core Boundary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0003-package-and-source-layout.html">RFC-0003: Canonical Package and Source Layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0004-public-python-api.html">RFC-0004: Stable Public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0005-envelope-requirements.html">RFC-0005: Envelope and Portable Password Profile Requirements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0006-provider-and-key-lifecycle.html">RFC-0006: Provider Contract and Key Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0007-policy-model.html">RFC-0007: Immutable Security Policy Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0008-legacy-and-migration-policy.html">RFC-0008: Legacy Compatibility and Migration Policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0009-cli-contract.html">RFC-0009: Stable Command-Line Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0010-release-support-and-assurance.html">RFC-0010: Release, Support, and Assurance Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0011-keyrings-and-escrow.html">RFC-0011: Keyrings, Additional Recipients, and Escrow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0012-hpke-recipients.html">RFC-0012: HPKE Public-Key Recipients in the Core Package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0013-authenticated-range-reads.html">RFC-0013: Authenticated Range Reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0014-tamper-evident-audit.html">RFC-0014: Tamper-Evident Audit Trail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0015-cli-implementation.html">RFC-0015: <code class="docutils literal notranslate"><span class="pre">cryptosuite</span></code> CLI Implementation Decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0016-provider-distributions.html">RFC-0016: Cloud Provider Distributions and the Conformance Kit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0017-post-quantum-hybrid-recipients.html">RFC-0017: Post-Quantum Hybrid HPKE Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0018-typing-and-toolchain-currency.html">RFC-0018: Typing and Toolchain Currency</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0019-azure-key-vault-provider.html">RFC-0019: Azure Key Vault and Managed HSM Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0020-post-quantum-audit-chain.html">RFC-0020: Post-Quantum Hybrid Audit Chain</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0021-quorum-recipients.html">RFC-0021: Quorum (k-of-n) Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0022-cloud-kms-post-quantum-kem.html">RFC-0022: Post-Quantum Key Encapsulation in Google Cloud KMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0023-javascript-reader.html">RFC-0023: Independent JavaScript Reader</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0024-hashicorp-vault-provider.html">RFC-0024: HashiCorp Vault Transit Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0025-distributed-quorum-recovery.html">RFC-0025: Distributed Quorum Recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0026-hierarchical-keys.html">RFC-0026: Hierarchical Keys and Bounded Branch-Key Caching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0027-fips-mode.html">RFC-0027: FIPS Mode</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0028-opentelemetry.html">RFC-0028: OpenTelemetry Metrics and Span Events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0029-conformance-suite.html">RFC-0029: Envelope Conformance Suite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0030-cose-hpke.html">RFC-0030: COSE-HPKE Interoperability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0031-security-audit.html">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0032-explicit-rewrap-target.html">RFC-0032: Naming the Recipient a Rewrap Replaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0033-legacy-migration.html">RFC-0033: Legacy Migration Adapters and Transaction</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">RFC-0034: Key Material Migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0035-blind-review.html">RFC-0035: Blind Adversarial Review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="RFC-0036-community-review-release-path.html">RFC-0036: A Stable Release Without a Funded Audit</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architecture</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/decision-register.html">Phase 2 Decision Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/dependency-rules.html">v4 Dependency Rules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/module-boundaries.html">v4 Module Boundaries</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/state-machines.html">v4 State Machines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/target-architecture.html">v4 Target Architecture</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Phase evidence</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../phase-2-summary.html">Phase 2 Product and Architecture Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/api-snapshot.html">Phase 3 public API snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/deletion-and-disposition-report.html">Phase 3 deletion and disposition report</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/import-boundary-evidence.html">Phase 3 import-boundary evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/phase-3-summary.html">Phase 3 canonical package migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-3/pre-migration-snapshot.html">Phase 3 pre-migration snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/failure-injection-evidence.html">Phase 4A failure-injection evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/filesystem-contract.html">Phase 4A transactional filesystem contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/phase-4a-summary.html">Phase 4A implementation summary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../phase-4a/platform-capability-matrix.html">Phase 4A platform capability matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/architecture-current.html">Current architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/cli-contract-inventory.html">Current CLI contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/documentation-claim-audit.html">Documentation claim audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/import-and-plugin-surface.html">Import, registry, and plugin surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/open-decisions.html">Open decisions after Phase 1</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/package-content.html">Current package content</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/phase-1-summary.html">Phase 1 exhaustive repository baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/public-api-inventory.html">Current public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/security-findings.html">Manual security findings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/serialized-format-inventory.html">Serialized formats</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/source-identity.html">Phase 1 source identity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/test-and-build-baseline.html">Test and build baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/threat-model-current.html">Current threat model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../baseline/trust-boundaries.html">Current trust boundaries</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../_sources/v4/rfcs/RFC-0034-key-material-migration.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="rfc-0034-key-material-migration">
+<h1>RFC-0034: Key Material Migration<a class="headerlink" href="#rfc-0034-key-material-migration" title="Link to this heading">¶</a></h1>
+<ul class="simple">
+<li><p><strong>Status:</strong> Proposed; implements the <code class="docutils literal notranslate"><span class="pre">local-keystore</span></code> and <code class="docutils literal notranslate"><span class="pre">pem-der</span></code> rows of
+RFC-0008, deferred by RFC-0033.</p></li>
+<li><p><strong>Owner:</strong> Compatibility and migration architecture.</p></li>
+<li><p><strong>Last updated:</strong> 2026-11-30</p></li>
+</ul>
+<section id="context">
+<h2>Context<a class="headerlink" href="#context" title="Link to this heading">¶</a></h2>
+<p>RFC-0008 gives v3 key material two rows: a <code class="docutils literal notranslate"><span class="pre">local-keystore</span></code> is read for an
+inventory only, with “no raw private-key transfer”, and a <code class="docutils literal notranslate"><span class="pre">pem-der</span></code> key file
+is a “provider-approved import only”, with a declared key purpose, a 16 MiB
+ceiling, the password out of band, and an unencrypted private key only under
+an “exceptional migration policy”.</p>
+<p>Reading v3 settled what those files hold:</p>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">LocalKeyStore</span></code></strong> writes <code class="docutils literal notranslate"><span class="pre">&lt;key</span> <span class="pre">id&gt;.pem</span></code>, a PKCS #8 private key, and
+<code class="docutils literal notranslate"><span class="pre">&lt;key</span> <span class="pre">id&gt;.json</span></code> metadata. It stores Ed25519, ECDSA, and RSA keys, which v3
+used for signatures and RSA decryption; <code class="docutils literal notranslate"><span class="pre">import_key</span></code> can also store any
+PEM private key under a caller-chosen identifier.</p></li>
+<li><p><strong>The key serializers of 3.0.0</strong> (<code class="docutils literal notranslate"><span class="pre">serialize_private_key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">serialize_public_key</span></code>, <code class="docutils literal notranslate"><span class="pre">utils.to_pem</span></code>) write encrypted or unencrypted
+PKCS #8 and SubjectPublicKeyInfo PEM. v3 encrypted to X25519 keys only
+(<code class="docutils literal notranslate"><span class="pre">ec_encrypt</span></code>); it never used an EC key for key agreement.</p></li>
+<li><p><strong>Encryption</strong> is <code class="docutils literal notranslate"><span class="pre">BestAvailableEncryption</span></code>: PBES2 with
+PBKDF2-HMAC-SHA256 at 2,048 iterations and AES-256-CBC.</p></li>
+</ul>
+<p>v4 holds local keys in one place: HPKE recipients (RFC-0012), which take
+X25519 and EC P-384 keys. It has no local signing or RSA provider.</p>
+</section>
+<section id="finding-k-1-3-0-0-stores-keystore-passwords-in-clear">
+<span id="finding-k-1-300-stores-keystore-passwords-in-clear"></span><h2>Finding K-1: 3.0.0 stores keystore passwords in clear<a class="headerlink" href="#finding-k-1-3-0-0-stores-keystore-passwords-in-clear" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">LocalKeyStore.add_key(key,</span> <span class="pre">name,</span> <span class="pre">password)</span></code> of the 3.0.0 release writes the
+password into the key’s metadata (<code class="docutils literal notranslate"><span class="pre">meta[&quot;password&quot;]</span> <span class="pre">=</span> <span class="pre">password</span></code>), and
+<code class="docutils literal notranslate"><span class="pre">_load_key</span></code> reads it back from there to decrypt the key. Anyone who can read
+a 3.0.0 keystore directory can therefore decrypt every “encrypted” key in it.
+The unreleased 3.x line stopped writing the field and ignores it, but files
+written by 3.0.0 still contain it. The Phase 1 baseline, which analyzed the
+later line, does not record this.</p>
+<p>Consequence: every encrypted key in a 3.0.0 keystore is to be treated as
+stored unencrypted and replaced. The inventory reports it
+(<code class="docutils literal notranslate"><span class="pre">password-in-metadata</span></code>) without reading the value, and the 3.0.0 advisory
+that RFC-0010 calls for should include it.</p>
+</section>
+<section id="binding-decision">
+<h2>Binding decision<a class="headerlink" href="#binding-decision" title="Link to this heading">¶</a></h2>
+<section id="inventory-local-keystore">
+<h3>Inventory: <code class="docutils literal notranslate"><span class="pre">local-keystore</span></code><a class="headerlink" href="#inventory-local-keystore" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">cryptography_suite.migration.inventory_keystore(directory,</span> <span class="pre">policy=...)</span></code>
+returns a <code class="docutils literal notranslate"><span class="pre">KeystoreInventory</span></code> (<code class="docutils literal notranslate"><span class="pre">cs-key-inventory/1</span></code>) of one
+<code class="docutils literal notranslate"><span class="pre">KeystoreEntry</span></code> per key, and writes nothing.</p>
+<ul class="simple">
+<li><p><strong>Permission:</strong> the policy grants <code class="docutils literal notranslate"><span class="pre">local-keystore</span></code> until its deadline.</p></li>
+<li><p><strong>What is read:</strong> only <code class="docutils literal notranslate"><span class="pre">*.pem</span></code> and <code class="docutils literal notranslate"><span class="pre">*.json</span></code> entries of the directory
+itself, each at most 1 MiB, at most 10,000 entries. A file is opened
+without following links (<code class="docutils literal notranslate"><span class="pre">O_NOFOLLOW</span></code> where available), and its identity
+is compared with the one checked before opening; a link, a reparse point,
+another file type, a race, an oversized or unreadable file, a name outside
+<code class="docutils literal notranslate"><span class="pre">[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</span></code>, metadata without a key, or a key file
+that is not one PKCS #8 PEM block is quarantined with a reason. A
+disallowed name is reported by its SHA-256, never echoed.</p></li>
+<li><p><strong>No private key is decrypted.</strong> An unencrypted key is parsed to verify
+its algorithm and fingerprint, which are reported as verified. An
+encrypted key is described by its metadata, marked unverified; the PBES2
+parameters are read to report weak or unsupported encryption.</p></li>
+<li><p><strong>Metadata is untrusted:</strong> strict JSON (no duplicate fields, no <code class="docutils literal notranslate"><span class="pre">NaN</span></code>),
+scalar values only, bounded fields. A <code class="docutils literal notranslate"><span class="pre">password</span></code> field is reported, never
+read. Names are omitted unless <code class="docutils literal notranslate"><span class="pre">include_names=True</span></code>, as RFC-0008’s privacy
+section asks.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">v4_use</span></code></strong> is <code class="docutils literal notranslate"><span class="pre">hpke-recipient</span></code> for a verified X25519 or P-384 key that
+v3 did not record as a signing key, <code class="docutils literal notranslate"><span class="pre">unknown</span></code> for an encrypted key whose
+metadata names no signing type, and <code class="docutils literal notranslate"><span class="pre">none</span></code> otherwise.</p></li>
+<li><p><strong>Findings</strong> are stable codes: <code class="docutils literal notranslate"><span class="pre">unencrypted-private-key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">password-in-metadata</span></code>, <code class="docutils literal notranslate"><span class="pre">weak-key-encryption</span></code> (under 600,000 PBKDF2
+iterations), <code class="docutils literal notranslate"><span class="pre">unsupported-key-encryption</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata-missing</span></code>,
+<code class="docutils literal notranslate"><span class="pre">metadata-invalid</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata-mismatch</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata-unverified</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">unknown-metadata-fields</span></code>.</p></li>
+</ul>
+</section>
+<section id="import-pem-der">
+<h3>Import: <code class="docutils literal notranslate"><span class="pre">pem-der</span></code><a class="headerlink" href="#import-pem-der" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">cryptography_suite.migration.import_legacy_key(provider,</span> <span class="pre">key_id,</span> <span class="pre">source,</span> <span class="pre">policy=...,</span> <span class="pre">purpose=KeyPurpose.HPKE_RECIPIENT,</span> <span class="pre">password=...)</span></code> registers one
+key with an <code class="docutils literal notranslate"><span class="pre">HpkeRecipientProvider</span></code> and returns a <code class="docutils literal notranslate"><span class="pre">KeyImportReceipt</span></code>
+(<code class="docutils literal notranslate"><span class="pre">cs-key-import-receipt/1</span></code>).</p>
+<ul class="simple">
+<li><p><strong>Structure is identified, never guessed:</strong> the PEM label (<code class="docutils literal notranslate"><span class="pre">PRIVATE</span> <span class="pre">KEY</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ENCRYPTED</span> <span class="pre">PRIVATE</span> <span class="pre">KEY</span></code>, <code class="docutils literal notranslate"><span class="pre">PUBLIC</span> <span class="pre">KEY</span></code>) or the outer DER shape selects one
+parser. A PEM file is exactly one block with no headers and strict
+Base64, and its content must have the structure its label names. PKCS #1,
+SEC 1, certificates, and other labels are <code class="docutils literal notranslate"><span class="pre">FORMAT_UNSUPPORTED</span></code>. Files are
+at most 64 KiB, below RFC-0008’s ceiling.</p></li>
+<li><p><strong>Encryption:</strong> only PBES2 with PBKDF2, the scheme v3 wrote. The iteration
+count is read and bounded (10,000,000) before the password is tried. The
+password is required exactly when the key is encrypted; a wrong password
+or changed encrypted bytes are <code class="docutils literal notranslate"><span class="pre">AUTHENTICATION_FAILED</span></code>.</p></li>
+<li><p><strong>Permission:</strong> the policy grants <code class="docutils literal notranslate"><span class="pre">pem-der</span></code>; an unencrypted private key
+also needs the <code class="docutils literal notranslate"><span class="pre">pem-der-unencrypted</span></code> grant, RFC-0008’s exceptional policy.
+The provider must be in <code class="docutils literal notranslate"><span class="pre">allowed_provider_ids</span></code> and the key’s wrapping
+algorithm in <code class="docutils literal notranslate"><span class="pre">approved_wrapping_algorithms</span></code>, when they are set, so a FIPS
+policy admits P-384 and refuses X25519.</p></li>
+<li><p><strong>Provider approval:</strong> only keys an HPKE recipient can use are imported.
+Ed25519, RSA, and every other type are <code class="docutils literal notranslate"><span class="pre">CAPABILITY_UNSUPPORTED</span></code>: v4 has no
+local provider for them, and a signing key is never made a recipient.</p></li>
+<li><p><strong>Declared purpose:</strong> <code class="docutils literal notranslate"><span class="pre">KeyPurpose.HPKE_RECIPIENT</span></code> is the caller’s
+statement that the key was used for key agreement or decryption. Because
+v3 used EC keys only to sign, importing a P-384 key adds a warning.</p></li>
+<li><p><strong>Nothing is exported:</strong> a private key becomes an identity in the
+caller’s provider; no key material is written or returned. The receipt
+records the source digest, structure, algorithm, the v3 fingerprint
+(SHA-256 of the SubjectPublicKeyInfo, which matches the inventory), the v4
+key reference and public key text, the policy, and warnings.</p></li>
+<li><p><strong>A failure registers nothing.</strong></p></li>
+</ul>
+</section>
+<section id="command-line">
+<h3>Command line<a class="headerlink" href="#command-line" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">cryptosuite</span> <span class="pre">migrate</span> <span class="pre">--legacy-format</span> <span class="pre">local-keystore</span> <span class="pre">--input</span> <span class="pre">DIR</span> <span class="pre">--receipt</span> <span class="pre">FILE</span> <span class="pre">[--include-names]</span></code> writes the inventory. <code class="docutils literal notranslate"><span class="pre">cryptosuite</span> <span class="pre">migrate</span> <span class="pre">--legacy-format</span> <span class="pre">pem-der</span> <span class="pre">--input</span> <span class="pre">FILE</span> <span class="pre">--key-id</span> <span class="pre">NAME</span> <span class="pre">--receipt</span> <span class="pre">FILE</span> <span class="pre">[--password-fd</span> <span class="pre">FD]</span></code> checks a key file and writes the receipt, whose
+<code class="docutils literal notranslate"><span class="pre">public_key_text</span></code> and <code class="docutils literal notranslate"><span class="pre">key_version</span></code> go into a provider configuration; the
+password is asked for only when the file’s structure says the key is
+encrypted. Options that do not apply to a format are refused.</p>
+</section>
+</section>
+<section id="deferred">
+<h2>Deferred<a class="headerlink" href="#deferred" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p>Importing keys into cloud key services. Each service has its own import
+procedure (wrapping keys, import tokens) and is used with its own tools.</p></li>
+<li><p>Migrating v3 signing keys. v4 has no local signing provider; the audit
+chain uses its own keys, and reusing a general signing key there would
+let any v3 signature be mistaken for an audit record.</p></li>
+<li><p>Reading the data v3 encrypted to these keys (<code class="docutils literal notranslate"><span class="pre">ec_encrypt</span></code>, hybrid JSON);
+RFC-0008 keeps those formats out of the stable package.</p></li>
+</ul>
+</section>
+<section id="test-and-validation-requirements">
+<h2>Test and validation requirements<a class="headerlink" href="#test-and-validation-requirements" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/vectors/legacy/v3-key-vectors.json</span></code>: two keystores written by
+<code class="docutils literal notranslate"><span class="pre">LocalKeyStore</span></code> of 3.0.0 and of the baseline commit, which then signed
+with every signing key they stored, and ten key files written by 3.0.0’s
+serializers and loaded again by its loaders; the DER vectors are the DER
+inside those files (<code class="docutils literal notranslate"><span class="pre">tools/generate_legacy_key_vectors.py</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/integration/test_legacy_keys.py</span></code>: every vector is read with v3’s
+fingerprint; a v3 public key file and private key file work together as a
+v4 recipient and identity; every structure, label, length form, scheme,
+and iteration bound is checked; permission, provider, algorithm, and key
+type refusals register nothing; both keystores are inventoried with
+K-1 reported and no password in the output; quarantine, metadata, races,
+and I/O failures are covered.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/cli/test_cli.py</span></code> covers both commands and their refusals.</p></li>
+</ul>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="RFC-0035-blind-review.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">RFC-0035: Blind Adversarial Review</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="RFC-0033-legacy-migration.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">RFC-0033: Legacy Migration Adapters and Transaction</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2024-2026, Mojtaba Zaferanloo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">RFC-0034: Key Material Migration</a><ul>
+<li><a class="reference internal" href="#context">Context</a></li>
+<li><a class="reference internal" href="#finding-k-1-3-0-0-stores-keystore-passwords-in-clear">Finding K-1: 3.0.0 stores keystore passwords in clear</a></li>
+<li><a class="reference internal" href="#binding-decision">Binding decision</a><ul>
+<li><a class="reference internal" href="#inventory-local-keystore">Inventory: <code class="docutils literal notranslate"><span class="pre">local-keystore</span></code></a></li>
+<li><a class="reference internal" href="#import-pem-der">Import: <code class="docutils literal notranslate"><span class="pre">pem-der</span></code></a></li>
+<li><a class="reference internal" href="#command-line">Command line</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#deferred">Deferred</a></li>
+<li><a class="reference internal" href="#test-and-validation-requirements">Test and validation requirements</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../_static/documentation_options.js?v=234ec39e"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>

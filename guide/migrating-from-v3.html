@@ -1,0 +1,781 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="API reference" href="../api/modules.html"><link rel="prev" title="Incident runbooks" href="runbooks.html">
+
+    <!-- Generated with Sphinx 9.2.0 and Furo 2025.12.19 -->
+        <title>Migrating from version 3 - Cryptography Suite 4.0.0rc1</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">Cryptography Suite 4.0.0rc1</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  
+  <span class="sidebar-brand-text">Cryptography Suite 4.0.0rc1</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Getting started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quick start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="key-services.html">Key services</a></li>
+<li class="toctree-l1"><a class="reference internal" href="rotation-and-recovery.html">Rotation and recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="streaming.html">Streaming and range reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="post-quantum.html">Post-quantum protection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quorum-recovery.html">Quorum recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="multi-tenant.html">Multi-tenant data and key-service cost</a></li>
+<li class="toctree-l1"><a class="reference internal" href="audit-and-observability.html">Audit and observability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="policy.html">Policies</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cose.html">COSE-HPKE</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cli.html">Command line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="javascript.html">JavaScript and other languages</a></li>
+<li class="toctree-l1"><a class="reference internal" href="custom-providers.html">Custom providers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="production.html">Production checklist</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runbooks.html">Incident runbooks</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Migrating from version 3</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api/modules.html">API reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/public_api_table.html">Public API Inventory</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../reference/support.html">Support and compatibility</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/spec/envelope-format.html">Envelope Format v4.0 (normative)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/benchmarks.html">Benchmarks</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Security</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/threat-model.html">Threat Model and Security Claims</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/audit-scope.html">External Audit Scope</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/review-guide.html">Review Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/service-trial.html">Synthetic key-service trial</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/risk-register.html">Risk Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/security/runbook-exercises.html">Runbook Exercises</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0031-security-audit.html">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/release-readiness.html">Release Readiness</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Migration research</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/adoption.html">Alternatives, adoption and a first paid pilot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/assessment.html">Engineering assessment and release decision</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/inventory.html">Inspect one archive generation at a time</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/migration.html">Verify a change of data key</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/platform.html">Architecture for a verified migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/quantum.html">Quantum threat model for archived envelopes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/standards.html">Standards and migration decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/research/verification.html">Verification record</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Design RFCs</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0001-product-charter.html">RFC-0001: v4 Product Charter</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0002-stable-core-boundary.html">RFC-0002: Stable Core Boundary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0003-package-and-source-layout.html">RFC-0003: Canonical Package and Source Layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0004-public-python-api.html">RFC-0004: Stable Public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0005-envelope-requirements.html">RFC-0005: Envelope and Portable Password Profile Requirements</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0006-provider-and-key-lifecycle.html">RFC-0006: Provider Contract and Key Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0007-policy-model.html">RFC-0007: Immutable Security Policy Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0008-legacy-and-migration-policy.html">RFC-0008: Legacy Compatibility and Migration Policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0009-cli-contract.html">RFC-0009: Stable Command-Line Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0010-release-support-and-assurance.html">RFC-0010: Release, Support, and Assurance Contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0011-keyrings-and-escrow.html">RFC-0011: Keyrings, Additional Recipients, and Escrow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0012-hpke-recipients.html">RFC-0012: HPKE Public-Key Recipients in the Core Package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0013-authenticated-range-reads.html">RFC-0013: Authenticated Range Reads</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0014-tamper-evident-audit.html">RFC-0014: Tamper-Evident Audit Trail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0015-cli-implementation.html">RFC-0015: <code class="docutils literal notranslate"><span class="pre">cryptosuite</span></code> CLI Implementation Decisions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0016-provider-distributions.html">RFC-0016: Cloud Provider Distributions and the Conformance Kit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0017-post-quantum-hybrid-recipients.html">RFC-0017: Post-Quantum Hybrid HPKE Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0018-typing-and-toolchain-currency.html">RFC-0018: Typing and Toolchain Currency</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0019-azure-key-vault-provider.html">RFC-0019: Azure Key Vault and Managed HSM Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0020-post-quantum-audit-chain.html">RFC-0020: Post-Quantum Hybrid Audit Chain</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0021-quorum-recipients.html">RFC-0021: Quorum (k-of-n) Recipients</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0022-cloud-kms-post-quantum-kem.html">RFC-0022: Post-Quantum Key Encapsulation in Google Cloud KMS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0023-javascript-reader.html">RFC-0023: Independent JavaScript Reader</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0024-hashicorp-vault-provider.html">RFC-0024: HashiCorp Vault Transit Provider</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0025-distributed-quorum-recovery.html">RFC-0025: Distributed Quorum Recovery</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0026-hierarchical-keys.html">RFC-0026: Hierarchical Keys and Bounded Branch-Key Caching</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0027-fips-mode.html">RFC-0027: FIPS Mode</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0028-opentelemetry.html">RFC-0028: OpenTelemetry Metrics and Span Events</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0029-conformance-suite.html">RFC-0029: Envelope Conformance Suite</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0030-cose-hpke.html">RFC-0030: COSE-HPKE Interoperability</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0031-security-audit.html">RFC-0031: Security Audit of the v4 Product Branch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0032-explicit-rewrap-target.html">RFC-0032: Naming the Recipient a Rewrap Replaces</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0033-legacy-migration.html">RFC-0033: Legacy Migration Adapters and Transaction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0034-key-material-migration.html">RFC-0034: Key Material Migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0035-blind-review.html">RFC-0035: Blind Adversarial Review</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/rfcs/RFC-0036-community-review-release-path.html">RFC-0036: A Stable Release Without a Funded Audit</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architecture</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../v4/architecture/decision-register.html">Phase 2 Decision Register</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/architecture/dependency-rules.html">v4 Dependency Rules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/architecture/module-boundaries.html">v4 Module Boundaries</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/architecture/state-machines.html">v4 State Machines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/architecture/target-architecture.html">v4 Target Architecture</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Phase evidence</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-2-summary.html">Phase 2 Product and Architecture Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-3/api-snapshot.html">Phase 3 public API snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-3/deletion-and-disposition-report.html">Phase 3 deletion and disposition report</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-3/import-boundary-evidence.html">Phase 3 import-boundary evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-3/phase-3-summary.html">Phase 3 canonical package migration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-3/pre-migration-snapshot.html">Phase 3 pre-migration snapshot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-4a/failure-injection-evidence.html">Phase 4A failure-injection evidence</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-4a/filesystem-contract.html">Phase 4A transactional filesystem contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-4a/phase-4a-summary.html">Phase 4A implementation summary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/phase-4a/platform-capability-matrix.html">Phase 4A platform capability matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/architecture-current.html">Current architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/cli-contract-inventory.html">Current CLI contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/documentation-claim-audit.html">Documentation claim audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/import-and-plugin-surface.html">Import, registry, and plugin surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/open-decisions.html">Open decisions after Phase 1</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/package-content.html">Current package content</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/phase-1-summary.html">Phase 1 exhaustive repository baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/public-api-inventory.html">Current public Python API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/security-findings.html">Manual security findings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/serialized-format-inventory.html">Serialized formats</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/source-identity.html">Phase 1 source identity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/test-and-build-baseline.html">Test and build baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/threat-model-current.html">Current threat model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../v4/baseline/trust-boundaries.html">Current trust boundaries</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../_sources/guide/migrating-from-v3.md.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="migrating-from-version-3">
+<h1>Migrating from version 3<a class="headerlink" href="#migrating-from-version-3" title="Link to this heading">¶</a></h1>
+<p>Version 4 is a new product with the same name. Version 3 (<code class="docutils literal notranslate"><span class="pre">cryptography-suite</span></code>
+3.0.0 on PyPI) was an educational toolkit of primitives, demos, and
+pipelines; it is retired, receives no security fixes, and has known
+weaknesses recorded in the
+<a class="reference internal" href="../v4/baseline/security-findings.html"><span class="std std-doc">Phase 1 security findings</span></a>. Do not use
+it to protect real data.</p>
+<section id="what-changed">
+<h2>What changed<a class="headerlink" href="#what-changed" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Version 3</p></th>
+<th class="head"><p>Version 4</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Many primitives and algorithm choices exposed to callers</p></td>
+<td><p>One API, <code class="docutils literal notranslate"><span class="pre">Protector</span></code>, with no algorithm, key-size, nonce, or KDF choices</p></td>
+</tr>
+<tr class="row-odd"><td><p>Keys handled by the application</p></td>
+<td><p>Keys held by providers, usually a key service; data keys never leave the SDK</p></td>
+</tr>
+<tr class="row-even"><td><p>Several ad hoc file formats</p></td>
+<td><p>One specified envelope format with test vectors and a conformance suite</p></td>
+</tr>
+<tr class="row-odd"><td><p>The <code class="docutils literal notranslate"><span class="pre">cryptography-suite</span></code> command</p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">cryptosuite</span></code> command, with stable exit codes and JSON status</p></td>
+</tr>
+<tr class="row-even"><td><p>Demos, pipelines, visualization, code generation</p></td>
+<td><p>Removed</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>There is no compatibility layer: v4 does not import v3 code or keep v3
+names. It does read v3’s encrypted files, but only to move them into v4
+envelopes.</p>
+</section>
+<section id="which-format-your-files-are-in">
+<h2>Which format your files are in<a class="headerlink" href="#which-format-your-files-are-in" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>You used</p></th>
+<th class="head"><p>Format</p></th>
+<th class="head"><p>Notes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">encrypt_file</span></code> of 3.0.0</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">raw-aes</span></code></p></td>
+<td><p>Salt, nonce, and AES-GCM output, with no header.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">aes_encrypt</span></code> of 3.0.0</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">password-aes-v3</span></code></p></td>
+<td><p>The same bytes as Base64 text.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">encrypt_file</span></code> of the unreleased 3.x line</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">csf-v2</span></code></p></td>
+<td><p>Starts with <code class="docutils literal notranslate"><span class="pre">CSF!</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p>An older CSF file</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">csf-v1</span></code></p></td>
+<td><p>Its header is not authenticated.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">raw-aes</span></code> and <code class="docutils literal notranslate"><span class="pre">password-aes-v3</span></code> do not record which key derivation they
+used: you declare it. 3.0.0 used Argon2id when pyca/cryptography provided
+it, and scrypt otherwise, unless you passed <code class="docutils literal notranslate"><span class="pre">kdf=</span></code> yourself. If you changed
+the <code class="docutils literal notranslate"><span class="pre">CRYPTOSUITE_ARGON2_*</span></code> environment variables, declare the same values in
+<code class="docutils literal notranslate"><span class="pre">LegacyKdf</span></code>.</p>
+</section>
+<section id="migrate-a-file">
+<h2>Migrate a file<a class="headerlink" href="#migrate-a-file" title="Link to this heading">¶</a></h2>
+<p>Migration needs a policy that names the formats and a deadline. Nothing is
+detected: you name the format, and the permission ends on the date you set.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">io</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite</span><span class="w"> </span><span class="kn">import</span> <span class="n">EncryptionContext</span><span class="p">,</span> <span class="n">Policy</span><span class="p">,</span> <span class="n">Protector</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.legacy</span><span class="w"> </span><span class="kn">import</span> <span class="n">LegacyKdf</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.migration</span><span class="w"> </span><span class="kn">import</span> <span class="n">migrate_legacy</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.providers.hpke</span><span class="w"> </span><span class="kn">import</span> <span class="n">HpkeRecipientProvider</span><span class="p">,</span> <span class="n">generate_private_key</span>
+
+<span class="n">policy</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">migration</span><span class="p">(</span>
+    <span class="n">deadline</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">+</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">90</span><span class="p">),</span>
+    <span class="n">legacy_formats</span><span class="o">=</span><span class="p">[</span><span class="s2">"raw-aes"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">provider</span> <span class="o">=</span> <span class="n">HpkeRecipientProvider</span><span class="p">()</span>
+<span class="n">key</span> <span class="o">=</span> <span class="n">provider</span><span class="o">.</span><span class="n">add_identity</span><span class="p">(</span><span class="s2">"archive"</span><span class="p">,</span> <span class="n">generate_private_key</span><span class="p">())</span>
+<span class="n">protector</span> <span class="o">=</span> <span class="n">Protector</span><span class="p">(</span><span class="n">provider</span><span class="o">=</span><span class="n">provider</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">,</span> <span class="n">primary_key</span><span class="o">=</span><span class="n">key</span><span class="p">)</span>
+<span class="n">context</span> <span class="o">=</span> <span class="n">EncryptionContext</span><span class="p">({</span><span class="s2">"tenant"</span><span class="p">:</span> <span class="s2">"acme"</span><span class="p">},</span> <span class="n">purpose</span><span class="o">=</span><span class="s2">"archive"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>To show the call, this builds a file as 3.0.0’s <code class="docutils literal notranslate"><span class="pre">encrypt_file</span></code> with scrypt
+wrote it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography.hazmat.primitives.ciphers.aead</span><span class="w"> </span><span class="kn">import</span> <span class="n">AESGCM</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography.hazmat.primitives.kdf.scrypt</span><span class="w"> </span><span class="kn">import</span> <span class="n">Scrypt</span>
+
+<span class="n">salt</span><span class="p">,</span> <span class="n">nonce</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">urandom</span><span class="p">(</span><span class="mi">16</span><span class="p">),</span> <span class="n">os</span><span class="o">.</span><span class="n">urandom</span><span class="p">(</span><span class="mi">12</span><span class="p">)</span>
+<span class="n">v3_key</span> <span class="o">=</span> <span class="n">Scrypt</span><span class="p">(</span><span class="n">salt</span><span class="o">=</span><span class="n">salt</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="mi">32</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">2</span><span class="o">**</span><span class="mi">14</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">derive</span><span class="p">(</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">)</span>
+<span class="n">legacy_file</span> <span class="o">=</span> <span class="n">salt</span> <span class="o">+</span> <span class="n">nonce</span> <span class="o">+</span> <span class="n">AESGCM</span><span class="p">(</span><span class="n">v3_key</span><span class="p">)</span><span class="o">.</span><span class="n">encrypt</span><span class="p">(</span><span class="n">nonce</span><span class="p">,</span> <span class="sa">b</span><span class="s2">"board minutes"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A dry run does everything, including the key-service calls and the
+verification, and publishes nothing:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">receipt</span> <span class="o">=</span> <span class="n">migrate_legacy</span><span class="p">(</span>
+    <span class="n">protector</span><span class="p">,</span>
+    <span class="n">io</span><span class="o">.</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">legacy_file</span><span class="p">),</span>
+    <span class="kc">None</span><span class="p">,</span>  <span class="c1"># dry run</span>
+    <span class="n">legacy_format</span><span class="o">=</span><span class="s2">"raw-aes"</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">,</span>
+    <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">,</span>
+    <span class="n">kdf</span><span class="o">=</span><span class="n">LegacyKdf</span><span class="p">(</span><span class="s2">"scrypt"</span><span class="p">),</span>
+<span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">receipt</span><span class="o">.</span><span class="n">verification</span><span class="p">,</span> <span class="n">receipt</span><span class="o">.</span><span class="n">plaintext_bytes</span><span class="p">)</span>  <span class="c1"># verified 13</span>
+</pre></div>
+</div>
+<p>Then publish, with a sink such as <code class="docutils literal notranslate"><span class="pre">file_sink</span></code>, once you have a backup of the
+source:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.streaming</span><span class="w"> </span><span class="kn">import</span> <span class="n">file_sink</span>
+
+<span class="n">root</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"migrated"</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+<span class="n">root</span><span class="o">.</span><span class="n">mkdir</span><span class="p">()</span>
+<span class="n">receipt</span> <span class="o">=</span> <span class="n">migrate_legacy</span><span class="p">(</span>
+    <span class="n">protector</span><span class="p">,</span>
+    <span class="n">io</span><span class="o">.</span><span class="n">BytesIO</span><span class="p">(</span><span class="n">legacy_file</span><span class="p">),</span>
+    <span class="n">file_sink</span><span class="p">(</span><span class="n">output_root</span><span class="o">=</span><span class="n">root</span><span class="p">,</span> <span class="n">relative_destination</span><span class="o">=</span><span class="s2">"minutes.cse"</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">policy</span><span class="p">),</span>
+    <span class="n">legacy_format</span><span class="o">=</span><span class="s2">"raw-aes"</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">,</span>
+    <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">,</span>
+    <span class="n">kdf</span><span class="o">=</span><span class="n">LegacyKdf</span><span class="p">(</span><span class="s2">"scrypt"</span><span class="p">),</span>
+    <span class="n">backup_confirmed</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="k">assert</span> <span class="n">protector</span><span class="o">.</span><span class="n">open</span><span class="p">((</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"minutes.cse"</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">(),</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"board minutes"</span>
+<span class="n">Path</span><span class="p">(</span><span class="s2">"minutes.receipt.json"</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">receipt</span><span class="o">.</span><span class="n">to_json</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>What happens, and what is guaranteed:</p>
+<ul class="simple">
+<li><p>The legacy file is decrypted as a stream straight into a new v4 envelope;
+no plaintext is written anywhere.</p></li>
+<li><p>The legacy authentication tag is checked at the end of the file, and a
+second reader reopens the new envelope through the public API. Only if
+both succeed, and the plaintext matches, is the envelope published.</p></li>
+<li><p>A wrong password, a damaged file, a failed verification, or a cancellation
+publishes nothing.</p></li>
+<li><p>The source is never modified or deleted. Delete it through your own
+retention process once you have checked the receipt.</p></li>
+</ul>
+<p>The receipt (<code class="docutils literal notranslate"><span class="pre">cs-migration-receipt/1</span></code>) records digests and sizes of the
+source and the envelope, the recipients, the policy, the key derivation, and
+any warnings, such as an unauthenticated <code class="docutils literal notranslate"><span class="pre">csf-v1</span></code> header. It contains no
+password, plaintext, context value, or path. Keep it with the envelope.</p>
+</section>
+<section id="with-the-command-line">
+<h2>With the command line<a class="headerlink" href="#with-the-command-line" title="Link to this heading">¶</a></h2>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>cryptosuite<span class="w"> </span>--provider-config<span class="w"> </span>keys.json<span class="w"> </span>--policy<span class="w"> </span>migration-policy.json<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>migrate<span class="w"> </span>--legacy-format<span class="w"> </span>raw-aes<span class="w"> </span>--legacy-kdf<span class="w"> </span>scrypt<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>--input<span class="w"> </span>minutes.enc<span class="w"> </span>--output<span class="w"> </span>minutes.cse<span class="w"> </span>--receipt<span class="w"> </span>minutes.receipt.json<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>--context-file<span class="w"> </span>context.json<span class="w"> </span>--secret-fd<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="m">3</span>&lt;<span class="w"> </span>identity.pem
+<span class="go">Legacy password:</span>
+</pre></div>
+</div>
+<p>That is a dry run; add <code class="docutils literal notranslate"><span class="pre">--execute</span> <span class="pre">--backup-confirmed</span></code> to publish. The
+password is asked for on the terminal, or read from <code class="docutils literal notranslate"><span class="pre">--password-fd</span></code>; it is
+never taken from an argument or the environment. The private key is needed
+because the new envelope is opened again to verify it. The policy file is
+<code class="docutils literal notranslate"><span class="pre">Policy.migration(...).to_json()</span></code>.</p>
+</section>
+<section id="keys-and-key-stores">
+<h2>Keys and key stores<a class="headerlink" href="#keys-and-key-stores" title="Link to this heading">¶</a></h2>
+<p>v3 also left keys behind: a <code class="docutils literal notranslate"><span class="pre">LocalKeyStore</span></code> directory of <code class="docutils literal notranslate"><span class="pre">.pem</span></code> keys with
+<code class="docutils literal notranslate"><span class="pre">.json</span></code> metadata, and key files from <code class="docutils literal notranslate"><span class="pre">serialize_private_key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">serialize_public_key</span></code>, and <code class="docutils literal notranslate"><span class="pre">to_pem</span></code>. v4 never exports key material and
+keeps local keys only as HPKE recipients, so keys are inventoried and
+checked, not converted.</p>
+<blockquote>
+<div><p><strong>Warning:</strong> <code class="docutils literal notranslate"><span class="pre">LocalKeyStore.add_key(...,</span> <span class="pre">password=...)</span></code> of 3.0.0 wrote the
+password into the key’s <code class="docutils literal notranslate"><span class="pre">.json</span></code> file, next to the key it protects. Anyone
+who can read such a directory can decrypt its keys. Treat every key of a
+3.0.0 keystore as stored unencrypted, and replace it.</p>
+</div></blockquote>
+<section id="inventory-a-key-store">
+<h3>Inventory a key store<a class="headerlink" href="#inventory-a-key-store" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">inventory_keystore</span></code> describes each key without decrypting any of them. To
+show the result, this builds a key store as 3.0.0 wrote it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography.hazmat.primitives</span><span class="w"> </span><span class="kn">import</span> <span class="n">serialization</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography.hazmat.primitives.asymmetric</span><span class="w"> </span><span class="kn">import</span> <span class="n">ed25519</span>
+
+<span class="n">keystore</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"v3-keys"</span><span class="p">)</span>
+<span class="n">keystore</span><span class="o">.</span><span class="n">mkdir</span><span class="p">()</span>
+<span class="n">signing_key</span> <span class="o">=</span> <span class="n">ed25519</span><span class="o">.</span><span class="n">Ed25519PrivateKey</span><span class="o">.</span><span class="n">generate</span><span class="p">()</span>
+<span class="p">(</span><span class="n">keystore</span> <span class="o">/</span> <span class="s2">"3f2a9c41d07e5b18.pem"</span><span class="p">)</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span>
+    <span class="n">signing_key</span><span class="o">.</span><span class="n">private_bytes</span><span class="p">(</span>
+        <span class="n">serialization</span><span class="o">.</span><span class="n">Encoding</span><span class="o">.</span><span class="n">PEM</span><span class="p">,</span>
+        <span class="n">serialization</span><span class="o">.</span><span class="n">PrivateFormat</span><span class="o">.</span><span class="n">PKCS8</span><span class="p">,</span>
+        <span class="n">serialization</span><span class="o">.</span><span class="n">BestAvailableEncryption</span><span class="p">(</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">),</span>
+    <span class="p">)</span>
+<span class="p">)</span>
+<span class="p">(</span><span class="n">keystore</span> <span class="o">/</span> <span class="s2">"3f2a9c41d07e5b18.json"</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span>
+    <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"release signing"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">:</span> <span class="s2">"ed25519"</span><span class="p">,</span> <span class="s2">"password"</span><span class="p">:</span> <span class="s2">"v3 password"</span><span class="p">})</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.migration</span><span class="w"> </span><span class="kn">import</span> <span class="n">inventory_keystore</span>
+
+<span class="n">key_policy</span> <span class="o">=</span> <span class="n">Policy</span><span class="o">.</span><span class="n">migration</span><span class="p">(</span>
+    <span class="n">deadline</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">now</span><span class="p">(</span><span class="n">UTC</span><span class="p">)</span> <span class="o">+</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="mi">90</span><span class="p">),</span>
+    <span class="n">legacy_formats</span><span class="o">=</span><span class="p">[</span><span class="s2">"local-keystore"</span><span class="p">,</span> <span class="s2">"pem-der"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">inventory</span> <span class="o">=</span> <span class="n">inventory_keystore</span><span class="p">(</span><span class="n">keystore</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">key_policy</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">inventory</span><span class="o">.</span><span class="n">entries</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">key_id</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">v4_use</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">findings</span><span class="p">)</span>
+<span class="c1"># 3f2a9c41d07e5b18 none ('metadata-unverified', 'password-in-metadata', 'weak-key-encryption')</span>
+<span class="n">Path</span><span class="p">(</span><span class="s2">"keystore-inventory.json"</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">to_json</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>Each entry reports the algorithm and fingerprint (verified for unencrypted
+keys, claimed by the metadata otherwise), whether v4 can use the key, and
+findings:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Finding</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">password-in-metadata</span></code></p></td>
+<td><p>The password is stored beside the key (3.0.0). Replace the key.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unencrypted-private-key</span></code></p></td>
+<td><p>The key is stored unencrypted.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">weak-key-encryption</span></code></p></td>
+<td><p>The key file is encrypted with fewer than 600,000 PBKDF2 iterations; v3 used 2,048.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">unsupported-key-encryption</span></code></p></td>
+<td><p>The key file is encrypted with a scheme v3 did not write.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metadata-missing</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata-invalid</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata-unverified</span></code></p></td>
+<td><p>The metadata is absent, malformed, or could not be checked against an encrypted key.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata-mismatch</span></code></p></td>
+<td><p>The metadata disagrees with the key: its type, fingerprint, or encryption.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unknown-metadata-fields</span></code></p></td>
+<td><p>The metadata has fields v3 did not write.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">v4_use</span></code> is <code class="docutils literal notranslate"><span class="pre">hpke-recipient</span></code> for an X25519 or P-384 key that v3 did not use
+to sign, <code class="docutils literal notranslate"><span class="pre">unknown</span></code> for an encrypted key whose metadata does not say, and
+<code class="docutils literal notranslate"><span class="pre">none</span></code> otherwise. Entries v4 cannot read safely, such as links, oversized
+files, or names with unexpected characters, are quarantined with a reason.
+The names stored in the metadata are left out unless you pass
+<code class="docutils literal notranslate"><span class="pre">include_names=True</span></code>.</p>
+<p>v3 keystore keys are Ed25519, ECDSA, and RSA keys used for signatures and
+RSA decryption. v4 has no local provider for them: keep them only as long as
+you need to verify old signatures or decrypt old data, or import them into
+your key service with its own tools.</p>
+</section>
+<section id="import-a-key-file">
+<h3>Import a key file<a class="headerlink" href="#import-a-key-file" title="Link to this heading">¶</a></h3>
+<p>A key v3 encrypted to, an X25519 key, can stay in use as a v4 HPKE
+recipient, so a public key you already published keeps working:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">cryptography.hazmat.primitives.asymmetric</span><span class="w"> </span><span class="kn">import</span> <span class="n">x25519</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">cryptography_suite.migration</span><span class="w"> </span><span class="kn">import</span> <span class="n">KeyPurpose</span><span class="p">,</span> <span class="n">import_legacy_key</span>
+
+<span class="c1"># A key file as 3.0.0's serialize_private_key wrote it.</span>
+<span class="n">ecies_key</span> <span class="o">=</span> <span class="n">x25519</span><span class="o">.</span><span class="n">X25519PrivateKey</span><span class="o">.</span><span class="n">generate</span><span class="p">()</span>
+<span class="n">v3_key_file</span> <span class="o">=</span> <span class="n">ecies_key</span><span class="o">.</span><span class="n">private_bytes</span><span class="p">(</span>
+    <span class="n">serialization</span><span class="o">.</span><span class="n">Encoding</span><span class="o">.</span><span class="n">PEM</span><span class="p">,</span>
+    <span class="n">serialization</span><span class="o">.</span><span class="n">PrivateFormat</span><span class="o">.</span><span class="n">PKCS8</span><span class="p">,</span>
+    <span class="n">serialization</span><span class="o">.</span><span class="n">BestAvailableEncryption</span><span class="p">(</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">),</span>
+<span class="p">)</span>
+
+<span class="n">recipients</span> <span class="o">=</span> <span class="n">HpkeRecipientProvider</span><span class="p">()</span>
+<span class="n">key_receipt</span> <span class="o">=</span> <span class="n">import_legacy_key</span><span class="p">(</span>
+    <span class="n">recipients</span><span class="p">,</span>
+    <span class="s2">"partner"</span><span class="p">,</span>
+    <span class="n">v3_key_file</span><span class="p">,</span>
+    <span class="n">policy</span><span class="o">=</span><span class="n">key_policy</span><span class="p">,</span>
+    <span class="n">purpose</span><span class="o">=</span><span class="n">KeyPurpose</span><span class="o">.</span><span class="n">HPKE_RECIPIENT</span><span class="p">,</span>
+    <span class="n">password</span><span class="o">=</span><span class="sa">b</span><span class="s2">"v3 password"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">partner</span> <span class="o">=</span> <span class="n">Protector</span><span class="p">(</span><span class="n">provider</span><span class="o">=</span><span class="n">recipients</span><span class="p">,</span> <span class="n">policy</span><span class="o">=</span><span class="n">Policy</span><span class="p">(),</span> <span class="n">primary_key</span><span class="o">=</span><span class="n">key_receipt</span><span class="o">.</span><span class="n">key</span><span class="p">)</span>
+<span class="n">sealed</span> <span class="o">=</span> <span class="n">partner</span><span class="o">.</span><span class="n">seal</span><span class="p">(</span><span class="sa">b</span><span class="s2">"for the partner"</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">partner</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">sealed</span><span class="p">,</span> <span class="n">context</span><span class="o">=</span><span class="n">context</span><span class="p">)</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"for the partner"</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">key_receipt</span><span class="o">.</span><span class="n">wrapping_algorithm</span><span class="p">)</span>  <span class="c1"># cs4-hpke-x25519-hkdf-sha256-aes-256-gcm</span>
+</pre></div>
+</div>
+<p>A private key becomes an identity and a public key a recipient that can
+only be sealed to. The rules:</p>
+<ul class="simple">
+<li><p>Only X25519 and EC P-384 keys are accepted; anything else is
+<code class="docutils literal notranslate"><span class="pre">CAPABILITY_UNSUPPORTED</span></code>. Declare <code class="docutils literal notranslate"><span class="pre">KeyPurpose.HPKE_RECIPIENT</span></code> only for a
+key that was used for key agreement or decryption, never for one that
+signed. v3 used EC keys only to sign, so a P-384 import carries a warning.</p></li>
+<li><p>PEM and DER PKCS #8 and SubjectPublicKeyInfo are read; the structure comes
+from the PEM label or the DER shape. The password is required exactly
+when the key is encrypted.</p></li>
+<li><p>An unencrypted private key also needs the <code class="docutils literal notranslate"><span class="pre">pem-der-unencrypted</span></code> grant in
+the policy.</p></li>
+<li><p>The policy’s provider and algorithm lists apply: a FIPS policy accepts
+P-384 keys and refuses X25519.</p></li>
+<li><p>Nothing is written or exported. The receipt (<code class="docutils literal notranslate"><span class="pre">cs-key-import-receipt/1</span></code>)
+records the key’s fingerprint, its v4 reference, and its public key text.</p></li>
+</ul>
+</section>
+<section id="id1">
+<span id="with-the-command-line-1"></span><h3>With the command line<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h3>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>cryptosuite<span class="w"> </span>--policy<span class="w"> </span>migration-policy.json<span class="w"> </span>migrate<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>--legacy-format<span class="w"> </span>local-keystore<span class="w"> </span>--input<span class="w"> </span>./keys<span class="w"> </span>--receipt<span class="w"> </span>inventory.json
+<span class="gp">$ </span>cryptosuite<span class="w"> </span>--policy<span class="w"> </span>migration-policy.json<span class="w"> </span>migrate<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>--legacy-format<span class="w"> </span>pem-der<span class="w"> </span>--input<span class="w"> </span>partner.pem<span class="w"> </span>--key-id<span class="w"> </span>partner<span class="w"> </span><span class="se">\</span>
+<span class="w">      </span>--receipt<span class="w"> </span>partner-import.json
+<span class="go">Legacy password:</span>
+</pre></div>
+</div>
+<p>The second command checks the key and reports its <code class="docutils literal notranslate"><span class="pre">key_version</span></code> and
+<code class="docutils literal notranslate"><span class="pre">public_key_text</span></code>, which go into a provider configuration. The password is
+asked for only when the key is encrypted.</p>
+</section>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../api/modules.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">API reference</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="runbooks.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Incident runbooks</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2024-2026, Mojtaba Zaferanloo
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Migrating from version 3</a><ul>
+<li><a class="reference internal" href="#what-changed">What changed</a></li>
+<li><a class="reference internal" href="#which-format-your-files-are-in">Which format your files are in</a></li>
+<li><a class="reference internal" href="#migrate-a-file">Migrate a file</a></li>
+<li><a class="reference internal" href="#with-the-command-line">With the command line</a></li>
+<li><a class="reference internal" href="#keys-and-key-stores">Keys and key stores</a><ul>
+<li><a class="reference internal" href="#inventory-a-key-store">Inventory a key store</a></li>
+<li><a class="reference internal" href="#import-a-key-file">Import a key file</a></li>
+<li><a class="reference internal" href="#id1">With the command line</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=234ec39e"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    </body>
+</html>
