@@ -1,7 +1,7 @@
 # Installation
 
 ```{warning}
-`4.0.0rc1` is a release candidate, a pre-release. The envelope format, the
+`4.0.0rc2` is a release candidate, a pre-release. The envelope format, the
 public API, the command line, and the JSON documents are frozen for 4.0.
 It is not independently audited, and it is under public review for at least
 60 days before 4.0.0. Do not protect production data with it yet. Without
@@ -29,7 +29,7 @@ and exercise the algorithms your policy requires before relying on them.
 ## From PyPI
 
 ```console
-python -m pip install --pre "cryptography-suite==4.0.0rc1"
+python -m pip install --pre "cryptography-suite==4.0.0rc2"
 ```
 
 Pin the exact version: a later release candidate may still fix what the
@@ -49,11 +49,11 @@ you use, together with the vendor SDK they are written against:
 
 | Distribution | Install | Vendor SDK |
 | --- | --- | --- |
-| `cryptography-suite-aws-kms` | `python -m pip install --pre "cryptography-suite-aws-kms[boto3]==4.0.0rc1"` | boto3 |
-| `cryptography-suite-gcp-kms` | `python -m pip install --pre "cryptography-suite-gcp-kms[google]==4.0.0rc1"` | google-cloud-kms |
-| `cryptography-suite-azure-keyvault` | `python -m pip install --pre "cryptography-suite-azure-keyvault[azure]==4.0.0rc1"` | azure-keyvault-keys, azure-identity |
-| `cryptography-suite-hashicorp-vault` | `python -m pip install --pre "cryptography-suite-hashicorp-vault[hvac]==4.0.0rc1"` | hvac |
-| `cryptography-suite-opentelemetry` | `python -m pip install --pre "cryptography-suite-opentelemetry[otel]==4.0.0rc1"` | opentelemetry-api |
+| `cryptography-suite-aws-kms` | `python -m pip install --pre "cryptography-suite-aws-kms[boto3]==4.0.0rc2"` | boto3 |
+| `cryptography-suite-gcp-kms` | `python -m pip install --pre "cryptography-suite-gcp-kms[google]==4.0.0rc2"` | google-cloud-kms |
+| `cryptography-suite-azure-keyvault` | `python -m pip install --pre "cryptography-suite-azure-keyvault[azure]==4.0.0rc2"` | azure-keyvault-keys, azure-identity |
+| `cryptography-suite-hashicorp-vault` | `python -m pip install --pre "cryptography-suite-hashicorp-vault[hvac]==4.0.0rc2"` | hvac |
+| `cryptography-suite-opentelemetry` | `python -m pip install --pre "cryptography-suite-opentelemetry[otel]==4.0.0rc2"` | opentelemetry-api |
 
 The core package has one dependency, pyca/cryptography. No integration is
 discovered or imported implicitly: you import a provider and construct it

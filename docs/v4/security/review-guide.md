@@ -82,10 +82,13 @@ week on the whole core.
 ## 2. Rebuild a release
 
 Compare all six wheels and six source archives with the published SHA-256
-digests. Use CPython 3.13 and a fresh checkout. For RC1, set line endings
+digests. Use CPython 3.13 and a fresh checkout. For each tag, set line endings
 **before** checkout. A Windows clone with automatic CRLF conversion changes
 the packaged source bytes. Changing the setting later leaves those files
 unchanged. Leave `SOURCE_DATE_EPOCH` unset to use the release default.
+The commands use the original review tag. To check a later published
+candidate, substitute its tag and use a separate directory. Compare every
+digest with that exact release.
 
 ```console
 git clone -c core.autocrlf=false --branch v4.0.0rc1 https://github.com/Psychevus/cryptography-suite.git rebuild-rc1
@@ -172,6 +175,24 @@ the original output, commit and workflow URL. The probe checks module
 locations, distribution versions, CLI status, three local recipient types,
 context rejection and hybrid signing. It makes no cloud calls. The full
 test and combined coverage jobs remain separate.
+
+### RC2 results
+
+The [build on the RC2 preparation commit](https://github.com/Psychevus/cryptography-suite/actions/runs/48984104869)
+produced the same six wheels and six source archives as a local build
+from an LF checkout of `ed2976e0b1701732f4e00b5b49974be94d58b0fc`.
+All 15 hosted reports and three local Windows 11 reports matched those
+wheels. See the [version and digest record](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/rc2-verification.json).
+The local checks also compared the SHA-256 values in each installed
+distribution's `direct_url.json` with the corresponding wheel.
+
+Every probe used cryptography 51.0.1. The three Intel macOS environments
+built it from source against OpenSSL 3.6.3. The other 15 reported OpenSSL
+4.1.1. All probes checked both hybrid variants, the classical case, tenant
+separation, hybrid signatures and the installed CLI. They did not call a
+key service. This is a maintainer-side comparison. An independent person
+must still rebuild a published tag and report the results. Recheck all
+digests against the intended release before relying on this record.
 
 ## Rechecking the ClusterFuzzLite inputs
 

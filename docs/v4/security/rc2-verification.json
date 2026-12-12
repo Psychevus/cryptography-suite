@@ -1,0 +1,168 @@
+{
+  "release": "4.0.0rc2",
+  "source_revision": "ed2976e0b1701732f4e00b5b49974be94d58b0fc",
+  "build": "https://github.com/Psychevus/cryptography-suite/actions/runs/48984104869",
+  "wheel_set_sha256": "fa752715f207c2fed4f69b91f2b0233978b6a4541b5719f4d7ed8df02e022ba8",
+  "distribution_sha256": {
+    "cryptography_suite-4.0.0rc2-py3-none-any.whl": "a49642744a45dc121fb33db758b1de3505ef28b8fdc1de56c791bdb1c24c5a4f",
+    "cryptography_suite-4.0.0rc2.tar.gz": "9f06d493366125526d074bcd1a5c168f420c1c1596e8c0746483e2e8bdcb8c28",
+    "cryptography_suite_aws_kms-4.0.0rc2-py3-none-any.whl": "f8ef85ae0aaa8ab209e368dc803ed429ef52a97d526f8829ee3a12411e380ec2",
+    "cryptography_suite_aws_kms-4.0.0rc2.tar.gz": "01fef3f1d6e3a1988fa073e1ea599a6e14e0ac89f63e7f8ecdabec609d96aa7f",
+    "cryptography_suite_azure_keyvault-4.0.0rc2-py3-none-any.whl": "0853382a9237488336570735d996dc26beb946d403ebacf4930e6e557a2c5214",
+    "cryptography_suite_azure_keyvault-4.0.0rc2.tar.gz": "e151a9d59626155b4201f92fe02b246dc7c6c5a4edea5591c6118e7f647b209e",
+    "cryptography_suite_gcp_kms-4.0.0rc2-py3-none-any.whl": "435d12d9bf0e6856fcd52d4e3fb3aaf55834bf6ce109cb529c275945668a5888",
+    "cryptography_suite_gcp_kms-4.0.0rc2.tar.gz": "da8a1459c714ba7c78ab2c977874008bd50011a4d8084b7730b997bae9bd7b74",
+    "cryptography_suite_hashicorp_vault-4.0.0rc2-py3-none-any.whl": "b537db1028cc39f82e655a0e62b30f8738da3898163cd61bfa9316b54e1b21c1",
+    "cryptography_suite_hashicorp_vault-4.0.0rc2.tar.gz": "79d33f580a4cd81a00ae95fc7082077061cb4abc35ce745dc4e2b5c2661dfc0f",
+    "cryptography_suite_opentelemetry-4.0.0rc2-py3-none-any.whl": "e2d44948d2ce473b56137ed8803ae0c9ee83c076b8b7ac6adc87c056db738509",
+    "cryptography_suite_opentelemetry-4.0.0rc2.tar.gz": "559ab3a1275222d42fdcb7f1e989a0d48fb76d2180abec836aa84127f421748a"
+  },
+  "installed": [
+    {
+      "target": "macos-14plus-arm64",
+      "python": "3.12.10",
+      "os": "macOS-15.8.3-arm64-arm-64bit",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "macos-14plus-arm64",
+      "python": "3.13.17",
+      "os": "macOS-15.8.3-arm64-arm-64bit-Mach-O",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "macos-14plus-arm64",
+      "python": "3.14.10",
+      "os": "macOS-15.8.3-arm64-arm-64bit-Mach-O",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "macos-14plus-x64",
+      "python": "3.12.10",
+      "os": "macOS-15.8.3-x86_64-i386-64bit",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 3.6.3 9 Jun 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "macos-14plus-x64",
+      "python": "3.13.17",
+      "os": "macOS-15.8.3-x86_64-i386-64bit-Mach-O",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 3.6.3 9 Jun 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "macos-14plus-x64",
+      "python": "3.14.10",
+      "os": "macOS-15.8.3-x86_64-i386-64bit-Mach-O",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 3.6.3 9 Jun 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-arm64",
+      "python": "3.12.16",
+      "os": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-arm64",
+      "python": "3.13.18",
+      "os": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-arm64",
+      "python": "3.14.10",
+      "os": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-x64",
+      "python": "3.12.16",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-x64",
+      "python": "3.13.18",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "ubuntu-24.04-x64",
+      "python": "3.14.10",
+      "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-2025-x64",
+      "python": "3.12.10",
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-2025-x64",
+      "python": "3.13.17",
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-2025-x64",
+      "python": "3.14.10",
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-11-x64",
+      "python": "3.12.3",
+      "os": "Windows-11-10.0.22631-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-11-x64",
+      "python": "3.13.2",
+      "os": "Windows-11-10.0.22631-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    },
+    {
+      "target": "windows-11-x64",
+      "python": "3.14.11",
+      "os": "Windows-11-10.0.22631-SP0",
+      "cryptography": "51.0.1",
+      "openssl": "OpenSSL 4.1.1 1 Dec 2026",
+      "installed_wheel_checks": "passed"
+    }
+  ],
+  "scope": "15 GitHub-hosted and 3 local Windows 11 probe reports with the same six wheel digests. Both source builds agreed on all 12 files.",
+  "limits": "Maintainer-side checks. No independent rebuild, external service trial or production assurance."
+}

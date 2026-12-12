@@ -26,7 +26,7 @@ from typing import Any, Final
 
 from cryptography_suite.audit import AuditEvent
 
-__version__ = "4.0.0rc1"
+__version__ = "4.0.0rc2"
 
 OPERATIONS_METRIC: Final = "cryptosuite.operations"
 DURATION_METRIC: Final = "cryptosuite.operation.duration"
