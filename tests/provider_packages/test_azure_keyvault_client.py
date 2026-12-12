@@ -239,6 +239,18 @@ def _operations(vault: KeyVault) -> list[str]:
     return [operation for operation, _, _ in vault.requests]
 
 
+def test_synthetic_trial_report() -> None:
+    from tools.service_trial import exercise
+
+    vault = KeyVault()
+    vault.create()
+    protector = _protector(vault)
+    result = exercise(protector)
+    assert result["round_trip"] == "passed"
+    assert result["other_tenant"] == result["modified_data"] == "rejected"
+    assert result["service_evidence"] == "operator-required"
+
+
 def test_end_to_end_through_the_real_sdk() -> None:
     vault = KeyVault()
     vault.create()

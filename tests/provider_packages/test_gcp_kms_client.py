@@ -327,6 +327,18 @@ def _protector(backend: Backend, key: str, **policy: Any) -> Protector:
     )
 
 
+def test_synthetic_trial_report() -> None:
+    from tools.service_trial import exercise
+
+    backend = Backend()
+    backend.create(SYMMETRIC)
+    protector = _protector(backend, SYMMETRIC)
+    result = exercise(protector)
+    assert result["round_trip"] == "passed"
+    assert result["other_tenant"] == result["modified_data"] == "rejected"
+    assert result["service_evidence"] == "operator-required"
+
+
 def test_end_to_end_through_the_real_client() -> None:
     backend = Backend()
     backend.create(SYMMETRIC)

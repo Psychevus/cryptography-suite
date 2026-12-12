@@ -179,6 +179,20 @@ def _unwrap(
         secret.close()
 
 
+def test_synthetic_trial_report(vault: FakeTransit) -> None:
+    from tools.service_trial import exercise
+
+    protector = Protector(
+        provider=VaultTransitProvider(_client(vault)),
+        policy=Policy(),
+        primary_key=KeyRef(PROVIDER_ID, KEY),
+    )
+    result = exercise(protector)
+    assert result["round_trip"] == "passed"
+    assert result["other_tenant"] == result["modified_data"] == "rejected"
+    assert result["service_evidence"] == "operator-required"
+
+
 def test_round_trip_records_the_exact_version(vault: FakeTransit) -> None:
     protector = Protector(
         provider=VaultTransitProvider(_client(vault)),

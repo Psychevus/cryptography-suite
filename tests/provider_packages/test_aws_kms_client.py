@@ -265,6 +265,16 @@ def _protected_bytes(envelope: bytes) -> bytes:
     return envelope[:12] + envelope[16 : 16 + header_length]
 
 
+def test_synthetic_trial_report(kms: _Kms) -> None:
+    from tools.service_trial import exercise
+
+    protector = _protector(kms)
+    result = exercise(protector)
+    assert result["round_trip"] == "passed"
+    assert result["other_tenant"] == result["modified_data"] == "rejected"
+    assert result["service_evidence"] == "operator-required"
+
+
 def test_seal_and_open_through_the_real_client(kms: _Kms) -> None:
     protector = _protector(kms)
     envelope = protector.seal(b"wire 1,000 EUR", context=CONTEXT)

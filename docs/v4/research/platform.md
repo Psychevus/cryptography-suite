@@ -4,7 +4,8 @@
 Prototype archival migration in the source tree. Promote an orchestrator to a
 separate package only after an operator can reproduce failure recovery on a
 real service using synthetic data. This document proposes future engineering.
-Only the [bounded lab](migration.md) runs here.
+The [bounded lab](migration.md) and a [read-only inventory](inventory.md)
+run from the source checkout. Durable orchestration remains a proposal.
 
 ## Capability boundary
 
