@@ -10,7 +10,7 @@ current evidence for each of its gates is in the
 
 ## Release stage
 
-`4.0.0rc1` is the first release candidate. Releases advance through
+`4.0.0rc2` is the second release candidate. Releases advance through
 alphas, betas, and release candidates, and each stage has entry criteria:
 
 | Stage | What it promises |
@@ -18,8 +18,8 @@ alphas, betas, and release candidates, and each stage has entry criteria:
 | `4.0.0aN` | The API, the CLI, and the format may change. |
 | `4.0.0bN` | Provider and policy contracts are functional; changes are announced in the changelog. |
 | `4.0.0rc1` | The public API, the CLI, the JSON schemas, and the envelope format are frozen, and a public review of at least 60 days starts. A change to any of them restarts it. |
-| `4.0.0rc2` | Every Critical and High finding reported so far is fixed with a regression test. |
-| `4.0.0rc3` | The review period has ended, and at least one external review and one external trial are published. |
+| `4.0.0rc2` | Every Critical and High finding reported so far is fixed with a regression test. Every in-scope parser runs under continuous coverage-guided fuzzing. |
+| `4.0.0rc3` | The review period has ended, and at least one external review and one external trial are published. The incident runbooks have been exercised. |
 | `4.0.0` | Every stable gate of RFC-0036 is evidenced; the assurance level is `community-reviewed`. |
 
 ## Compatibility promises

@@ -11,19 +11,20 @@ to its context, and opens it only when every byte and every binding verifies.
 
 Project page: [psychevus.com/work/cryptography-suite](https://psychevus.com/work/cryptography-suite) · in-browser lab: [psychevus.com/lab/envelope](https://psychevus.com/lab/envelope)
 
-> **Status: 4.0.0rc1 is a release candidate, a pre-release.** The envelope
+> **Status: 4.0.0rc2 is a release candidate, a pre-release.** The envelope
 > format, the public API, the command line, and the JSON documents are frozen
 > for 4.0; a change to any of them restarts the public review.
 > It is not independently audited. Releasing 4.0.0 requires at least
 > 60 days of public review and evidence from outside the project
 > ([review guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/review-guide.md)).
 > Evaluate it, but do not protect production data with it yet. Install it
-> with `pip install "cryptography-suite==4.0.0rc1"`. An unpinned stable install selects
+> with `pip install "cryptography-suite==4.0.0rc2"`. An unpinned stable install selects
 > 3.0.0, the retired v3 educational toolkit, which is unrelated to this API.
 
 ![Rewrap keeps the data key. Full re-encryption changes it. Historical copies remain exposed.](https://raw.githubusercontent.com/Psychevus/cryptography-suite/main/docs/v4/research/migration.svg)
 
-[Run the post-quantum migration experiment](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/research/migration.md)
+[Run the post-quantum migration experiment](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/research/migration.md),
+[inspect all declared recovery paths](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/research/inventory.md)
 or [try context binding and tamper rejection in your browser](https://psychevus.com/lab/envelope).
 Both hybrid identities in the experiment must recover the same plaintext
 independently. Either one can decrypt it.
@@ -54,7 +55,7 @@ independently. Either one can decrypt it.
 ## Install
 
 ```console
-python -m pip install "cryptography-suite==4.0.0rc1"
+python -m pip install "cryptography-suite==4.0.0rc2"
 ```
 
 Python 3.11 or later. The core depends only on

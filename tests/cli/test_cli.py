@@ -416,7 +416,7 @@ def test_provider_health_and_policy_validation(ws: Workspace) -> None:
     ("argv", "expected"),
     [
         (["--help"], "usage: cryptosuite"),
-        (["--version"], "cryptosuite 4.0.0rc1"),
+        (["--version"], "cryptosuite 4.0.0rc2"),
         (["provider", "--help"], "health"),
     ],
 )
@@ -938,7 +938,7 @@ def test_module_entry_point(
     with pytest.raises(SystemExit) as exited:
         runpy.run_module("cryptography_suite.cli", run_name="__main__")
     assert exited.value.code == 0
-    assert capsys.readouterr().out == "cryptosuite 4.0.0rc1\n"
+    assert capsys.readouterr().out == "cryptosuite 4.0.0rc2\n"
 
 
 def test_inconsistent_provider_configuration(ws: Workspace) -> None:

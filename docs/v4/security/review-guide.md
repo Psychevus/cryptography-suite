@@ -82,10 +82,13 @@ week on the whole core.
 ## 2. Rebuild a release
 
 Compare all six wheels and six source archives with the published SHA-256
-digests. Use CPython 3.13 and a fresh checkout. For RC1, set line endings
+digests. Use CPython 3.13 and a fresh checkout. For each tag, set line endings
 **before** checkout. A Windows clone with automatic CRLF conversion changes
 the packaged source bytes. Changing the setting later leaves those files
 unchanged. Leave `SOURCE_DATE_EPOCH` unset to use the release default.
+The commands use the original review tag. To check a later published
+candidate, substitute its tag and use a separate directory. Compare every
+digest with that exact release.
 
 ```console
 git clone -c core.autocrlf=false --branch v4.0.0rc1 https://github.com/Psychevus/cryptography-suite.git rebuild-rc1
