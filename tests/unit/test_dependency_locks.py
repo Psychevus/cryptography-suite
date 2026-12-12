@@ -28,6 +28,7 @@ LOCKS = {
     "requirements-dev.txt": TOOL["DEV_ROOTS"],
     "requirements-release.txt": TOOL["RELEASE_ROOTS"],
     ".github/requirements-oldest.txt": ("cryptography",),
+    ".github/requirements-macos-intel.txt": (),
     "requirements-build.txt": (),
     "requirements-docs.txt": (),
     "fuzz/requirements.txt": (),
@@ -109,6 +110,19 @@ def test_minimal_runtime_lock_satisfies_the_distribution() -> None:
     for dependency in project["project"]["dependencies"]:
         requirement = Requirement(dependency)
         assert pins[canonicalize_name(requirement.name)] in requirement.specifier
+
+
+def test_intel_build_inputs_track_the_minimal_runtime() -> None:
+    intel = _entries(ROOT / ".github/requirements-macos-intel.txt")
+    runtime = dict(_entries(ROOT / "fuzz/requirements.txt"))
+    assert {req.name for req, _ in intel} == {"maturin", "cffi", "pycparser"}
+    for requirement, hashes in intel:
+        if requirement.name == "maturin":
+            assert next(iter(requirement.specifier)).version in SpecifierSet(
+                ">=1.14.1,<2"
+            )
+        else:
+            assert set(hashes) <= set(runtime[requirement])
 
 
 def test_major_updates_and_fuzz_locks_are_reviewed_separately() -> None:

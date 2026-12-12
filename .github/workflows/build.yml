@@ -115,6 +115,28 @@ jobs:
           path: dist/
       - name: Check the entire wheel set before installation
         run: python -I tools/check_installed_wheels.py verify --expected "$WHEEL_DIGEST"
+      - name: Build the locked runtime for Intel macOS
+        # PyCA 51.0.1 has no macOS x86-64 wheels. Keep Rust build dependencies
+        # out of the installation under test. The sdist enables locked Cargo.
+        if: matrix.platform.target == 'macos-14plus-x64'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          python -m venv .pyca-build
+          source .pyca-build/bin/activate
+          python -I -m pip install --require-hashes --only-binary :all: -r requirements-build.txt -r .github/requirements-macos-intel.txt
+          python -I -m pip check
+          rustc --version
+          for prefix in "$(brew --prefix)/opt/openssl@3" "$(brew --prefix)/opt/openssl@4"; do
+            if [[ -f "$prefix/include/openssl/ssl.h" && -x "$prefix/bin/openssl" ]]; then
+              export OPENSSL_DIR="$prefix"
+              break
+            fi
+          done
+          "${OPENSSL_DIR:?Missing Homebrew OpenSSL}/bin/openssl" version
+          python -I -m pip wheel --no-cache-dir --require-hashes --no-build-isolation --no-deps \
+            --only-binary cffi,pycparser --no-binary cryptography -r fuzz/requirements.txt -w .runtime
+          shasum -a 256 .runtime/*.whl
       - name: Install only the locked runtime and the verified wheels
         run: |
           python -m venv .wheel-test
@@ -123,7 +145,11 @@ jobs:
           else
             source .wheel-test/bin/activate
           fi
-          python -I -m pip install --require-hashes --only-binary :all: -r fuzz/requirements.txt
+          if [[ "$TARGET" == macos-14plus-x64 ]]; then
+            python -I -m pip install --no-deps --no-index .runtime/*.whl
+          else
+            python -I -m pip install --require-hashes --only-binary :all: -r fuzz/requirements.txt
+          fi
           python -I -m pip install --no-deps --no-index dist/*.whl
           python -I -m pip check
           python -I tools/check_installed_wheels.py smoke --expected "$WHEEL_DIGEST" \

@@ -127,6 +127,14 @@ Never attach a workstation as a runner for arbitrary PRs.
 | Windows Server 2025 x64 | 3.12, 3.13, 3.14 | Three Build reports |
 | Windows 11 x64 | 3.12, 3.13, 3.14 | Three operator reports |
 
+The [first Intel run](https://github.com/Psychevus/cryptography-suite/actions/runs/48975557063/job/150636266120)
+stopped at the missing pyca wheel. On that target only, Build compiles
+the same hash-locked `cryptography` source distribution using its Cargo
+lock, Rust and OpenSSL on the hosted runner, and separately hashed Python
+build tools. The resulting runtime wheels are installed offline in a fresh
+environment and never published. The six project wheels must still be
+identical across all targets. Compare the reported OpenSSL versions too.
+
 For Windows 11 use the reviewed checkout. Place its six verified wheels
 under `dist`. Obtain the wheel fingerprint separately from the trusted
 build output. A local rehearsal can run

@@ -1,0 +1,13 @@
+# Build pyca/cryptography on macOS x86-64, CPython 3.12 through 3.14.
+# Install alongside requirements-build.txt for setuptools. Only compatible
+# wheels are listed. Keep CFFI and pycparser in sync with fuzz/requirements.txt.
+# Check maturin against the hashed sdist's pyproject.toml and PyPI digests.
+cffi==2.1.1 \
+    --hash=sha256:c8c69575568085ba0b1b10c0249d779a214aea6f6522e949a0fc9fb0fcb449d0 \
+    --hash=sha256:9d2055050ea716bd38b7f7f1579c275386646b4894c155a3e2f3cd62ed41b7c6 \
+    --hash=sha256:d28630f5854ab07ab1fd4aba756de52326c82e6be15d414b12793f1975048b54
+maturin==1.16.0 \
+    --hash=sha256:131fcc17ddb3ccc48aa183d2172ebf994c322b858e1b9694fb8744d783df66f6 \
+    --hash=sha256:2216d731c9324869d3bff72c0c73009bb6e640b3fa7d340174ae70dc874d1d9f
+pycparser==3.12 \
+    --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e

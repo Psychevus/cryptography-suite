@@ -103,6 +103,12 @@ def test_hosted_matrix_covers_fifteen_distinct_tuples() -> None:
     assert commands.index(" verify --expected") < commands.index("pip install")
     assert "--no-deps --no-index dist/*.whl" in commands
     assert "python -I tools/check_installed_wheels.py smoke" in commands
+    intel = [s for s in installed["steps"] if ".pyca-build" in s.get("run", "")]
+    assert len(intel) == 1
+    assert intel[0]["if"] == "matrix.platform.target == 'macos-14plus-x64'"
+    assert "pip wheel --no-cache-dir --require-hashes --no-build-isolation" in commands
+    assert "--no-binary cryptography -r fuzz/requirements.txt" in commands
+    assert "pip install --no-deps --no-index .runtime/*.whl" in commands
     assert "--target" in commands and "--python" in commands
     assert "continue-on-error" not in installed
     assert all("continue-on-error" not in step for step in installed["steps"])
