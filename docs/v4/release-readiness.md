@@ -56,7 +56,7 @@ that describes the same implementation does not move the clock.
 
 | Gate | Status | Evidence or gap |
 | --- | --- | --- |
-| 1. Public review for at least 60 days from the RC1 announcement and calls in three public venues | Partial | The clock above has started. Three independently accessible posts in relevant venues still need recording here. See the [outreach draft](security/review-guide.md#outreach-draft) before posting. |
+| 1. Public review for at least 60 days from the RC1 announcement and calls in three public venues | Partial | The clock above has started. [Project GitHub](https://github.com/Psychevus/cryptography-suite/issues/226) hosts the public call. Two additional relevant public venues still need posts and links. The release announcement is on the same host. See the [outreach draft](security/review-guide.md#outreach-draft) before posting. |
 | 2. At least one external review, published with scope, commit, and findings | External | |
 | 3. No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Met | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. Their eleven residual risks are in the [risk register](security/risk-register.md), each with an owner, a rationale, a compensating control, and a review date; `tests/contract/test_risk_register.py` checks that none is missing, and the release workflow refuses to publish while one has expired. Findings of the external review join it the same way. |
 | 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Partial | The [11 December batch](https://github.com/Psychevus/cryptography-suite/actions/runs/48846615899/job/150200655502) loaded and retained all seven corpora. See the [parser inventory](research/verification.md#continuous-fuzzing). The [new PR trigger](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636019) removes path filtering. Confirm the unconditional trigger and successful scheduled run together on main. |
@@ -71,7 +71,7 @@ that describes the same implementation does not move the clock.
 | 8f. API and CLI snapshots | Met | `tools/api_snapshot.py --check` in the test suite. |
 | 8g. Redaction | Met | `tests/unit/test_security_contracts.py`, `tests/unit/test_hardening_regressions.py` |
 | 8h. Failure-atomic file tests | Met | Phase 4A failure-injection matrix on all three platforms. |
-| 8i. Full-SHA action pins; no mutable fetched executable | Partial | The direct actions use full SHAs and the Python builder uses a digest. The pinned ClusterFuzzLite actions still pull two [runner images by tag](research/verification.md#continuous-fuzzing). Resolve the transitive image pins before claiming immutability. |
+| 8i. Full-SHA action pins; no mutable fetched executable | Partial | The direct actions use full SHAs and the Python builder uses a digest. The [ClusterFuzzLite runner images](security/review-guide.md#rechecking-the-clusterfuzzlite-inputs) now use explicit manifest digests after observing tag drift. Confirm the new pair on the PR and batch jobs. |
 | 8j. Locked and audited build inputs | Met | Hashed locks for every CI install: `requirements-dev.txt`, `requirements-release.txt`, `requirements-build.txt`, `requirements-docs.txt`, `fuzz/requirements.txt`, `.github/requirements-oldest.txt`, `.github/requirements-macos-intel.txt`; `pip-audit` in the quality gate. |
 | 8k. Trusted publishing, attestations, SBOM, provenance | Met | `.github/workflows/release.yml`: Trusted Publishing, PEP 740 and build-provenance attestations, CycloneDX SBOM, for the core and every provider distribution. |
 | 8l. Protected release environments and tags | Met | The workflow requires a tagged commit of `main` and verifies artifact digests before attesting and publishing. Applied 2026-11-30: each PyPI trusted publisher is bound to its own protected environment (`pypi` for the core, `pypi-<provider>` for each provider distribution), each with a required reviewer, no administrator bypass, and `v*` tags only; only administrators can create, move, or delete tags; `main` accepts changes only through pull requests and refuses force pushes and deletion; releases are immutable. |
@@ -110,7 +110,7 @@ blocks the automated path until reconciled with the frozen baseline.
 
 ## Next steps, in order
 
-1. Link three real public calls and track any restart against the clock above.
+1. Link two more public calls and track any restart against the clock above.
 2. Find an external reviewer, a rebuilder, and a trial user during the
    review period; rehearse the runbooks with a real key service, which the
    trial can include (the drills already run on every change).

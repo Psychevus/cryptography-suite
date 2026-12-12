@@ -3,6 +3,10 @@ name: Coverage-Guided Fuzzing
 # ClusterFuzzLite with atheris (RFC-0036 gate 4): every harness in fuzz/ on
 # each pull request, and a longer batch run on main
 # every night. The corpus is kept between runs as a workflow artifact.
+# Run the two images by digest. The upstream action metadata at
+# google/clusterfuzzlite@884713a6c30a92e5e8544c39945cd7cb630abcd1
+# refers to mutable v1 tags. Review both entry points and their environment
+# contracts together on update. See docs/v4/security/review-guide.md.
 
 on:
   pull_request:
@@ -12,6 +16,7 @@ on:
       - "src/**"
       - "fuzz/**"
       - ".clusterfuzzlite/**"
+      - ".github/workflows/fuzzing.yml"
       - "requirements-build.txt"
       - "pyproject.toml"
   schedule:
@@ -35,19 +40,33 @@ jobs:
       cancel-in-progress: true
     steps:
       - name: Build fuzzers
-        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
-        with:
-          language: python
-          sanitizer: address
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: docker://gcr.io/oss-fuzz-base/clusterfuzzlite-build-fuzzers@sha256:6602b4ee199dc910bd0128ee708c8ee2a6658bedcb66013edbcb4afd1ca2ee26
+        env:
+          CFL_PLATFORM: github
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LANGUAGE: python
+          SANITIZER: address
+          BAD_BUILD_CHECK: "true"
+          KEEP_UNAFFECTED_FUZZ_TARGETS: "false"
+          UPLOAD_BUILD: "false"
+          DRY_RUN: "false"
+          LOW_DISK_SPACE: "True"
 
       - name: Run fuzzers
-        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          fuzz-seconds: 600
-          mode: code-change
-          sanitizer: address
+        uses: docker://gcr.io/oss-fuzz-base/clusterfuzzlite-run-fuzzers@sha256:fd012297fe19304b8b5d25967a2eb581135ae928425a1a6959c17c2d761be7ab
+        env:
+          CFL_PLATFORM: github
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FUZZ_SECONDS: "600"
+          MODE: code-change
+          LANGUAGE: python
+          SANITIZER: address
+          DRY_RUN: "false"
+          LOW_DISK_SPACE: "True"
+          REPORT_UNREPRODUCIBLE_CRASHES: "false"
+          OUTPUT_SARIF: "false"
+          MINIMIZE_CRASHES: "false"
+          PARALLEL_FUZZING: "false"
 
   batch:
     name: Fuzz main
@@ -62,17 +81,30 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Build fuzzers
-        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
-        with:
-          language: python
-          sanitizer: address
-          upload-build: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+        uses: docker://gcr.io/oss-fuzz-base/clusterfuzzlite-build-fuzzers@sha256:6602b4ee199dc910bd0128ee708c8ee2a6658bedcb66013edbcb4afd1ca2ee26
+        env:
+          CFL_PLATFORM: github
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LANGUAGE: python
+          SANITIZER: address
+          BAD_BUILD_CHECK: "true"
+          KEEP_UNAFFECTED_FUZZ_TARGETS: "false"
+          UPLOAD_BUILD: "true"
+          DRY_RUN: "false"
+          LOW_DISK_SPACE: "True"
 
       - name: Run fuzzers
-        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          fuzz-seconds: 3600
-          mode: batch
-          sanitizer: address
+        uses: docker://gcr.io/oss-fuzz-base/clusterfuzzlite-run-fuzzers@sha256:fd012297fe19304b8b5d25967a2eb581135ae928425a1a6959c17c2d761be7ab
+        env:
+          CFL_PLATFORM: github
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FUZZ_SECONDS: "3600"
+          MODE: batch
+          LANGUAGE: python
+          SANITIZER: address
+          DRY_RUN: "false"
+          LOW_DISK_SPACE: "True"
+          REPORT_UNREPRODUCIBLE_CRASHES: "false"
+          OUTPUT_SARIF: "false"
+          MINIMIZE_CRASHES: "false"
+          PARALLEL_FUZZING: "false"

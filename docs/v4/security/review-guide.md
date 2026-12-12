@@ -173,6 +173,26 @@ locations, distribution versions, CLI status, three local recipient types,
 context rejection and hybrid signing. It makes no cloud calls. The full
 test and combined coverage jobs remain separate.
 
+## Rechecking the ClusterFuzzLite inputs
+
+The [9 December](https://github.com/Psychevus/cryptography-suite/actions/runs/48331592697/job/148401283974),
+[10 December](https://github.com/Psychevus/cryptography-suite/actions/runs/48599434751/job/149341218197)
+and [11 December](https://github.com/Psychevus/cryptography-suite/actions/runs/48846615899/job/150200655502)
+jobs ran the same revision of main. The two upstream `v1` tags each
+resolved to three different manifest digests across those runs.
+The workflow now references the images directly by SHA-256. The initial
+pair was also used by the [successful PR 225 job](https://github.com/Psychevus/cryptography-suite/actions/runs/48976097875/job/150637796487).
+
+For updates, compare the entry points and environment variables with the
+upstream [build](https://github.com/google/clusterfuzzlite/blob/884713a6c30a92e5e8544c39945cd7cb630abcd1/actions/build_fuzzers/action.yml)
+and [run](https://github.com/google/clusterfuzzlite/blob/884713a6c30a92e5e8544c39945cd7cb630abcd1/actions/run_fuzzers/action.yml)
+definitions. Review the publisher, source changes and both manifests.
+Use Docker's [digest form](https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier)
+in both jobs. Check a PR and a main batch, including all seven corpus
+downloads and batch uploads. The Python builder is separately pinned in
+`.clusterfuzzlite/Dockerfile`. Identical wrapper images do not guarantee
+a hermetic runner or establish that a publisher is trustworthy.
+
 ## 3. Try it
 
 Seal and open data through a real key service (AWS KMS, Google Cloud KMS,
