@@ -34,30 +34,44 @@ independent audit remains open as the separate `audited` level.
 | `4.0.0a3` | Streaming and atomic paths; initial provider conformance | Met | Transactional sinks with failure injection; `providers.conformance` |
 | `4.0.0b1` | Provider and policy contracts functional; migration dry run | Released 2026-11-30 | Published to PyPI through Trusted Publishing with PEP 740 and build-provenance attestations. Contracts are functional; `migrate_legacy` and `cryptosuite migrate` dry-run and publish verified migrations of every v3 content format ([RFC-0033](rfcs/RFC-0033-legacy-migration.md)), and inventory v3 key stores and import v3 keys under the policy ([RFC-0034](rfcs/RFC-0034-key-material-migration.md)). |
 | `4.0.0b2` | Supported provider candidates, cross-language vectors, rollback and fault tests | Released 2026-12-01 | The core and all five provider distributions on PyPI, with build provenance and PEP 740 attestations. Four providers tested through their real SDKs; JavaScript implementation and 248-case conformance corpus; fault injection; failed migrations publish nothing and never touch the source. The five provider distributions are released with the core, at one version, each from its own protected PyPI environment. Live-service tests are not part of this stage; they remain a Tier 1 requirement under RFC-0036. |
-| `4.0.0rc1` | API, CLI, JSON and format frozen. Review guide and call published | Partial | [RC1](https://github.com/Psychevus/cryptography-suite/releases/tag/v4.0.0rc1) was published on 2026-12-01 at `eab9f0c`. The [review guide](security/review-guide.md) and snapshot check exist. Links to the announcement and three public calls still need recording here. |
+| `4.0.0rc1` | API, CLI, JSON and format frozen. Review guide and call published | Released 2026-12-01 | The [announcement](https://github.com/Psychevus/cryptography-suite/releases/tag/v4.0.0rc1) explicitly starts review and asks for reviews, rebuilds and trials. The [review guide](security/review-guide.md) and public snapshot exist. Gate 1 still needs three venue links. |
 | `4.0.0rc2` | Critical and High findings so far fixed; continuous coverage-guided fuzzing running | Open | |
 | `4.0.0rc3` | Review period of 60 days ended; an external review and an external trial published; runbooks exercised | External | |
+
+## Review clock
+
+| Published UTC | Frozen commit | Public record |
+| --- | --- | --- |
+| 2026-12-01T06:15:49Z | eab9f0c91fbe7433b0a90b91d732e078d34df8b1 | [RC1 announcement](https://github.com/Psychevus/cryptography-suite/releases/tag/v4.0.0rc1) |
+
+The [release record](https://api.github.com/repos/Psychevus/cryptography-suite/releases/464354816)
+gives the publication time. The earliest end of this window is
+**2027-01-30 06:15:49 UTC**, conditional on no restart. This is a lower
+bound. The other gates can take longer. If a candidate changes the frozen
+surface or format, publish a new announcement and append its timestamp,
+commit and link to the table. Preserve previous rows. A change to prose
+that describes the same implementation does not move the clock.
 
 ## Stable release gates (RFC-0036)
 
 | Gate | Status | Evidence or gap |
 | --- | --- | --- |
-| 1. Public review for at least 60 days from the RC1 announcement and calls in three public venues | Open | Record the announcement URL, UTC timestamp, three posts and latest freeze change. Release metadata alone does not establish the public outreach or its start date. |
+| 1. Public review for at least 60 days from the RC1 announcement and calls in three public venues | Partial | The clock above has started. Three independently accessible posts in relevant venues still need recording here. See the [outreach draft](security/review-guide.md#outreach-draft) before posting. |
 | 2. At least one external review, published with scope, commit, and findings | External | |
 | 3. No unresolved Critical or High finding; accepted risks with owner, rationale, expiry, compensating control | Met | Every finding of both internal reviews (RFC-0031, and the blind review of [RFC-0035](rfcs/RFC-0035-blind-review.md) with 2 High and 10 Medium) is fixed with a regression test. Their eleven residual risks are in the [risk register](security/risk-register.md), each with an owner, a rationale, a compensating control, and a review date; `tests/contract/test_risk_register.py` checks that none is missing, and the release workflow refuses to publish while one has expired. Findings of the external review join it the same way. |
-| 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Partial | Seven ClusterFuzzLite harnesses cover the envelope, CBOR, COSE-HPKE, JSON, audit, key and v3 readers. The baseline filters pull requests by path. This change removes that filter to meet RFC-0036. Confirm hosted execution on a previously excluded change, nightly runs, corpus retention and parser coverage before closing. |
+| 4. Continuous coverage-guided fuzzing of every untrusted-input parser | Partial | The [11 December batch](https://github.com/Psychevus/cryptography-suite/actions/runs/48846615899/job/150200655502) loaded and retained all seven corpora. See the [parser inventory](research/verification.md#continuous-fuzzing). The [new PR trigger](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636019) removes path filtering. Confirm the unconditional trigger and successful scheduled run together on main. |
 | 5. Independent rebuild of the tagged release, digests published | External | CI compares three operating systems. A [local rehearsal](research/assessment.md) matched the twelve RC1 distribution digests. A non-maintainer must publish their own result. |
 | 6. External trial with a real key service on a release candidate | External | |
 | 7. CodeQL, OpenSSF Scorecard, `pip-audit`, and Bandit clean on the release commit | Partial | All four run in CI (`codeql.yml`, `scorecard.yml`, `quality-gate.yml`); CodeQL, `pip-audit`, and Bandit are clean. Scorecard's vulnerability and fuzzing checks are resolved, and every `pip install` in CI is pinned by hash or installs a local package without dependencies (`tools/update_locks.py`). The single-maintainer review and branch protection alerts were dismissed on 2026-12-01 as accepted risks RR-12 and RR-13 in the [risk register](security/risk-register.md). Open: the OpenSSF Best Practices badge (alert 21). |
 | 8a. Cross-language vectors | Met | Python and JavaScript agree on every vector and all 248 corpus cases. |
 | 8b. Malformed corpora | Met | Exhaustive bit-flip and truncation tests. |
 | 8c. Provider conformance | Met | `verify_provider` passes through the real AWS, Google Cloud, Azure, and Vault SDKs. The providers ship as Tier 2 Preview until live-service tests exist. |
-| 8d. Installed-wheel matrix | Partial | The full CI suite uses editable installs. It includes a separate isolated wheel and sdist test on Linux, Windows and macOS with Python 3.11 and 3.15. Linux also runs 3.12 to 3.14. Map each OS, architecture and interpreter tuple in RFC-0010 to an installed-wheel result, including ARM Linux and both Mac architectures. |
+| 8d. Installed-wheel matrix | Partial | The [installed-wheel procedure](security/review-guide.md#installed-wheel-evidence) covers all 18 combinations. The Windows 11 rehearsal passed on 3.12.3, 3.13.2 and 3.14.11. Collect the 15 hosted reports and the three client reports against the exact release wheels and compare digests before marking this met. |
 | 8e. Migration rollback | Met | A migration publishes only a verified envelope, atomically, and never modifies its source; pre-promotion failures abort publication. Late durability and cleanup errors require reconciliation (`tests/integration/test_legacy_migration.py`). Rollback after promotion is the caller's backup, as RFC-0008 specifies. |
 | 8f. API and CLI snapshots | Met | `tools/api_snapshot.py --check` in the test suite. |
 | 8g. Redaction | Met | `tests/unit/test_security_contracts.py`, `tests/unit/test_hardening_regressions.py` |
 | 8h. Failure-atomic file tests | Met | Phase 4A failure-injection matrix on all three platforms. |
-| 8i. Full-SHA action pins; no mutable fetched executable | Met | Every workflow action is pinned to a commit SHA (RFC-0031 supply-chain review). |
+| 8i. Full-SHA action pins; no mutable fetched executable | Partial | The direct actions use full SHAs and the Python builder uses a digest. The pinned ClusterFuzzLite actions still pull two [runner images by tag](research/verification.md#continuous-fuzzing). Resolve the transitive image pins before claiming immutability. |
 | 8j. Locked and audited build inputs | Met | Hashed locks for every CI install: `requirements-dev.txt`, `requirements-release.txt`, `requirements-build.txt`, `requirements-docs.txt`, `fuzz/requirements.txt`, `.github/requirements-oldest.txt`; `pip-audit` in the quality gate. |
 | 8k. Trusted publishing, attestations, SBOM, provenance | Met | `.github/workflows/release.yml`: Trusted Publishing, PEP 740 and build-provenance attestations, CycloneDX SBOM, for the core and every provider distribution. |
 | 8l. Protected release environments and tags | Met | The workflow requires a tagged commit of `main` and verifies artifact digests before attesting and publishing. Applied 2026-11-30: each PyPI trusted publisher is bound to its own protected environment (`pypi` for the core, `pypi-<provider>` for each provider distribution), each with a required reviewer, no administrator bypass, and `v*` tags only; only administrators can create, move, or delete tags; `main` accepts changes only through pull requests and refuses force pushes and deletion; releases are immutable. |
@@ -65,6 +79,26 @@ independent audit remains open as the separate `audited` level.
 | 8n. Documentation matches evidence | Met | `tests/contract/test_trust_claims.py`; documentation code runs in `tests/contract/test_documentation.py`. |
 | 8o. Incident runbooks exercised before RC3 | Partial | Every [runbook](../guide/runbooks.md) is exercised as an executable drill on every change (`tests/integration/test_runbooks.py`, [exercise record](security/runbook-exercises.md)); the first exercise corrected four steps. Open: a rehearsal with a real key service, its logs, and people, which the external trial can include. |
 | 9. Assurance level stated in README, SECURITY, installation guide, PyPI description, release notes | Partial | Every one of them says the code is not independently audited; the term `community-reviewed` is introduced at 4.0.0. |
+
+## Preflight
+
+With the development dependencies installed, run
+`python -m tools.release_readiness --target 4.0.0rc2` or
+`python -m tools.release_readiness` for the first stable version. A nonzero
+exit means evidence is incomplete or invalid. RC2 requires gates 3 and 4.
+RC3 additionally needs the full review window, calls, review, trial and
+incident exercises. Stable requires all 23 rows. Keep this table in order.
+For gate 1, use one distinct HTTPS Markdown link per venue with the venue's
+name as its label. For gates 2, 5 and 6 link the actual public reports.
+Validate independence, scope, dates and outcome before changing a status.
+Links alone cannot establish those facts.
+
+The tag job also checks the run creation time and requires successful main
+push runs for Build, Quality Gate, Platform Matrix, Reproducible Build, Docs,
+CodeQL and Scorecard on the stable commit. Check outstanding alerts separately.
+Reviewers must still compare the actual format semantics and current
+disclosures. A snapshot, corpus or vector change triggers manual review and
+blocks the automated path until reconciled with the frozen baseline.
 
 ## Open beyond 4.0.0
 
@@ -76,8 +110,7 @@ independent audit remains open as the separate `audited` level.
 
 ## Next steps, in order
 
-1. Link the RC1 announcement and three public calls. Publish any missing
-   calls and document the start date and any restart before counting days.
+1. Link three real public calls and track any restart against the clock above.
 2. Find an external reviewer, a rebuilder, and a trial user during the
    review period; rehearse the runbooks with a real key service, which the
    trial can include (the drills already run on every change).

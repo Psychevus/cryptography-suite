@@ -20,7 +20,14 @@
     "wheel_members_excluding_dist_info_matching_rebuilt_rc1": 56,
     "sbom_digest_control": "both consumers accepted correct, rejected incorrect and empty digest locally",
     "sample_verified_without_sdk": true,
-    "combined_branch_tested_on_github": false,
+    "combined_branch_tested_on_github": true,
+    "first_pr_revision": {
+      "head": "cd6eb52143cd9ba254b411a945e065f56bd3ef37",
+      "quality_gate_passed": 48973636001,
+      "platform_matrix_passed": 48973636008,
+      "reproducible_build_passed": 48973635975,
+      "scope": "PR 225 before the installed-wheel matrix and release preflight"
+    },
     "local_container_fuzzing": false,
     "real_kms_trial": false,
     "external_rebuild_claimed": false

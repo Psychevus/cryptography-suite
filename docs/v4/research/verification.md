@@ -77,8 +77,39 @@ Ruff lint and formatting, strict mypy, Bandit on the runtime and integrations,
 the public snapshot check and a Sphinx HTML build with warnings fatal passed.
 The local smoke checks call the seven fuzz harnesses on seeds and mutations.
 The Docker engine was unavailable, so no local ClusterFuzzLite campaign ran.
-GitHub Actions has not tested this combined branch. No release, live service,
-destructive key operation or infrastructure configuration change was made.
+The initial [PR 225 platform run](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636008)
+passed the combined gate at `cd6eb52`. The [quality run](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636001)
+also passed. These runs precede the dedicated wheel matrix. No release,
+live-service trial, destructive key operation or infrastructure configuration
+change was made.
+
+## Continuous fuzzing
+
+The [11 December scheduled job](https://github.com/Psychevus/cryptography-suite/actions/runs/48846615899/job/150200655502)
+downloaded nonempty corpora and saved seven artifacts. The counts below
+measure reuse at startup. They do not measure branch coverage or the
+number of distinct behaviours explored.
+
+| Harness in `fuzz/` | Entry points exercised | Corpus elements loaded |
+| --- | --- | --- |
+| `fuzz_envelope` | Envelope inspection and authenticated reads | 351 |
+| `fuzz_cbor` | Envelope and COSE CBOR decoders | 968 |
+| `fuzz_cose` | COSE-HPKE reader | 664 |
+| `fuzz_documents` | Policy, branch-key records, quorum messages and CLI JSON | 426 |
+| `fuzz_audit_chain` | Audit-chain verification | 320 |
+| `fuzz_keys` | HPKE keys and legacy key material | 89 |
+| `fuzz_legacy_files` | Legacy content readers | 39 |
+
+The [PR job](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636019/job/150629899924)
+also exposes a supply-chain boundary. The pinned upstream
+[build action](https://github.com/google/clusterfuzzlite/blob/884713a6c30a92e5e8544c39945cd7cb630abcd1/actions/build_fuzzers/action.yml)
+and [run action](https://github.com/google/clusterfuzzlite/blob/884713a6c30a92e5e8544c39945cd7cb630abcd1/actions/run_fuzzers/action.yml)
+refer to `clusterfuzzlite-build-fuzzers:v1` and
+`clusterfuzzlite-run-fuzzers:v1` under `gcr.io/oss-fuzz-base/`.
+Those tags may resolve to different bytes across jobs. Pinning the project's
+Python builder alone cannot fix that. Prefer a reviewed upstream revision
+that uses image digests. The fuzz jobs have read-only repository permissions
+and their outputs do not feed the release artifact build.
 
 ## Repeatability of the experiment
 

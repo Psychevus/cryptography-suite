@@ -47,6 +47,9 @@ concurrency:
 jobs:
   verify:
     name: Verify tag, changelog, and quality
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -107,16 +110,27 @@ jobs:
               output.write(f"prerelease={str(version.is_prerelease).lower()}\n")
           PY
 
+      - name: Require RFC-0036 evidence before building a release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tools.release_readiness --target "$VERSION" --workflow
+
       - name: Quality checks
         env:
           CS_REQUIRE_NODE: "1"
         run: |
-          python -m ruff check src tests tools
-          python -m ruff format --check src tests tools
+          python -m pip check
+          python -m ruff check src tests tools packages examples fuzz
+          python -m ruff format --check src tests tools packages examples fuzz
           python -m mypy src/cryptography_suite packages/cryptography-suite-aws-kms/src packages/cryptography-suite-gcp-kms/src packages/cryptography-suite-azure-keyvault/src packages/cryptography-suite-hashicorp-vault/src packages/cryptography-suite-opentelemetry/src tests tools examples fuzz
-          python -m bandit -q -r src/cryptography_suite
+          python -m bandit -q -r src/cryptography_suite packages
           python -m pip_audit -r requirements.txt --strict
           python tools/generate_envelope_vectors.py --check
+          python tools/api_snapshot.py --check
+          python tools/conformance.py generate --check
+          python tools/conformance.py check
+          python tools/verify_docs_references.py
           python -m pytest
 
   build:

@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ## [Unreleased]
 
 ### Added
+- A common six-wheel build for 15 hosted compatibility checks and the
+  corresponding Windows 11 procedure. The first v4 release now checks
+  the RFC-0036 gate table, review clock and frozen evidence before building.
+  The stable tag job also checks previous main runs for that revision.
 - A synthetic source-tree migration experiment compares mixed recovery,
   rewrap and fresh-key re-encryption. It checks both hybrid paths and
   signs an example with Ed25519 and ML-DSA-65. The sample has a separate

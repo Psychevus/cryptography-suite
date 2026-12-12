@@ -42,8 +42,11 @@ service keys, unpublished incident data or customer records were used.
 - **Observed on GitHub.** At baseline, the [quality gate](https://github.com/Psychevus/cryptography-suite/actions/runs/46662855893),
   [matrix](https://github.com/Psychevus/cryptography-suite/actions/runs/46662855136)
   and [rebuild](https://github.com/Psychevus/cryptography-suite/actions/runs/46662855900)
-  succeeded. These results belong to the baseline. This branch has no hosted
-  result. A local Windows test cannot establish combined cross-OS coverage.
+  succeeded. These results belong to the baseline. On the first revision of
+  [PR 225](https://github.com/Psychevus/cryptography-suite/pull/225) the
+  [hosted matrix](https://github.com/Psychevus/cryptography-suite/actions/runs/48973636008)
+  and [rebuild](https://github.com/Psychevus/cryptography-suite/actions/runs/48973635975)
+  passed. Later revisions and release tags need their own results.
 - **Unverified or external.** Real KMS timeout behaviour, IAM configuration,
   hardware custody, recovery from actual service loss, human independence,
   side-channel measurements, production throughput and buyer willingness
@@ -85,7 +88,7 @@ are explicit so a maintainer can retire entries individually.
 | --- | --- | --- |
 | P0 · high | A hybrid primary plus independent classical escrow still exposes the same DEK. Reader allowlists filter candidate unwraps. `protector.py:1334–1448` and the mixed control demonstrate this. | Intentional recovery semantics. Experiment enforces an exact destination manifest and key classes. Security owner must require custody evidence for nested paths before any real trial. |
 | P0 · high | `rewrap` preserves the old key and other wraps. Compromise of a captured wrap can reach the same DEK. Earlier information exposure persists even after full migration. | Verified by local controls. Data owner must enumerate generations, exports, backups and legal holds. Preserve an explicit historical risk decision. |
-| P0 · high | The release report still lacks evidence for the public review start, external review, independent rebuild and real-service trial. The RC tag exists. | Hold stable release. Release owner to record evidence against RFC-0036. Documents corrected here. |
+| P0 · high | The [RC1 announcement](https://github.com/Psychevus/cryptography-suite/releases/tag/v4.0.0rc1) explicitly starts review. Links for three venue calls, an external review, an independent rebuild and a real-service trial are outstanding. | Hold stable release. Record evidence under RFC-0036 and check the clock again after any freeze change. |
 | P1 · high | An authorized sealer can produce a valid replacement and storage can replay an older generation. A ciphertext MAC does not prove sender or freshness. | Baseline limitation RR-2. The lab pins a source digest. Storage owner still needs a signed, monotonic catalog and conditional promotion. |
 | P1 · high | Root custody, saved branch records, a quorum's return channel, service transport and backup protection can change the answer for a hybrid-looking object. | See [path analysis](quantum.md). Unsupported evidence is unknown. Block a strict decision until the operator supplies it. |
 | P1 · high | File promotion, durable storage and receipt publication are distinct. A late I/O error may follow promotion. `streaming/atomic.py:707–728` and `cli/main.py:398–425`. | Documentation corrected. Storage owner must test crash recovery at every transition. Current proof of concept makes no storage commits. |
