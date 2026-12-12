@@ -19,6 +19,13 @@ common with this API.
   ML-KEM, and the post-quantum audit chain one that provides ML-DSA; the
   official 50.0.2 wheels provide both.
 
+On Intel macOS, the [51.0.1 files](https://pypi.org/project/cryptography/51.0.1/#files)
+include no compatible binary. Follow the
+[upstream macOS build instructions](https://cryptography.io/en/latest/installation/)
+for the compiler, Rust and OpenSSL prerequisites. Use an OpenSSL build
+with ML-KEM and ML-DSA. Check the actual backend with `cryptosuite doctor`
+and exercise the algorithms your policy requires before relying on them.
+
 ## From PyPI
 
 ```console

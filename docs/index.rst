@@ -86,6 +86,13 @@ architecture documents, listed in the sidebar.
 
 .. toctree::
    :maxdepth: 1
+   :caption: Migration research
+   :glob:
+
+   v4/research/*
+
+.. toctree::
+   :maxdepth: 1
    :hidden:
    :caption: Design RFCs
    :glob:

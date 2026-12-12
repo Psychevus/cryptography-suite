@@ -28,7 +28,16 @@ def _release(dist: Path, names: list[str], version: str = "4.0.0b2") -> None:
     for name in names:
         (dist / f"{name}-{version}-py3-none-any.whl").write_bytes(b"")
         (dist / f"{name}-{version}.tar.gz").write_bytes(b"")
-    (dist / "sbom.cdx.json").write_text(json.dumps({"bomFormat": "CycloneDX"}))
+    components = [
+        {"name": name.replace("_", "-"), "version": version} for name in names
+    ]
+    for line in (ROOT / "fuzz/requirements.txt").read_text("utf-8").splitlines():
+        if line and line[0].isalpha():
+            name, pin = line.split()[0].split("==")
+            components.append({"name": name, "version": pin})
+    (dist / "sbom.cdx.json").write_text(
+        json.dumps({"bomFormat": "CycloneDX", "components": components})
+    )
 
 
 def _register(path: Path, *expires: str) -> Path:
@@ -99,6 +108,28 @@ def test_a_missing_or_foreign_sbom_fails(
     assert _lint(tmp_path / "dist", monkeypatch) == 1
     sbom.unlink()
     assert _lint(tmp_path / "dist", monkeypatch) == 1
+
+
+@pytest.mark.parametrize("change", ["absent", "duplicate", "stale", "backend", "json"])
+def test_sbom_must_identify_the_release_and_its_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    dist = tmp_path / "dist"
+    _release(dist, NAMES)
+    path = dist / "sbom.cdx.json"
+    doc = json.loads(path.read_text())
+    items = doc["components"]
+    if change == "absent":
+        items.pop(1)
+    elif change == "duplicate":
+        items.append(items[0])
+    elif change == "stale":
+        items[0]["version"] = "3.0.0"
+    elif change == "backend":
+        crypto = next(item for item in items if item["name"] == "cryptography")
+        crypto["version"] = "1.0"
+    path.write_text("{" if change == "json" else json.dumps(doc))
+    assert _lint(dist, monkeypatch) == 1
 
 
 def test_an_expired_accepted_risk_blocks_publication_only(

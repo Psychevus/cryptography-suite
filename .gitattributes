@@ -1,3 +1,7 @@
+# Ship the same source bytes on Windows as on Linux. Binary files are
+# detected by Git. Keep the fixtures below entirely outside conversion.
+* text=auto eol=lf
+
 # Data that is checksummed or compared byte for byte must reach every
 # checkout unchanged. Windows runners default to core.autocrlf=true, which
 # would rewrite its line endings and break those checks (RFC-0031).

@@ -64,9 +64,12 @@ of the external audit in
 [docs/v4/security/audit-scope.md](docs/v4/security/audit-scope.md).
 
 - No independent security audit has been completed. Under
-  [RFC-0036](docs/v4/rfcs/RFC-0036-community-review-release-path.md), 4.0.0
-  is released at the `community-reviewed` assurance level; an external audit
-  remains the only route to `audited`.
+  [RFC-0036](docs/v4/rfcs/RFC-0036-community-review-release-path.md), the
+  planned 4.0.0 release requires the `community-reviewed` gates. A published
+  external audit and independently validated fixes are required for `audited`.
+- A hybrid wrap protects one recovery path. Other recipients, historical
+  wraps, threshold recovery, and backups need their own assessment. See the
+  [quantum threat model](docs/v4/research/quantum.md).
 - The envelope format, the public API, the command line, and the JSON
   documents are frozen for 4.0 as of 4.0.0rc1; a change to any of them
   restarts the public review.

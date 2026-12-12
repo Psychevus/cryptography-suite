@@ -200,10 +200,12 @@ be last, and the envelope MUST end immediately after it (`TRAILING_DATA`
 otherwise). At most 2^32 − 1 records are allowed. For profile 1 the total
 plaintext MUST equal `plaintext_length`.
 
-The content key is unique to the envelope, so deterministic nonces never
-repeat under a key. Binding the index and the final flag in both nonce and AAD
-(the STREAM construction of Hoang, Reyhanitabar, Rogaway, and Vizár) rejects
-reordered, duplicated, dropped, truncated, and extended records.
+For each fresh content key, the index determines a unique nonce per record.
+The index also appears in AAD. The final flag appears only in AAD. Together
+with the framing checks, this STREAM construction rejects reordered,
+duplicated, dropped, truncated, and extended records. This depends on fresh
+key material and on never encrypting a replacement record at the same
+index under the same content key.
 
 ## 7. Provider binding
 

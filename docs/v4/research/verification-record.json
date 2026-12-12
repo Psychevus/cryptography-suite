@@ -1,0 +1,294 @@
+{
+  "as_of": "2026-12-12",
+  "kind": "local engineering observations, unsigned",
+  "repo": "Psychevus/cryptography-suite",
+  "baseline": "35444b8c12a4666b3ab4596c7c05fbbce15491a2",
+  "tag": "v4.0.0rc1",
+  "tag_commit": "eab9f0c91fbe7433b0a90b91d732e078d34df8b1",
+  "candidate_testing": {
+    "scope": "local Windows x64, CPython 3.13.2, cryptography 51.0.1, OpenSSL 4.1.1",
+    "editable_before_trigger_test": {"passed": 1708, "skipped": 14, "warnings": 4, "seconds": 236.33},
+    "installed_six_wheels": {"passed": 1709, "skipped": 14, "warnings": 4, "seconds": 289.83},
+    "skips": "POSIX behaviour and symlink privileges",
+    "warnings": "legacy DSA deprecation",
+    "node_required": true,
+    "node_tests_passed": 36,
+    "python_conformance_cases_passed": 248,
+    "matched_lock_entries": 210,
+    "distinct_package_versions": 144,
+    "repeated_local_build_digests_matching": 12,
+    "wheel_members_excluding_dist_info_matching_rebuilt_rc1": 56,
+    "sbom_digest_control": "both consumers accepted correct, rejected incorrect and empty digest locally",
+    "sample_verified_without_sdk": true,
+    "combined_branch_tested_on_github": true,
+    "first_pr_revision": {
+      "head": "cd6eb52143cd9ba254b411a945e065f56bd3ef37",
+      "quality_gate_passed": 48973636001,
+      "platform_matrix_passed": 48973636008,
+      "reproducible_build_passed": 48973635975,
+      "scope": "PR 225 before the installed-wheel matrix and release preflight"
+    },
+    "local_container_fuzzing": false,
+    "real_kms_trial": false,
+    "external_rebuild_claimed": false
+  },
+  "benchmark": {
+    "units": ["plaintext_bytes", "source_bytes", "target_bytes", "rewrap_ms", "migrate_sign_ms", "private_recheck_ms", "receipt_ms"],
+    "median_repeats": 21,
+    "warmups_per_cell": 1,
+    "initial": [
+      [0, 481, 3470, 0.831, 10.160, 4.364, 0.291],
+      [65536, 66021, 69010, 0.753, 10.276, 4.845, 0.798],
+      [1048576, 1049376, 1052365, 3.641, 53.310, 13.898, 2.590],
+      [8388608, 8391760, 8394749, 7.684, 181.607, 82.275, 19.194]
+    ],
+    "published_wheel_with_concurrent_work": [
+      [0, 481, 3470, 2.080, 19.299, 9.294, 0.596],
+      [65536, 66021, 69010, 2.280, 22.817, 9.018, 0.863],
+      [1048576, 1049376, 1052365, 4.043, 67.576, 34.565, 5.961],
+      [8388608, 8391760, 8394749, 18.293, 296.884, 135.188, 32.472]
+    ]
+  },
+  "local_rebuild": {
+    "os": "Windows x64",
+    "python": "3.13.2",
+    "checkout": "LF",
+    "distributions_matching_github_and_pypi": 12
+  },
+  "github_provenance": {
+    "verified": 13,
+    "workflow": ".github/workflows/release.yml",
+    "note": "SBOM verified as downloaded. Only wheels and sdists were rebuilt."
+  },
+  "assets": [
+    {
+      "name": "cryptography_suite_aws_kms-4.0.0rc1-py3-none-any.whl",
+      "sha256": "3902d87a2d09c3f0f11b86a71f9486d2ac0cef2efaf781c6412c22659157d7f8",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_aws_kms-4.0.0rc1.tar.gz",
+      "sha256": "7a13d5a2c4172cfc714771c71cdfd00dc83e70c28a95cf0bae55a8895b9a37ab",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_azure_keyvault-4.0.0rc1-py3-none-any.whl",
+      "sha256": "2e882042126e67b03ce2fe939827a4b0c900c5791cbfbe9fd8b7d0fafd5ded8f",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_azure_keyvault-4.0.0rc1.tar.gz",
+      "sha256": "93319650c8ee7c9556d80a2763d346277d474dcf7187dea9a591e95afc010242",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_gcp_kms-4.0.0rc1-py3-none-any.whl",
+      "sha256": "1d1fae4d11efb7d4116814b6a8d1f1b3f3cd6f084537171469c3939eb62ff824",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_gcp_kms-4.0.0rc1.tar.gz",
+      "sha256": "fc3e9126f86306e8d455b9a48c532501d3ababea2b83b2fc56d1c9cb902fe173",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_hashicorp_vault-4.0.0rc1-py3-none-any.whl",
+      "sha256": "3418061f3470ecfdc5d760237bcc3f7d4a0d4816b013dd4076c5f0a01bf84952",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_hashicorp_vault-4.0.0rc1.tar.gz",
+      "sha256": "f8f5d05ef334aa54a9014de53c08f94dd93e6948f7b5fd989243f4f3fb06b870",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_opentelemetry-4.0.0rc1-py3-none-any.whl",
+      "sha256": "40b70bccb9d1087adcf8415b4af2928d97f2de4e1adc55936275801b23370168",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite_opentelemetry-4.0.0rc1.tar.gz",
+      "sha256": "afa979e7fa34e14be32b849d61accf8c00c4b561336457a6f9da4f6305b7eb13",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite-4.0.0rc1-py3-none-any.whl",
+      "sha256": "32ec80d1dcd349c818c8ba9e815bfe38922e27d038d722e9b70f8d51e835a557",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "cryptography_suite-4.0.0rc1.tar.gz",
+      "sha256": "a5038ee4f7e681a5c16c3077cee5763f6805ffcce59cad555e8fbba05d921e1e",
+      "locally_rebuilt": true
+    },
+    {
+      "name": "sbom.cdx.json",
+      "sha256": "029a1b10be999b83e67bf3ceb42442cf38ba82f2257c82a8931f4749209c646f",
+      "locally_rebuilt": false
+    }
+  ],
+  "github_checks": {
+    "221": {
+      "Quality Gate": {
+        "run": 47672630068,
+        "result": "success"
+      },
+      "Reproducible Build": {
+        "run": 47672630183,
+        "result": "success"
+      },
+      "Dependency Review": {
+        "run": 47672630047,
+        "result": "success"
+      },
+      "Build": {
+        "run": 47672630014,
+        "result": "success"
+      },
+      "Docs": {
+        "run": 47672630037,
+        "result": "success"
+      },
+      "CodeQL": {
+        "run": 47672630001,
+        "result": "success"
+      },
+      "Platform Matrix": {
+        "run": 47672630018,
+        "result": "success"
+      },
+      "Coverage-Guided Fuzzing": {
+        "run": 47672630004,
+        "result": "success"
+      }
+    },
+    "222": {
+      "CodeQL": {
+        "run": 47672669517,
+        "result": "success"
+      },
+      "Reproducible Build": {
+        "run": 47672669518,
+        "result": "success"
+      },
+      "Dependency Review": {
+        "run": 47672669471,
+        "result": "success"
+      },
+      "Docs": {
+        "run": 47672669645,
+        "result": "success"
+      },
+      "Build": {
+        "run": 47672669734,
+        "result": "success"
+      },
+      "Quality Gate": {
+        "run": 47672669492,
+        "result": "success"
+      },
+      "Platform Matrix": {
+        "run": 47672669477,
+        "result": "success"
+      },
+      "Coverage-Guided Fuzzing": {
+        "run": 47672669557,
+        "result": "success"
+      }
+    },
+    "223": {
+      "Build": {
+        "run": 47672737589,
+        "result": "success"
+      },
+      "Dependency Review": {
+        "run": 47672737633,
+        "result": "success"
+      },
+      "Reproducible Build": {
+        "run": 47672737632,
+        "result": "success"
+      },
+      "CodeQL": {
+        "run": 47672737595,
+        "result": "success"
+      },
+      "Docs": {
+        "run": 47672737608,
+        "result": "success"
+      },
+      "Quality Gate": {
+        "run": 47672737477,
+        "result": "success"
+      },
+      "Platform Matrix": {
+        "run": 47672737588,
+        "result": "success"
+      }
+    },
+    "224": {
+      "Platform Matrix": {
+        "run": 47673486534,
+        "result": "failure"
+      },
+      "Build": {
+        "run": 47673486604,
+        "result": "success"
+      },
+      "Docs": {
+        "run": 47673486596,
+        "result": "success"
+      },
+      "Quality Gate": {
+        "run": 47673486592,
+        "result": "failure"
+      },
+      "Dependency Review": {
+        "run": 47673486621,
+        "result": "success"
+      },
+      "Reproducible Build": {
+        "run": 47673487047,
+        "result": "success"
+      },
+      "CodeQL": {
+        "run": 47673486642,
+        "result": "success"
+      },
+      "Coverage-Guided Fuzzing": {
+        "run": 47673486624,
+        "result": "success"
+      }
+    },
+    "main": {
+      "Reproducible Build": {
+        "run": 46662855900,
+        "result": "success"
+      },
+      "Quality Gate": {
+        "run": 46662855893,
+        "result": "success"
+      },
+      "CodeQL": {
+        "run": 46662855637,
+        "result": "success"
+      },
+      "Docs": {
+        "run": 46662855562,
+        "result": "success"
+      },
+      "OpenSSF Scorecard": {
+        "run": 46662855776,
+        "result": "success"
+      },
+      "Platform Matrix": {
+        "run": 46662855136,
+        "result": "success"
+      },
+      "Build": {
+        "run": 46662855097,
+        "result": "success"
+      }
+    }
+  }
+}

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -24,6 +25,39 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 REGISTER = ROOT / "docs" / "v4" / "security" / "risk-register.md"
+RUNTIME_LOCK = ROOT / "fuzz" / "requirements.txt"
+
+
+def check_sbom(path: Path, names: list[str], version: str) -> list[str]:
+    """Check release identity and the pinned runtime in the generated inventory."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return ["cannot read the release SBOM"]
+    if not isinstance(document, dict) or document.get("bomFormat") != "CycloneDX":
+        return ["dist/sbom.cdx.json is not a CycloneDX document"]
+    components = document.get("components")
+    if not isinstance(components, list):
+        return ["missing SBOM components"]
+    expected = {name.replace("_", "-"): version for name in names}
+    runtime = re.findall(
+        r"^([a-z0-9.-]+)==([a-zA-Z0-9.]+)\s",
+        RUNTIME_LOCK.read_text(encoding="utf-8"),
+        flags=re.MULTILINE,
+    )
+    if "cryptography" not in dict(runtime):
+        return ["runtime lock has no cryptography pin"]
+    expected.update(runtime)
+    errors = []
+    for name, pin in expected.items():
+        versions = [
+            item.get("version")
+            for item in components
+            if isinstance(item, dict) and item.get("name") == name
+        ]
+        if versions != [pin]:
+            errors.append(f"SBOM must list {name}=={pin} exactly once")
+    return errors
 
 
 def register_rows(text: str, section: str) -> list[list[str]]:
@@ -81,9 +115,7 @@ def main() -> int:
     if not sbom.is_file():
         errors.append("dist/sbom.cdx.json is missing")
     else:
-        document = json.loads(sbom.read_text(encoding="utf-8"))
-        if document.get("bomFormat") != "CycloneDX":
-            errors.append("dist/sbom.cdx.json is not a CycloneDX document")
+        errors.extend(check_sbom(sbom, names, version))
 
     if arguments.publishing:
         today = datetime.now(UTC).date()

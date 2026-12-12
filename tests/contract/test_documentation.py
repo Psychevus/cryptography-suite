@@ -44,6 +44,7 @@ def _linked_documents() -> list[Path]:
         REPO_ROOT / "interop" / "javascript" / "README.md",
         *sorted((REPO_ROOT / "packages").glob("*/README.md")),
         *sorted((REPO_ROOT / "docs" / "v4" / "security").glob("*.md")),
+        *sorted((REPO_ROOT / "docs" / "v4" / "research").glob("*.md")),
         REPO_ROOT / "docs" / "v4" / "benchmarks.md",
     ]
     return [path for path in roots if path.is_file()]
