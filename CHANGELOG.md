@@ -6,7 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+## [4.0.0rc2] - 2026-12-12
+
+This prerelease is under public review and is **not independently audited**.
+Use synthetic data for evaluation. The format, API, CLI and JSON contracts
+remain frozen from RC1. The [call for review](https://github.com/Psychevus/cryptography-suite/issues/226)
+remains open.
+
 ### Added
+- A source-tree inventory checks each declared recovery path against the
+  operator's history assumptions. It can export a CycloneDX 1.6 cryptographic
+  inventory. It cannot authenticate an envelope or approve retirement.
+- An optional service exercise tests synthetic readback, tenant separation
+  and data modification. SDK doubles keep the automated rehearsal local.
+  External operators must verify actual service usage separately.
 - A common six-wheel build for 15 hosted compatibility checks and the
   corresponding Windows 11 procedure. The first v4 release now checks
   the RFC-0036 gate table, review clock and frozen evidence before building.
@@ -22,7 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
   Release checks compare SBOM versions and verify a separately recorded
   SBOM digest before attestation and GitHub upload.
 - Coverage-guided fuzzing is requested for every pull request under
-  RFC-0036. Scheduled batch runs retain their current budget.
+  RFC-0036. Scheduled batch runs retain their current budget. Both
+  ClusterFuzzLite runner images are pinned by digest to avoid drift.
 - Corrected the description of record AAD, the scope of audit checkpoints,
   the release status, and guidance for rebuilding on Windows. The record
   encoding and vectors are unchanged.

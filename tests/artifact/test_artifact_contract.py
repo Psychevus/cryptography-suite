@@ -164,7 +164,7 @@ def test_wheel_metadata_exposes_only_the_stable_command(
         )
 
     assert metadata["Name"] == "cryptography-suite"
-    assert metadata["Version"] == "4.0.0rc1"
+    assert metadata["Version"] == "4.0.0rc2"
     assert metadata["Summary"] == (
         "Policy-driven envelope encryption for Python: cloud key services, "
         "post-quantum recipients, quorum recovery, and verified streaming "
