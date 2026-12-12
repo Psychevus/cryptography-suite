@@ -57,6 +57,10 @@ for 4.0.
 
 CI runs the full suite with editable packages. The suite includes an
 isolated test of a built wheel and a rebuild from the source distribution.
+The [installed-wheel matrix](../v4/security/review-guide.md#installed-wheel-evidence)
+also exercises one common build on the 15 hosted combinations of OS,
+architecture and stable-target Python minor. Windows 11 evidence is
+collected separately on a client system.
 Installed-wheel evidence for each promised platform and interpreter remains
 a [stable release gate](../v4/release-readiness.md). Other Python
 implementations, 32-bit systems, mobile, and WebAssembly are outside the
