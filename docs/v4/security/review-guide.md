@@ -195,6 +195,9 @@ a hermetic runner or establish that a publisher is trustworthy.
 
 ## 3. Try it
 
+The [trial worksheet](service-trial.md) includes a synthetic readback check
+and a separate procedure for confirming actual service use.
+
 Seal and open data through a real key service (AWS KMS, Google Cloud KMS,
 Azure Key Vault, or Vault Transit) with a release candidate, on synthetic
 data only. The [key-services guide](../../guide/key-services.md) has the
