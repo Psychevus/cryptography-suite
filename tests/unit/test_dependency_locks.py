@@ -150,6 +150,45 @@ def test_fuzz_workflow_covers_every_pull_request_and_a_schedule() -> None:
     assert config["jobs"]["pull-request"]["if"] == "github.event_name == 'pull_request'"
 
 
+def test_clusterfuzzlite_uses_the_same_immutable_images_on_both_events() -> None:
+    yaml: Any = importlib.import_module("yaml")
+    config = yaml.load(
+        (ROOT / ".github/workflows/fuzzing.yml").read_text("utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert ".github/workflows/fuzzing.yml" in config["on"]["push"]["paths"]
+    jobs = config["jobs"]
+    assert jobs["batch"]["if"] == "github.event_name != 'pull_request'"
+    for role, seconds, mode in (
+        ("pull-request", "600", "code-change"),
+        ("batch", "3600", "batch"),
+    ):
+        job = jobs[role]
+        assert job["permissions"] == {"actions": "read", "contents": "read"}
+        build, run = job["steps"]
+        for action, step in (("build", build), ("run", run)):
+            image = f"docker://gcr.io/oss-fuzz-base/clusterfuzzlite-{action}-fuzzers"
+            assert re.fullmatch(
+                re.escape(image) + r"@sha256:[0-9a-f]{64}", step["uses"]
+            )
+            assert "continue-on-error" not in step
+            env = step["env"]
+            assert env["CFL_PLATFORM"] == "github"
+            assert env["GITHUB_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"
+            assert env["LANGUAGE"] == "python"
+            assert env["SANITIZER"] == "address"
+            assert env["DRY_RUN"] == "false"
+        assert build["env"]["UPLOAD_BUILD"] == str(role == "batch").lower()
+        assert build["env"]["BAD_BUILD_CHECK"] == "true"
+        assert run["env"]["MODE"] == mode
+        assert run["env"]["FUZZ_SECONDS"] == seconds
+    for idx in (0, 1):
+        assert (
+            jobs["batch"]["steps"][idx]["uses"]
+            == jobs["pull-request"]["steps"][idx]["uses"]
+        )
+
+
 def test_both_release_consumers_verify_the_recorded_sbom() -> None:
     yaml: Any = importlib.import_module("yaml")
     jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text("utf-8"))[
