@@ -2,9 +2,11 @@
 
 - **Status:** Open call for review under
   [RFC-0036](../rfcs/RFC-0036-community-review-release-path.md). The review
-  period starts with `4.0.0rc1` and lasts at least 60 days.
+  period runs at least 60 days from the RC1 announcement. Record the
+  announcement, public calls and any restart in the
+  [release report](../release-readiness.md).
 - **Owner:** Security owner.
-- **Last updated:** 2026-12-01
+- **Last updated:** 2026-12-12
 
 cryptography-suite 4 is an envelope-encryption SDK, and it is
 **not independently audited**. Before 4.0.0, the project asks people outside it
@@ -57,14 +59,16 @@ week on the whole core.
 
 ## 2. Rebuild a release
 
-Releases are reproducible byte for byte. A rebuild by someone outside the
-project shows that the published files come from the tagged source and
-nothing else.
+Compare all six wheels and six source archives with the published SHA-256
+digests. Use CPython 3.13 and a fresh checkout. For RC1, set line endings
+**before** checkout. A Windows clone with automatic CRLF conversion changes
+the packaged source bytes. Changing the setting later leaves those files
+unchanged. Leave `SOURCE_DATE_EPOCH` unset to use the release default.
 
 ```console
-git clone https://github.com/Psychevus/cryptography-suite.git
-cd cryptography-suite
-git checkout v<version>
+git clone -c core.autocrlf=false --branch v4.0.0rc1 https://github.com/Psychevus/cryptography-suite.git rebuild-rc1
+cd rebuild-rc1
+git rev-parse HEAD
 python -m venv build-env
 build-env/bin/python -m pip install --require-hashes --only-binary :all: -r requirements-build.txt
 build-env/bin/python tools/reproducible_build.py --no-isolation
@@ -72,7 +76,14 @@ sha256sum dist/*
 ```
 
 (On Windows, use `build-env\Scripts\python` and `Get-FileHash dist\*`.)
-Compare the digests with the files on PyPI or the GitHub release, and
+For another release, substitute its tag. Check the revision against the
+release before installing anything. For RC1 the commit is
+`eab9f0c91fbe7433b0a90b91d732e078d34df8b1`. Compare with the
+[release assets](https://github.com/Psychevus/cryptography-suite/releases/tag/v4.0.0rc1).
+For a separate provenance check, use
+`gh attestation verify dist/cryptography_suite-4.0.0rc1-py3-none-any.whl --repo Psychevus/cryptography-suite`
+and check the signer workflow and source revision. A match does not
+establish that the source is secure. Record mismatches too, and
 post them with the
 [Independent rebuild form](https://github.com/Psychevus/cryptography-suite/issues/new?template=rebuild.yml),
 an issue titled `Rebuild: v<version>`, with your platform and Python

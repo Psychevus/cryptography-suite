@@ -1,9 +1,11 @@
 # External Audit Scope
 
-- **Status:** Proposal for the independent audit that RFC-0010 makes a
-  release gate for 4.0.0. No audit has been commissioned.
+- **Status:** Proposed scope for the separate `audited` assurance level in
+  [RFC-0036](../rfcs/RFC-0036-community-review-release-path.md).
+  No audit has been commissioned. The planned 4.0.0 release follows the
+  community review process.
 - **Owner:** Security owner.
-- **Last updated:** 2026-11-30
+- **Last updated:** 2026-12-12
 
 This document tells an audit team what to review, in what order, what the
 maintainers want answered, and what evidence already exists. The claims
@@ -11,8 +13,8 @@ under review are in [threat-model.md](threat-model.md).
 
 ## 1. Target
 
-The audit runs against one tagged commit, cut when the envelope format
-freezes for RC1. Findings are fixed on later commits, and each fix gets a
+The audit should identify one tagged commit and the frozen format it covers.
+Findings are fixed on later commits, and each fix gets a
 regression test that fails on the audited commit, as RFC-0031 did.
 
 Sizes are non-blank lines at the time of writing.

@@ -68,6 +68,26 @@ codes, and the format and schema identifiers. A change to any of them fails
 `tools/api_snapshot.py --check`. If the change is intended, regenerate the
 snapshot with `--update`, and describe the change in `CHANGELOG.md`; after
 the first release candidate, it must also follow the deprecation policy.
+Changing the frozen API, CLI, JSON or envelope format restarts public review
+under RFC-0036. Source-tree experiments in `tools/` stay out of the SDK.
+
+## Reviewing dependency updates
+
+Review major upgrades individually. Keep the supported minimum in
+`pyproject.toml`, `requirements.txt`, the oldest lock and its CI assertion
+aligned. A higher test pin does not by itself justify dropping support.
+For incompatible transitive pins, re-resolve with `tools/update_locks.py`,
+inspect the resulting diff and install in a clean environment with hashes
+enabled. Run `python -m pip check` after installing the local packages.
+Check the whole matrix before accepting changes to markers or wheels.
+
+`fuzz/requirements.txt` holds the minimal runtime dependencies used for
+fuzzing, isolated wheel tests and the release SBOM. Verify new digests
+against the publisher's file list, check upstream release notes and test
+both the minimum and new versions. Keep fuzz tooling in the pinned image.
+The installed wheel and the release wheels must resolve offline after the
+runtime lock installs. Run the package build with the hashed build backend
+and `python tools/reproducible_build.py --no-isolation` in a fresh environment.
 
 ## Documentation
 

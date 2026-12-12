@@ -14,30 +14,38 @@ Project page: [psychevus.com/work/cryptography-suite](https://psychevus.com/work
 > **Status: 4.0.0rc1 is a release candidate, a pre-release.** The envelope
 > format, the public API, the command line, and the JSON documents are frozen
 > for 4.0; a change to any of them restarts the public review.
-> It is not independently audited, and it is under public review for at
-> least 60 days before 4.0.0
+> It is not independently audited. Releasing 4.0.0 requires at least
+> 60 days of public review and evidence from outside the project
 > ([review guide](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/review-guide.md)).
 > Evaluate it, but do not protect production data with it yet. Install it
-> with `pip install --pre cryptography-suite`; without `--pre`, pip selects
+> with `pip install "cryptography-suite==4.0.0rc1"`. An unpinned stable install selects
 > 3.0.0, the retired v3 educational toolkit, which is unrelated to this API.
+
+![Rewrap keeps the data key. Full re-encryption changes it. Historical copies remain exposed.](https://raw.githubusercontent.com/Psychevus/cryptography-suite/main/docs/v4/research/migration.svg)
+
+[Run the post-quantum migration experiment](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/research/migration.md)
+or [try context binding and tamper rejection in your browser](https://psychevus.com/lab/envelope).
+Both hybrid identities in the experiment must recover the same plaintext
+independently. Either one can decrypt it.
 
 ## Why
 
-- **No cryptographic decisions for the caller.** No algorithms, key sizes,
-  nonces, or KDFs to choose: AES-256-GCM under a fresh 256-bit key per
-  envelope, with key commitment and a STREAM record construction.
+- **A fixed content suite.** The library uses AES-256-GCM under a fresh
+  256-bit key per seal, with key commitment and a STREAM record construction.
+  You choose the recipients, their key types and the recovery policy.
 - **Your key service, your control.** AWS KMS, Google Cloud KMS, Azure Key
   Vault and Managed HSM, and HashiCorp Vault Transit, through clients you
-  build. Keys never leave the service, and every wrap is bound to its
-  envelope.
+  build. A service can retain its wrapping key. The application still
+  handles the data key. Every wrap is bound to its envelope.
 - **Recoverable by design.** Every envelope can carry several recipients: a
   second region, an offline escrow key, or a k-of-n quorum of custodians.
   Rotation rewraps in place and never drops one.
-- **Post-quantum ready.** Hybrid ML-KEM recipients and an ML-DSA-signed audit
-  trail, alongside classical keys, in the same format.
-- **Safe at any size.** Streams in bounded memory, publishes output only after
-  the last record verifies, and reads authenticated byte ranges of large
-  objects without reading the rest.
+- **Hybrid recipients.** Combine ML-KEM with X25519 or P-384. A separate
+  classical recovery path still exposes the shared data key to future
+  classical-key compromise. Audit records can require both Ed25519 and ML-DSA.
+- **Bounded streaming.** Transactional file reads publish plaintext after
+  the last record verifies. Range reads authenticate the requested records
+  without verifying the rest of the object.
 - **Built to be checked.** A byte-level specification with test vectors, a
   248-case conformance suite, an independent JavaScript implementation, 100%
   line and branch coverage, fuzzing, mutation testing, and a published threat
@@ -46,8 +54,7 @@ Project page: [psychevus.com/work/cryptography-suite](https://psychevus.com/work
 ## Install
 
 ```console
-git clone https://github.com/Psychevus/cryptography-suite.git
-python -m pip install ./cryptography-suite
+python -m pip install "cryptography-suite==4.0.0rc1"
 ```
 
 Python 3.11 or later. The core depends only on
@@ -147,17 +154,19 @@ What has been done, and what has not:
   independent reader, and a
   [conformance suite](https://github.com/Psychevus/cryptography-suite/tree/main/conformance)
   that the Python and JavaScript implementations both pass.
-- Every primitive is checked against Project Wycheproof, HPKE against the
-  CFRG vectors, and COSE-HPKE against the draft's examples.
-- CI enforces 100% line and branch coverage, combined across Linux, macOS,
-  and Windows; tests every single-bit change and truncation of envelopes
-  against every reader; and fuzzes every untrusted input weekly.
+- Tests use Project Wycheproof vectors for primitives including AES-GCM,
+  ML-KEM and ML-DSA, CFRG vectors for HPKE and draft examples for COSE-HPKE.
+- CI enforces 100% line and branch coverage for the core, combined across
+  Linux, macOS and Windows. It also checks bit changes and truncations,
+  runs scheduled coverage-guided fuzzing and expands property tests weekly.
 - An internal audit, including mutation testing, found and addressed
   twelve issues ([RFC-0031](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0031-security-audit.md)).
   The [threat model](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/threat-model.md)
   states each security claim with the tests that support it.
-- **No independent audit has been done yet.** It is a release gate for 4.0.0
-  ([proposed scope](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/security/audit-scope.md)).
+- **No independent audit has been completed.** The planned 4.0.0 release
+  requires [RFC-0036's community review](https://github.com/Psychevus/cryptography-suite/blob/main/docs/v4/rfcs/RFC-0036-community-review-release-path.md).
+  The separate `audited` level requires a published external audit and
+  independently validated remediation.
 
 Report vulnerabilities privately, as described in
 [SECURITY.md](https://github.com/Psychevus/cryptography-suite/blob/main/SECURITY.md).

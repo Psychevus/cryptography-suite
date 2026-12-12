@@ -55,10 +55,13 @@ for 4.0.
 | Windows | Windows Server, x86-64 | Windows 11 and Windows Server 2025, x86-64 |
 | macOS | Apple silicon | macOS 14 and later, Apple silicon and x86-64 |
 
-Every supported combination runs the full test suite against an installed
-wheel. Other Python implementations, 32-bit systems, mobile, and WebAssembly
-are not supported; the [JavaScript implementation](../guide/javascript.md)
-covers browsers and edge runtimes.
+CI runs the full suite with editable packages. The suite includes an
+isolated test of a built wheel and a rebuild from the source distribution.
+Installed-wheel evidence for each promised platform and interpreter remains
+a [stable release gate](../v4/release-readiness.md). Other Python
+implementations, 32-bit systems, mobile, and WebAssembly are outside the
+Python support policy. See the [JavaScript implementation](../guide/javascript.md)
+for browsers and edge runtimes.
 
 | Dependency | Version |
 | --- | --- |

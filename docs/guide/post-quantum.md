@@ -2,10 +2,11 @@
 
 Data encrypted today may be recorded and stored until a quantum computer can
 break the key exchange that protected it ("harvest now, decrypt later").
-AES-256 itself is not the weak point; the public-key algorithms that wrap the
-data key are. A *hybrid* recipient wraps the data key with ML-KEM (FIPS 203)
-and a classical key exchange together, so it stays confidential while either
-of the two holds.
+For long-lived ciphertext, start by mapping every way to recover the data
+key. A *hybrid* recipient combines ML-KEM (FIPS 203) and a classical key
+exchange in one wrap. Its security depends on the combiner, implementation
+and custody of the private components. A second recipient creates another
+route to the same data key.
 
 ## Hybrid recipients
 
@@ -48,12 +49,21 @@ Envelopes are confidential while *every* recipient is. An envelope wrapped
 for a classical key and a hybrid key is only as strong as the classical one,
 so the goal is to end with post-quantum recipients only:
 
-1. Seal new data to the hybrid key, for example as an additional recipient
-   next to the current primary key.
-2. Rewrap existing envelopes to it, or re-encrypt them (below). `rewrap`
-   replaces a recipient without touching the ciphertext.
-3. Remove classical recipients, keeping them in `decryption_keys` until the
-   rewrap or re-encryption is complete.
+1. Provision and test every intended recovery key. For a hybrid-only
+   destination use a writer that knows only the approved hybrid keys.
+   Keep legacy read authority separate. A mixed write is a compatibility
+   step and still has the classical exposure.
+2. Authenticate the source generation and its context. Rewrap for routine
+   rotation. Use full re-encryption to retire a potentially exposed data key.
+3. Check every recipient and version on the exact output, then reopen the
+   entire object through each required recovery path. An algorithm allowlist
+   filters which recipients a reader tries. Opening once does not establish
+   the strength of the other recipients. Inspection alone authenticates nothing.
+4. Promote only verified output. Track residual exposure in old copies,
+   backups and exports. A fresh key cannot restore lost confidentiality.
+
+The [synthetic migration experiment](../v4/research/migration.md) exercises
+those distinctions with two hybrid recipients and a signed receipt.
 
 <!-- requires: post-quantum -->
 ```python
@@ -83,9 +93,12 @@ creates a new data key.
 
 <!-- requires: post-quantum -->
 ```python
-reencrypted = pq.seal(pq.open(legacy_envelope, context=context), context=context)
-assert [r.key_id for r in pq.inspect(reencrypted).recipients] == ["archive"]
-assert pq.open(reencrypted, context=context) == b"sealed before the migration"
+target_provider = HpkeRecipientProvider()
+target_key = target_provider.add_identity("archive", identity)
+target = Protector(provider=target_provider, policy=Policy(), primary_key=target_key)
+reencrypted = target.seal(old.open(legacy_envelope, context=context), context=context)
+assert target.inspect(reencrypted).recipients == (target_key,)
+assert target.open(reencrypted, context=context) == b"sealed before the migration"
 ```
 
 Re-encryption needs the context and decrypts the content, so it runs where

@@ -6,7 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Added
+- A synthetic source-tree migration experiment compares mixed recovery,
+  rewrap and fresh-key re-encryption. It checks both hybrid paths and
+  signs an example with Ed25519 and ML-DSA-65. The sample has a separate
+  verifier. The installed SDK and its public contracts are unchanged.
+
 ### Changed
+- CI tests cryptography 51.0.1 and keeps the supported 50.0.0 minimum.
+  The isolated wheel test and SBOM generation use pinned runtime inputs.
+  Release checks compare SBOM versions and verify a separately recorded
+  SBOM digest before attestation and GitHub upload.
+- Coverage-guided fuzzing is requested for every pull request under
+  RFC-0036. Scheduled batch runs retain their current budget.
+- Corrected the description of record AAD, the scope of audit checkpoints,
+  the release status, and guidance for rebuilding on Windows. The record
+  encoding and vectors are unchanged.
 - `SECURITY.md`, the production checklist, the support reference, and the
   envelope specification's status line now say what the README says since
   4.0.0rc1: the format is frozen for 4.0, and 4.0.0 follows RFC-0036's
