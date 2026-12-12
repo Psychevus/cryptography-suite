@@ -1,4 +1,4 @@
-# Every change needs a code-owner review (RFC-0010 two-person rule).
+# Review routing. Required approvals remain open under RFC-0036 (RR-12/13).
 *                                   @Psychevus
 
 # Cryptographic format, suite, and secret handling need security review.

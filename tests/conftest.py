@@ -27,7 +27,7 @@ class BuiltArtifacts:
 def built_artifacts(tmp_path_factory: pytest.TempPathFactory) -> BuiltArtifacts:
     output = tmp_path_factory.mktemp("phase3-artifacts")
     subprocess.run(
-        [sys.executable, "-m", "build", "--outdir", str(output)],
+        [sys.executable, "-m", "build", "--no-isolation", "--outdir", str(output)],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,

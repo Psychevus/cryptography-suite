@@ -102,6 +102,57 @@ def test_the_oldest_lock_is_the_declared_floor() -> None:
     assert f"cryptography.__version__ == '{minimum}'" in workflow
 
 
+def test_minimal_runtime_lock_satisfies_the_distribution() -> None:
+    pins = _pins(Path("fuzz/requirements.txt"))
+    assert set(pins) == {"cryptography", "cffi", "pycparser"}
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for dependency in project["project"]["dependencies"]:
+        requirement = Requirement(dependency)
+        assert pins[canonicalize_name(requirement.name)] in requirement.specifier
+
+
+def test_major_updates_and_fuzz_locks_are_reviewed_separately() -> None:
+    yaml: Any = importlib.import_module("yaml")
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text("utf-8"))
+    jobs = {
+        entry["directory"]: entry
+        for entry in config["updates"]
+        if entry["package-ecosystem"] == "pip"
+    }
+    assert "fuzz/**" in jobs["/"]["exclude-paths"]
+    assert "fuzzing" in jobs["/fuzz"]["groups"]
+    assert set(jobs["/"]["groups"]["tooling"]["update-types"]) == {"patch", "minor"}
+
+
+def test_fuzz_workflow_covers_every_pull_request_and_a_schedule() -> None:
+    yaml: Any = importlib.import_module("yaml")
+    # Keep the trigger key "on" a string even with YAML 1.1 parsers.
+    config = yaml.load(
+        (ROOT / ".github/workflows/fuzzing.yml").read_text("utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert config["on"]["pull_request"] in ("", {})
+    assert config["on"]["schedule"][0]["cron"]
+    assert config["jobs"]["pull-request"]["if"] == "github.event_name == 'pull_request'"
+
+
+def test_both_release_consumers_verify_the_recorded_sbom() -> None:
+    yaml: Any = importlib.import_module("yaml")
+    jobs = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text("utf-8"))[
+        "jobs"
+    ]
+    assert jobs["check"]["outputs"]["sbom"] == "${{ steps.sbom.outputs.digest }}"
+    record = next(s for s in jobs["check"]["steps"] if s.get("id") == "sbom")
+    assert "sha256sum dist/sbom.cdx.json" in record["run"]
+    for name in ("attest", "github-release"):
+        assert "check" in jobs[name]["needs"]
+        steps = jobs[name]["steps"]
+        before_use = steps[-2]
+        assert before_use["env"]["SBOM_SHA256"] == "${{ needs.check.outputs.sbom }}"
+        assert "sha256sum --check --strict" in before_use["run"]
+        assert "dist/sbom.cdx.json" in before_use["run"]
+
+
 def _commands() -> list[tuple[str, str]]:
     """Every shell line CI runs: the workflows' steps and the fuzzers' build.
 
@@ -253,3 +304,22 @@ def test_the_build_lock_wins_over_the_lock_s_own_pins(
             {},
             {"packaging": Version("2.0")},
         )
+
+
+def test_conflicting_grouped_update_keeps_a_compatible_dateutil(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # PR 224 preferred 4.0.0, incompatible with botocore's <3 constraint.
+    _index(
+        monkeypatch,
+        {
+            "botocore": {"1.44.18": ["python-dateutil>=2.1,<3"]},
+            "python-dateutil": {"2.9.0.post0": [], "4.0.0": []},
+        },
+    )
+    solved = TOOL["resolve"](
+        [Requirement("python-dateutil"), Requirement("botocore")],
+        TOOL["Environment"]("linux", "3.13"),
+        {"python-dateutil": Version("4.0.0")},
+    )
+    assert solved["python-dateutil"][0] == Version("2.9.0.post0")

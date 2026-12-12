@@ -68,5 +68,6 @@ def test_checksummed_data_keeps_its_bytes_on_every_checkout() -> None:
     """RFC-0031 F-8: Windows runners check out with core.autocrlf=true, which
     would rewrite the line endings of checksummed vectors."""
     rules = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert "* text=auto eol=lf" in rules
     assert "tests/vectors/** -text" in rules
     assert "conformance/** -text" in rules

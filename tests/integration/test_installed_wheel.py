@@ -42,15 +42,18 @@ def test_isolated_installed_wheel_and_sdist_rebuild(
     venv = tmp_path / "venv"
     subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
     python = _venv_python(venv)
+    # Keep the new environment independent of the test runner. The fuzzer
+    # lock is also the minimal runtime closure (no dev tools or providers).
+    pip = [str(python), "-I", "-m", "pip", "--disable-pip-version-check"]
+    locked = ["--require-hashes", "--only-binary", ":all:"]
     subprocess.run(
-        [
-            str(python),
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            str(built_artifacts.wheel),
-        ],
+        [*pip, "install", *locked, "-r", str(REPO_ROOT / "fuzz" / "requirements.txt")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        [*pip, "install", "--no-index", str(built_artifacts.wheel)],
         check=True,
         capture_output=True,
         text=True,
@@ -239,7 +242,7 @@ print(json.dumps({
     assert json.loads(doctor.stdout)["status"] == "ok"
 
     subprocess.run(
-        [str(python), "-m", "pip", "check"],
+        [*pip, "check"],
         cwd=outside,
         check=True,
         capture_output=True,
@@ -248,12 +251,32 @@ print(json.dumps({
 
     rebuilt = tmp_path / "rebuilt"
     rebuilt.mkdir()
+    # Keep PEP 517 build isolation, but let its resolver see only the
+    # hash-verified build wheels. Never fetch an unpinned backend.
+    backend = tmp_path / "backend"
     subprocess.run(
         [
-            str(python),
-            "-m",
-            "pip",
+            *pip,
+            "download",
+            *locked,
+            "--dest",
+            str(backend),
+            "-r",
+            str(REPO_ROOT / "requirements-build.txt"),
+        ],
+        cwd=outside,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    subprocess.run(
+        [
+            *pip,
             "wheel",
+            "--no-index",
+            "--find-links",
+            str(backend),
             "--no-deps",
             "--wheel-dir",
             str(rebuilt),

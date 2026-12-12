@@ -1,22 +1,19 @@
 name: Coverage-Guided Fuzzing
 
 # ClusterFuzzLite with atheris (RFC-0036 gate 4): every harness in fuzz/ on
-# each pull request that touches the code, and a longer batch run on main
+# each pull request, and a longer batch run on main
 # every night. The corpus is kept between runs as a workflow artifact.
 
 on:
   pull_request:
-    paths:
-      - "src/**"
-      - "fuzz/**"
-      - ".clusterfuzzlite/**"
-      - ".github/workflows/fuzzing.yml"
   push:
     branches: [main]
     paths:
       - "src/**"
       - "fuzz/**"
       - ".clusterfuzzlite/**"
+      - "requirements-build.txt"
+      - "pyproject.toml"
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:

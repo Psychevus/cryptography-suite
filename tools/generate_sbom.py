@@ -2,8 +2,9 @@
 """Write a CycloneDX SBOM for the released wheels' runtime environment.
 
 Every wheel in ``dist/`` (the core and the provider distributions) is
-installed into one fresh virtual environment, and ``cyclonedx-py
-environment`` describes exactly what that installation pulls in. Requires
+installed into a fresh environment with the hashed minimal runtime lock.
+``cyclonedx-py environment`` describes that installation, including the
+environment's pip. It excludes optional vendor SDKs. Requires
 ``cyclonedx-bom`` 9 (pinned in requirements-release.txt); the output is
 reproducible, with its timestamp taken from ``SOURCE_DATE_EPOCH``.
 """
@@ -35,16 +36,20 @@ def main() -> int:
             / scripts
             / ("python.exe" if sys.platform == "win32" else "python")
         )
+        pip = [str(python), "-I", "-m", "pip", "--disable-pip-version-check"]
         subprocess.check_call(
             [
-                str(python),
-                "-m",
-                "pip",
+                *pip,
                 "install",
-                "--disable-pip-version-check",
-                *(str(wheel) for wheel in wheels),
+                "--require-hashes",
+                "--only-binary",
+                ":all:",
+                "-r",
+                str(ROOT / "fuzz" / "requirements.txt"),
             ]
         )
+        subprocess.check_call([*pip, "install", "--no-index", *map(str, wheels)])
+        subprocess.check_call([*pip, "check"])
         subprocess.check_call(
             [
                 sys.executable,

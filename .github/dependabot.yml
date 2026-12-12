@@ -12,11 +12,15 @@ updates:
 
   - package-ecosystem: pip
     directory: /
+    # /fuzz has a separate job below. Keep major updates (including runtime
+    # floor proposals) out of routine batches so they get individual review.
+    exclude-paths: ["fuzz/**"]
     schedule:
       interval: weekly
     groups:
       tooling:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: build
 

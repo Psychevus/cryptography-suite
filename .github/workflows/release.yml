@@ -5,7 +5,7 @@ name: Release
 # verification run, and approval of the protected `pypi` environment.
 #
 # The core distribution and the five provider distributions under
-# packages/ are released together: one version, one tag, one approval.
+# packages/ share a version and tag. Each PyPI environment requires approval.
 #
 # Artifacts are built once, in a job that installs nothing but the hashed
 # build environment (requirements-build.txt), and their digests become that
@@ -161,6 +161,8 @@ jobs:
   check:
     name: Check distributions and generate the SBOM
     needs: [verify, build]
+    outputs:
+      sbom: ${{ steps.sbom.outputs.digest }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -202,6 +204,10 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
         run: python tools/release_lint.py --expect-version "$VERSION" --publishing
 
+      - name: Record SBOM digest
+        id: sbom
+        run: echo "digest=$(sha256sum dist/sbom.cdx.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Upload SBOM
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -234,6 +240,11 @@ jobs:
         env:
           DIGESTS: ${{ needs.build.outputs.digests }}
         run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
+
+      - name: Verify SBOM
+        env:
+          SBOM_SHA256: ${{ needs.check.outputs.sbom }}
+        run: printf '%s  dist/sbom.cdx.json\n' "$SBOM_SHA256" | sha256sum --check --strict
 
       - name: Attest wheel, sdist, and SBOM
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -317,7 +328,7 @@ jobs:
 
   github-release:
     name: GitHub release
-    needs: [verify, build, publish-pypi, publish-providers]
+    needs: [verify, build, check, publish-pypi, publish-providers]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -339,12 +350,21 @@ jobs:
           DIGESTS: ${{ needs.build.outputs.digests }}
         run: echo "$DIGESTS" | base64 -d | sha256sum --check --strict
 
+      - name: Verify SBOM
+        env:
+          SBOM_SHA256: ${{ needs.check.outputs.sbom }}
+        run: printf '%s  dist/sbom.cdx.json\n' "$SBOM_SHA256" | sha256sum --check --strict
+
       - name: Create release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           prerelease: ${{ needs.verify.outputs.prerelease == 'true' }}
           # A published prerelease would be created before its assets
           # upload, which immutable releases refuse; keep it a draft.
           draft: ${{ needs.verify.outputs.prerelease == 'true' }}
           generate_release_notes: true
-          files: dist/*
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/sbom.cdx.json

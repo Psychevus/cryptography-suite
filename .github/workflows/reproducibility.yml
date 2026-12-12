@@ -12,7 +12,8 @@ jobs:
   reproduce:
     name: Build twice on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Allow for cold macOS setup and two builds of all six distributions.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
