@@ -114,13 +114,14 @@ def test_algorithm_lists_are_validated() -> None:
         "approved_wrapping_algorithms": FIPS_WRAPPING_ALGORITHMS,
     }
     assert Policy(**base).profile == "fips"
-    for change in (
+    changes: tuple[dict[str, Any], ...] = (
         {"allowed_provider_ids": None},
         {"audit_required": False},
         {"require_fips_backend": False},
         {"approved_wrapping_algorithms": None},
         {"approved_wrapping_algorithms": {"cs4-hpke-x25519-hkdf-sha256-aes-256-gcm"}},
-    ):
+    )
+    for change in changes:
         with pytest.raises(ValueError):
             Policy(**{**base, **change})
     with pytest.raises(ValueError):
