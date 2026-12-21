@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="360" viewBox="0 0 1040 360" role="img" aria-labelledby="heading details">
+  <title id="heading">Which operation actually replaces the data key?</title>
+  <desc id="details">Results of the synthetic Python experiment. Classical escrow opens the same data key. Rewrapping keeps it. Re-encryption creates a different key and verifies recovery with both hybrid identities. Previously captured copies remain exposed.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #eef4fa }
+    .mono { font-family: "SFMono-Regular", Consolas, monospace; font-size: 15px; fill: #a4bbd3 }
+    .title { font-size: 27px; font-weight: 650 }
+    .label { font-size: 19px; font-weight: 600 }
+    .reading { font-size: 18px; fill: #d3e2ef }
+    .same { fill: #ffc97a }
+    .new { fill: #64e6c1 }
+    .key { font-size: 17px; font-weight: 650 }
+  </style>
+  <rect width="1040" height="360" rx="18" fill="#101d2e"/>
+  <text x="32" y="46" class="title">Which operation replaces the data key?</text>
+  <text x="1008" y="44" text-anchor="end" class="mono">PYTHON  /  64 KiB SYNTHETIC</text>
+  <path d="M32 73H1008M32 137H1008M32 201H1008M32 265H1008" stroke="#30455b"/>
+  <g transform="translate(32 111)">
+    <text class="label">Mixed recipients</text>
+    <rect x="232" y="-25" width="175" height="36" rx="8" fill="#382f27"/>
+    <text class="key same" x="319" text-anchor="middle">Shared key</text>
+    <text class="reading" x="439">Classical escrow opens the same data key</text>
+  </g>
+  <g transform="translate(32 175)">
+    <text class="label">Rewrap</text>
+    <rect x="232" y="-25" width="175" height="36" rx="8" fill="#382f27"/>
+    <text class="key same" x="319" text-anchor="middle">A → A</text>
+    <text class="reading" x="439">Hybrid recipient, original data key</text>
+  </g>
+  <g transform="translate(32 239)">
+    <text class="label">Full re-encryption</text>
+    <rect x="232" y="-25" width="175" height="36" rx="8" fill="#123d3c"/>
+    <text class="key new" x="319" text-anchor="middle">A → B</text>
+    <text class="reading" x="439">Distinct data key, both hybrid paths verified</text>
+  </g>
+  <text class="mono new" x="32" y="301">Ed25519 + ML-DSA-65 verified (3373 bytes)</text>
+  <text class="mono same" x="1008" y="301" text-anchor="end">Historical copies · Exposure unchanged</text>
+  <text class="mono" x="32" y="335">$ python -m tools.pq_migration</text>
+</svg>
